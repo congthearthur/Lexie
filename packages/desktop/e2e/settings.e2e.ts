@@ -20,13 +20,15 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
     ({ view, choice, state }) => {
       const w = window as unknown as Record<string, unknown>
       w.__saved = []
+      // Like the real app, the state reflects what was saved.
+      let current = state
       w.ultronApp = {
-        getState: async () => state,
+        getState: async () => current,
         getAwareness: async () => view,
         saveSettings: async (patch: Record<string, unknown>) => {
           ;(w.__saved as unknown[]).push(patch)
-          const next = { ...state, settings: { ...state.settings, ...patch } }
-          return { ok: true, state: next }
+          current = { ...current, settings: { ...current.settings, ...patch } }
+          return { ok: true, state: current }
         },
         saveApiKey: async () => ({ ok: true, state }),
         removeApiKey: async () => ({ ok: true, state }),
@@ -81,4 +83,15 @@ test('the debug list shows model text as plain text, never as markup', async ({ 
   await expect(page.locator('#awareness-debug-list li')).toContainText('<img src=x')
   await expect(page.locator('#awareness-debug-list img')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('the switch goes back to the saved state when saving fails', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  await page.evaluate(() => {
+    const app = (window as unknown as { ultronApp: { saveSettings: unknown } }).ultronApp
+    app.saveSettings = async () => ({ ok: false, reason: 'Could not save.' })
+  })
+  await page.locator('#awareness-toggle').click()
+  await expect(page.locator('#awareness-toggle')).not.toBeChecked()
+  await expect(page.locator('#notice')).toContainText('Could not save.')
 })
