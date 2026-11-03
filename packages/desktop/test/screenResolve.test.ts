@@ -22,6 +22,7 @@ function setup(options: { read?: ReadResult; ocr?: ReadResult; capture?: Capture
   const reader: ScreenReader = {
     read: vi.fn(async (): Promise<ReadResult> => options.read ?? { ok: true, read: read() }),
     ocr: vi.fn(async (): Promise<ReadResult> => options.ocr ?? { ok: false, reason: 'failed' }),
+    front: vi.fn(async () => ({ ok: false as const, reason: 'unavailable' as const })),
   }
   const captureImage = vi.fn(async (): Promise<CaptureResult> => options.capture ?? { ok: true, image })
   const resolve = (forcePicture = false, userRules: readonly string[] = []) =>

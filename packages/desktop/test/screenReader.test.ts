@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { MAX_SCREEN_TEXT_CHARS, parseReaderOutput } from '../src/screen/reader'
+import { MAX_SCREEN_TEXT_CHARS, parseFrontOutput, parseReaderOutput } from '../src/screen/reader'
 
 const success = (overrides: Record<string, unknown> = {}) =>
   JSON.stringify({
@@ -74,5 +74,43 @@ describe('parseReaderOutput', () => {
   test('treats a non-string url as null', () => {
     const result = parseReaderOutput(success({ url: { href: 'x' } }))
     expect(result.ok && result.read.url).toBeNull()
+  })
+})
+
+describe('parseFrontOutput', () => {
+  const front = (overrides: Record<string, unknown> = {}) =>
+    JSON.stringify({
+      ok: true,
+      app: { name: 'Safari', bundleId: 'com.apple.Safari', pid: 77 },
+      windowTitle: 'News\u0007',
+      secureInput: false,
+      ...overrides,
+    })
+
+  test('returns the front window without any text', () => {
+    expect(parseFrontOutput(front())).toEqual({
+      ok: true,
+      front: { app: { name: 'Safari', bundleId: 'com.apple.Safari', pid: 77 }, windowTitle: 'News', secureInput: false },
+    })
+  })
+
+  test('reports secure keyboard input', () => {
+    const result = parseFrontOutput(front({ secureInput: true }))
+    expect(result.ok && result.front.secureInput).toBe(true)
+  })
+
+  test.each(['accessibility_denied', 'screen_denied', 'no_window', 'unavailable'] as const)('maps the %s failure', (reason) => {
+    expect(parseFrontOutput(JSON.stringify({ ok: false, reason }))).toEqual({ ok: false, reason })
+  })
+
+  test.each([
+    ['not json', 'nope'],
+    ['a missing pid', front({ app: { name: 'Safari', bundleId: 'x' } })],
+    ['a non-integer pid', front({ app: { name: 'Safari', bundleId: 'x', pid: 1.5 } })],
+    ['a non-string title', front({ windowTitle: 5 })],
+    ['a non-boolean secureInput', front({ secureInput: 'yes' })],
+    ['an unknown failure', JSON.stringify({ ok: false, reason: 'sparkles' })],
+  ])('treats %s as failed', (_name, raw) => {
+    expect(parseFrontOutput(raw)).toEqual({ ok: false, reason: 'failed' })
   })
 })

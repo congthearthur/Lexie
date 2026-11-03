@@ -3,6 +3,7 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
+import Carbon.HIToolbox
 import Vision
 
 // ultron-reader: prints one JSON object describing what is on screen.
@@ -89,6 +90,32 @@ func walk(_ element: AXUIElement, depth: Int, into collector: inout Collector) {
         if collector.isFull { collector.truncated = true; return }
         walk(child, depth: childDepth, into: &collector)
     }
+}
+
+// MARK: - front
+
+/// Which window is in front, without walking its Accessibility tree. Cheap enough to poll.
+func runFront(ignorePid: pid_t) -> Never {
+    guard CGPreflightScreenCaptureAccess() else { fail("screen_denied") }
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { fail("failed") }
+    let ownPid = getpid()
+    for window in windows where (window[kCGWindowLayer as String] as? Int) == 0 {
+        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ignorePid, pid != ownPid else { continue }
+        let bounds = window[kCGWindowBounds as String] as? [String: Any]
+        let isTiny = ((bounds?["Width"] as? Double) ?? 0) < 4 || ((bounds?["Height"] as? Double) ?? 0) < 4
+        let isInvisible = ((window[kCGWindowAlpha as String] as? Double) ?? 1) <= 0
+        if isTiny || isInvisible { continue }
+        var app = appInfo(pid: pid, fallbackName: window[kCGWindowOwnerName as String] as? String ?? "")
+        app["pid"] = Int(pid)
+        emit([
+            "ok": true,
+            "app": app,
+            "windowTitle": window[kCGWindowName as String] as? String ?? "",
+            "secureInput": IsSecureEventInputEnabled(),
+        ])
+    }
+    fail("no_window")
 }
 
 // MARK: - read
@@ -202,6 +229,10 @@ case "read":
     guard let flag = args.firstIndex(of: "--ignore-pid"), flag + 1 < args.count,
           let pid = Int32(args[flag + 1]) else { fail("failed") }
     runRead(ignorePid: pid)
+case "front":
+    guard let flag = args.firstIndex(of: "--ignore-pid"), flag + 1 < args.count,
+          let pid = Int32(args[flag + 1]) else { fail("failed") }
+    runFront(ignorePid: pid)
 case "ocr":
     runOcr()
 default:

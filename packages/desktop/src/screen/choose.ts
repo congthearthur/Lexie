@@ -3,7 +3,7 @@ import {
   hasSiteRules,
   isBrowser,
   isWindowExcluded,
-  matchExclusion,
+  readBlockReason,
   type ExclusionReason,
 } from './exclusions'
 import type { ReadResult, ScreenRead } from './reader'
@@ -79,11 +79,8 @@ export function chooseScreenInput(
 ): ScreenChoice {
   if (!result.ok) return failureChoice(result.reason)
   const { read } = result
-  const windowReason = matchExclusion(read, options.userRules)
+  const windowReason = readBlockReason(read, options.userRules)
   if (windowReason) return blocked(describeExclusion(windowReason))
-  if (hasSiteRules(options.userRules) && isBrowser(read.app) && read.url === null) {
-    return blocked(describeExclusion('unverified-site'))
-  }
 
   const wantsPicture = options.forcePicture || read.text.length < MIN_SCREEN_TEXT_CHARS
   if (!wantsPicture) return { kind: 'text', content: buildScreenTextMessage(read, question) }

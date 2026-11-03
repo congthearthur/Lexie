@@ -89,6 +89,46 @@ function parseSuccess(raw: Record<string, unknown>): ReadResult {
   }
 }
 
+export interface FrontRead {
+  readonly app: VisibleApp & { readonly pid: number }
+  readonly windowTitle: string
+  /** True while a password (or other secure input) is being typed anywhere on the Mac. */
+  readonly secureInput: boolean
+}
+
+export type FrontResult =
+  | { readonly ok: true; readonly front: FrontRead }
+  | { readonly ok: false; readonly reason: ReaderFailure }
+
+const FRONT_FAILED: FrontResult = { ok: false, reason: 'failed' }
+
+function parseFront(raw: Record<string, unknown>): FrontResult {
+  const app = parseApp(raw.app)
+  const pid = isRecord(raw.app) ? raw.app.pid : undefined
+  if (!app || typeof pid !== 'number' || !Number.isInteger(pid)) return FRONT_FAILED
+  if (typeof raw.windowTitle !== 'string' || typeof raw.secureInput !== 'boolean') return FRONT_FAILED
+  return {
+    ok: true,
+    front: { app: { ...app, pid }, windowTitle: clean(raw.windowTitle), secureInput: raw.secureInput },
+  }
+}
+
+/** Validates the helper's `front` output: which window is in front, with no screen text. */
+export function parseFrontOutput(raw: string): FrontResult {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return FRONT_FAILED
+  }
+  if (!isRecord(parsed)) return FRONT_FAILED
+  if (parsed.ok === true) return parseFront(parsed)
+  if (parsed.ok === false && typeof parsed.reason === 'string' && KNOWN_FAILURES.has(parsed.reason)) {
+    return { ok: false, reason: parsed.reason as ReaderFailure }
+  }
+  return FRONT_FAILED
+}
+
 /** Validates the helper's JSON output. The helper is a separate process, so its output is untrusted. */
 export function parseReaderOutput(raw: string): ReadResult {
   let parsed: unknown
