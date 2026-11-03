@@ -1,0 +1,89 @@
+import type { ScreenRead, VisibleApp } from './reader'
+
+/** Best-effort list of password managers (bundle ids, lower case). Users can add more by rule. */
+export const BUILT_IN_EXCLUDED_BUNDLE_IDS: readonly string[] = [
+  'com.1password.1password',
+  'com.agilebits.onepassword7',
+  'com.agilebits.onepassword-osx',
+  'com.bitwarden.desktop',
+  'com.dashlane.dashlanephonefinal',
+  'com.lastpass.lastpass',
+  'com.sinew.enpass-desktop',
+  'org.keepassxc.keepassxc',
+  'com.apple.keychainaccess',
+  'com.apple.passwords',
+]
+
+export const PRIVATE_WINDOW_MARKERS: readonly string[] = [
+  'private browsing',
+  'incognito',
+  'inprivate',
+  'private window',
+]
+
+export type ExclusionReason = 'password-manager' | 'private-window' | 'confidential' | 'user-rule'
+
+const CONFIDENTIAL_MARKER = 'lexvey'
+
+const SENTENCES: Readonly<Record<ExclusionReason, string>> = {
+  'password-manager': "Ultron won't read a password manager. Switch to another window and ask again.",
+  'private-window': "Ultron won't read a private or incognito window. Switch to another window and ask again.",
+  confidential: "Ultron won't read a Lexvey or confidential window. Switch to another window and ask again.",
+  'user-rule': "Ultron won't read this window because it is on your \"never read\" list in Settings.",
+}
+
+export const describeExclusion = (reason: ExclusionReason): string => SENTENCES[reason]
+
+const normalise = (value: string): string => value.trim().toLowerCase()
+
+function hostOf(url: string | null): string | undefined {
+  if (url === null) return undefined
+  try {
+    return new URL(url).hostname.toLowerCase()
+  } catch {
+    return undefined
+  }
+}
+
+const isHostMatch = (host: string, rule: string): boolean =>
+  host === rule || host.endsWith(`.${rule}`)
+
+function matchUserRule(
+  app: VisibleApp,
+  host: string | undefined,
+  rules: readonly string[],
+): boolean {
+  const name = normalise(app.name)
+  const bundleId = app.bundleId === null ? undefined : normalise(app.bundleId)
+  return rules.map(normalise).filter(Boolean).some(
+    (rule) => rule === name || rule === bundleId || (host !== undefined && isHostMatch(host, rule)),
+  )
+}
+
+function matchAppKind(app: VisibleApp): ExclusionReason | undefined {
+  const bundleId = app.bundleId === null ? '' : normalise(app.bundleId)
+  if (BUILT_IN_EXCLUDED_BUNDLE_IDS.includes(bundleId)) return 'password-manager'
+  if (normalise(app.name).includes(CONFIDENTIAL_MARKER) || bundleId.includes(CONFIDENTIAL_MARKER)) {
+    return 'confidential'
+  }
+  return undefined
+}
+
+/** Whether an app that is merely visible on screen must keep the screenshot from being sent. */
+export function isAppExcluded(app: VisibleApp, userRules: readonly string[]): ExclusionReason | undefined {
+  return matchAppKind(app) ?? (matchUserRule(app, undefined, userRules) ? 'user-rule' : undefined)
+}
+
+/** Whether the window being read is off limits. Fails closed: any marker in doubt excludes. */
+export function matchExclusion(
+  read: Pick<ScreenRead, 'app' | 'windowTitle' | 'url'>,
+  userRules: readonly string[],
+): ExclusionReason | undefined {
+  const host = hostOf(read.url)
+  const kind = matchAppKind(read.app)
+  if (kind) return kind
+  if (host?.includes(CONFIDENTIAL_MARKER)) return 'confidential'
+  const title = normalise(read.windowTitle)
+  if (PRIVATE_WINDOW_MARKERS.some((marker) => title.includes(marker))) return 'private-window'
+  return matchUserRule(read.app, host, userRules) ? 'user-rule' : undefined
+}
