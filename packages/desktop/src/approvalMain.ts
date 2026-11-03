@@ -2,6 +2,7 @@ import { isTerminal, type ActionProposal } from '@ultron/core'
 import { getPricing, selectModel, type ModelProvider } from '@ultron/core'
 import { ipcMain } from 'electron'
 import { createApprovalGate, type GateResult } from './approval/gate'
+import { createOverlayHold } from './approval/hold'
 import { parseReviseRequest } from './approval/input'
 import { reviseMessage } from './approval/revise'
 import { APPROVAL_LINGER_MS } from './approval/timing'
@@ -22,36 +23,25 @@ export interface ApprovalMainDeps {
 
 export interface ApprovalMain {
   /** The entry point connectors call before any gated action. */
-  readonly requestApproval: (proposal: ActionProposal, execute: () => Promise<void>) => Promise<GateResult>
+  readonly requestApproval: (proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>) => Promise<GateResult>
   /** Returns true when Escape was handled here and the overlay must stay as it is. */
   readonly handleEscape: () => boolean
 }
 
 export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
-  let isHolding = false
-  let wasPinned = false
-
-  function hold(): void {
-    if (isHolding) return
-    isHolding = true
-    wasPinned = deps.getOverlayState().pinned
-    deps.dispatchOverlay({ type: 'setPinned', pinned: true })
-    deps.dispatchOverlay({ type: 'show' })
-  }
-
-  function releaseLater(): void {
-    setTimeout(() => {
-      if (gate.hasPending() || !isHolding) return
-      isHolding = false
-      deps.dispatchOverlay({ type: 'setPinned', pinned: wasPinned })
-      deps.dispatchOverlay({ type: 'escape' })
-    }, APPROVAL_LINGER_MS)
-  }
+  const overlayHold = createOverlayHold({
+    dispatch: deps.dispatchOverlay,
+    isPinned: () => deps.getOverlayState().pinned,
+    hasPending: () => gate.hasPending(),
+    lingerMs: APPROVAL_LINGER_MS,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  })
 
   const gate = createApprovalGate({
     publish: (state) => {
-      if (isTerminal(state.phase)) releaseLater()
-      else hold()
+      if (isTerminal(state.phase)) overlayHold.releaseSoon()
+      else overlayHold.hold()
       deps.sendToOverlay(CHANNELS.approvalState, state)
     },
     record: (entry) => deps.services().recordAudit(entry),
@@ -88,9 +78,9 @@ export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
       id: crypto.randomUUID(),
       modelId,
       outcome: result.ok ? 'done' : 'error',
-      ...(result.ok && result.costUsd !== undefined ? { costUsd: result.costUsd } : {}),
+      ...(result.costUsd === undefined ? {} : { costUsd: result.costUsd }),
     })
-    return result.ok ? { ok: true, text: result.text } : result
+    return result.ok ? { ok: true, text: result.text } : { ok: false, reason: result.reason }
   }
 
   return {

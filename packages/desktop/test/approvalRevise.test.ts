@@ -21,7 +21,7 @@ function providerOf(events: readonly StreamEvent[]): ModelProvider {
   }
 }
 
-const done = (stopReason: 'end_turn' | 'refusal' = 'end_turn'): StreamEvent => ({
+const done = (stopReason: 'end_turn' | 'refusal' | 'max_tokens' = 'end_turn'): StreamEvent => ({
   type: 'done',
   stopReason,
   usage,
@@ -98,6 +98,19 @@ describe('reviseMessage', () => {
     const result = await reviseMessage({ provider, pricing, signal: signal() }, input)
     expect(result).toMatchObject({ ok: false })
     expect(result.ok === false && result.reason).toMatch(/declined/i)
+  })
+
+  test('rejects a revision that was cut off at the token limit and still reports its cost', async () => {
+    const provider = providerOf([{ type: 'text', text: 'Hi Marie, happy to conf' }, done('max_tokens')])
+    const result = await reviseMessage({ provider, pricing, signal: signal() }, input)
+    expect(result.ok).toBe(false)
+    expect(result.ok === false && result.reason).toMatch(/cut off/i)
+  })
+
+  test('reports the cost of a failed revision so the spend cap stays honest', async () => {
+    const provider = providerOf([done('refusal')])
+    const result = await reviseMessage({ provider, pricing, signal: signal() }, input)
+    expect(result).toMatchObject({ ok: false, costUsd: 0.02 })
   })
 
   test('hides provider error details from the reason and logs them', async () => {

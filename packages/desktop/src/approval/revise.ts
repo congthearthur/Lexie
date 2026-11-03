@@ -34,7 +34,7 @@ export type CleanResult =
 
 export type ReviseResult =
   | { readonly ok: true; readonly text: string; readonly costUsd?: number }
-  | { readonly ok: false; readonly reason: string }
+  | { readonly ok: false; readonly reason: string; readonly costUsd?: number }
 
 export function buildReviseRequest(input: ReviseInput): ModelRequest {
   const instructions = [
@@ -80,13 +80,16 @@ export async function reviseMessage(deps: ReviseDeps, input: ReviseInput): Promi
         text += event.text
         continue
       }
+      const costUsd = deps.pricing === undefined ? undefined : computeCostUsd(event.usage, deps.pricing)
+      const withCost = costUsd === undefined ? {} : { costUsd }
       if (event.stopReason === 'refusal') {
-        return { ok: false, reason: 'The model declined to revise this draft.' }
+        return { ok: false, reason: 'The model declined to revise this draft.', ...withCost }
+      }
+      if (event.stopReason === 'max_tokens') {
+        return { ok: false, reason: 'The revision was cut off. Your text is unchanged.', ...withCost }
       }
       const cleaned = cleanRevision(text)
-      if (!cleaned.ok) return cleaned
-      const costUsd = deps.pricing === undefined ? undefined : computeCostUsd(event.usage, deps.pricing)
-      return { ...cleaned, ...(costUsd === undefined ? {} : { costUsd }) }
+      return { ...cleaned, ...withCost }
     }
     return deps.signal.aborted
       ? { ok: false, reason: 'Revision cancelled.' }

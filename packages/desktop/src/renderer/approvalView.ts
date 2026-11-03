@@ -38,6 +38,7 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
   let view: ApprovalView | undefined
   let form: EditForm | undefined
   let hideTimer: ReturnType<typeof setTimeout> | undefined
+  let shownId: string | undefined
 
   const send = (event: Parameters<UltronBridge['approvalEvent']>[1]): void => {
     if (state) bridge.approvalEvent(state.proposal.id, event)
@@ -84,6 +85,8 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
   function render(next: ApprovalState): void {
     const nextView = buildApprovalView(next)
     const wasHidden = section.hidden
+    const isNewProposal = next.proposal.id !== shownId
+    shownId = next.proposal.id
     state = next
     renderMode(next, nextView)
     view = nextView
@@ -92,9 +95,10 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
     mascot.setAttribute('href', `#${nextView.moodSymbol}`)
     renderButtons(nextView)
     if (nextView.announcement) live.textContent = nextView.announcement
+    else if (isNewProposal) live.textContent = nextView.title
     section.hidden = false
-    if (wasHidden) {
-      hooks.onShown()
+    if (wasHidden) hooks.onShown()
+    if (wasHidden || isNewProposal) {
       section.tabIndex = -1
       section.focus()
     }
@@ -109,6 +113,7 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
       section.hidden = true
       state = undefined
       view = undefined
+      shownId = undefined
       hooks.onHidden()
     }, APPROVAL_LINGER_MS)
   }
@@ -121,15 +126,19 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
       showError('Pick a tone or tell Ultron what to change.')
       return
     }
+    const requestedId = state.proposal.id
+    const requestedForm = form
     form.reviseButton.disabled = true
     showError(undefined)
     const reply = await bridge.revise({
-      id: state.proposal.id,
+      id: requestedId,
       message: form.messageControl.value,
       ...(instruction === '' ? {} : { instruction }),
       ...(tone === undefined ? {} : { tone }),
     })
-    form.reviseButton.disabled = false
+    requestedForm.reviseButton.disabled = false
+    // The reply belongs to the draft it was asked for; drop it if that draft is gone.
+    if (state?.proposal.id !== requestedId || form !== requestedForm) return
     if (reply.ok) form.messageControl.value = reply.text
     else showError(reply.reason)
     hooks.onResize()

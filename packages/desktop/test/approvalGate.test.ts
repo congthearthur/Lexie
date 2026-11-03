@@ -36,6 +36,7 @@ function setup() {
   const gate = createApprovalGate({
     publish: (state) => states.push(state),
     record: (entry) => records.push(entry),
+    armMs: 0,
   })
   const phases = () => states.map((s) => s.phase)
   const send = (id: string, event: unknown) => gate.handle({ id, event })
@@ -64,6 +65,21 @@ describe('approving', () => {
     send('p1', { type: 'approve', version: 2 })
     await result
     expect(records[0]?.outcome).toBe('edited_then_approved')
+  })
+
+  test('runs the action on the approved, edited version rather than the original', async () => {
+    const { gate, send } = setup()
+    const seen: ActionProposal[] = []
+    const result = gate.request(proposal(), async (approved) => {
+      seen.push(approved)
+    })
+    send('p1', { type: 'startEdit' })
+    send('p1', { type: 'applyEdits', values: { to: 'legal@acme.com' } })
+    send('p1', { type: 'approve', version: 2 })
+    await result
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.version).toBe(2)
+    expect(seen[0]?.fields.find((f) => f.key === 'to')?.value).toBe('legal@acme.com')
   })
 
   test('ignores an approve for a stale version', async () => {
@@ -113,6 +129,54 @@ describe('approving', () => {
     run.resolve()
     expect(await result).toBe('done')
     expect(gate.isWorking()).toBe(false)
+  })
+})
+
+describe('arming delay', () => {
+  function armedGate() {
+    const clock = { t: 1000 }
+    const gate = createApprovalGate({
+      publish: () => {},
+      record: () => {},
+      now: () => clock.t,
+      armMs: 400,
+    })
+    return { gate, clock }
+  }
+
+  test('ignores an approve that arrives right after a proposal appears', async () => {
+    const { gate, clock } = armedGate()
+    const execute = vi.fn(async () => {})
+    const result = gate.request(proposal(), execute)
+    gate.handle({ id: 'p1', event: { type: 'approve', version: 1 } })
+    expect(execute).not.toHaveBeenCalled()
+    clock.t = 1400
+    gate.handle({ id: 'p1', event: { type: 'approve', version: 1 } })
+    expect(await result).toBe('done')
+    expect(execute).toHaveBeenCalledTimes(1)
+  })
+
+  test('a queued proposal cannot be approved by a click meant for the one before it', async () => {
+    const { gate, clock } = armedGate()
+    const first = gate.request(proposal('p1'), async () => {})
+    const execute = vi.fn(async () => {})
+    const second = gate.request(proposal('p2'), execute)
+    clock.t = 1500
+    gate.handle({ id: 'p1', event: { type: 'approve', version: 1 } })
+    await first
+    clock.t = 1600
+    gate.handle({ id: 'p2', event: { type: 'approve', version: 1 } })
+    expect(execute).not.toHaveBeenCalled()
+    clock.t = 1900
+    gate.handle({ id: 'p2', event: { type: 'approve', version: 1 } })
+    expect(await second).toBe('done')
+  })
+
+  test('denying is never delayed', async () => {
+    const { gate } = armedGate()
+    const result = gate.request(proposal(), async () => {})
+    gate.handle({ id: 'p1', event: { type: 'deny' } })
+    expect(await result).toBe('denied')
   })
 })
 

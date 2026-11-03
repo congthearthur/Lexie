@@ -33,8 +33,8 @@ const stateOf = (phase: string, overrides: Record<string, unknown> = {}) => ({
   proposal: proposal(overrides),
 })
 
-async function openOverlay(page: Page): Promise<void> {
-  await page.addInitScript(() => {
+async function openOverlay(page: Page, options: { deferRevise?: boolean } = {}): Promise<void> {
+  await page.addInitScript((deferRevise) => {
     const w = window as unknown as Record<string, unknown>
     w.__events = []
     w.ultron = {
@@ -48,9 +48,12 @@ async function openOverlay(page: Page): Promise<void> {
         return () => {}
       },
       approvalEvent: (id: string, event: unknown) => (w.__events as unknown[]).push({ id, event }),
-      revise: async () => ({ ok: true, text: 'Revised text' }),
+      revise: () =>
+        deferRevise
+          ? new Promise((resolve) => (w.__resolveRevise = resolve))
+          : Promise.resolve({ ok: true, text: 'Revised text' }),
     }
-  })
+  }, options.deferRevise === true)
   await page.goto(overlayUrl)
 }
 
@@ -160,4 +163,35 @@ test('approve sends the version that is on screen', async ({ page }) => {
   await push(page, stateOf('proposed', { version: 3 }))
   await page.getByRole('button', { name: 'Send it' }).click()
   expect(await events(page)).toEqual([{ id: 'p1', event: { type: 'approve', version: 3 } }])
+})
+
+test('a late Revise reply never lands in another proposal', async ({ page }) => {
+  await openOverlay(page, { deferRevise: true })
+  await push(page, stateOf('editing'))
+  await page.getByRole('button', { name: 'Warmer' }).click()
+  await page.getByRole('button', { name: 'Revise' }).click()
+  const second = (phase: string) =>
+    stateOf(phase, {
+      id: 'p2',
+      fields: fields.map((f) => (f.key === 'message' ? { ...f, value: 'Second draft' } : f)),
+    })
+  await push(page, second('proposed'))
+  await push(page, second('editing'))
+  await page.evaluate(() =>
+    (window as unknown as { __resolveRevise: (r: unknown) => void }).__resolveRevise({
+      ok: true,
+      text: 'Text written for the first proposal',
+    }),
+  )
+  await page.waitForTimeout(100)
+  await expect(page.locator('textarea[data-key="message"]')).toHaveValue('Second draft')
+})
+
+test('a new proposal takes focus so the user notices it', async ({ page }) => {
+  await openOverlay(page)
+  await push(page, stateOf('proposed'))
+  await page.locator('#approval-edit').focus()
+  await push(page, stateOf('proposed', { id: 'p2', question: 'May I delete this?' }))
+  await expect(page.locator('#approval')).toBeFocused()
+  await expect(page.locator('#approval-live')).toHaveText('May I delete this?')
 })
