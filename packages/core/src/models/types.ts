@@ -1,8 +1,21 @@
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 
+export interface TextPart {
+  readonly type: 'text'
+  readonly text: string
+}
+
+export interface ImagePart {
+  readonly type: 'image'
+  readonly mediaType: 'image/png' | 'image/jpeg'
+  readonly dataBase64: string
+}
+
+export type ContentPart = TextPart | ImagePart
+
 export interface ChatMessage {
   readonly role: 'user' | 'assistant'
-  readonly content: string
+  readonly content: string | readonly ContentPart[]
 }
 
 export interface ModelRequest {

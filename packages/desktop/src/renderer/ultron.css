@@ -260,3 +260,17 @@ meter {
 .permission + .permission {
   border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
 }
+
+.overlay-option {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-muted);
+  cursor: pointer;
+}
+
+.overlay-option input {
+  accent-color: var(--color-accent);
+}

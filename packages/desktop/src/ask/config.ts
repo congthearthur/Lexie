@@ -18,3 +18,7 @@ export const MODEL_ROUTES: readonly ModelRoute[] = [
     provider: { id: 'anthropic', region: 'us', zeroRetention: false, hasDpa: false },
   },
 ]
+
+export const SCREEN_PROMPT_ADDENDUM =
+  'The user attached a screenshot of their screen. Answer about what is visible, ' +
+  'and say so if something is too small or unclear to read. Do not guess hidden content.'

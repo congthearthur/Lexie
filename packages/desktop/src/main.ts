@@ -15,9 +15,12 @@ import {
   QUICK_ASK_EFFORT,
   QUICK_ASK_MAX_TOKENS,
   QUICK_ASK_SYSTEM_PROMPT,
+  SCREEN_PROMPT_ADDENDUM,
   QUICK_ASK_TIER,
 } from './ask/config'
 import { parseAskInput } from './ask/input'
+import { buildUserContent } from './capture/image'
+import { captureDisplay } from './capture/screen'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
@@ -33,6 +36,9 @@ const TRAY_ICON_SIZE = 22
 const OVERLAY_WIDTH = 672
 const NO_KEY_MESSAGE = 'No API key yet. Open Ultron and add your Anthropic key in Settings.'
 const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Ultron Settings to continue.'
+const SCREEN_PERMISSION_MESSAGE =
+  'Screen Recording permission is needed. Open Ultron Settings > Permissions to grant it.'
+const SCREEN_UNAVAILABLE_MESSAGE = 'Could not capture the screen. Try again without it.'
 const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Ultron Settings.'
 
 app.setName(APP_NAME)
@@ -94,6 +100,7 @@ function createOverlayWindow(): BrowserWindow {
     },
   })
   hardenWindow(window)
+  window.setContentProtection(true) // keeps the overlay out of screenshots and recordings
   window.setAlwaysOnTop(true, 'floating')
   window.on('blur', () => dispatchOverlay({ type: 'blur' }))
   void window.loadFile(rendererFile('overlay.html'))
@@ -204,8 +211,12 @@ function buildServices(secureStorageAvailable: boolean): Services {
   })
 }
 
-function auditOutcome(modelId: string, message: AskMessage): AuditEntry | null {
-  const base = { type: 'ask', id: message.id, modelId } as const
+function auditOutcome(
+  modelId: string,
+  usedScreen: boolean,
+  message: AskMessage,
+): AuditEntry | null {
+  const base = { type: 'ask', id: message.id, modelId, usedScreen } as const
   switch (message.type) {
     case 'done':
       return {
@@ -222,13 +233,13 @@ function auditOutcome(modelId: string, message: AskMessage): AuditEntry | null {
   }
 }
 
-function startAsk(rawPayload: unknown): void {
+async function startAsk(rawPayload: unknown): Promise<void> {
   const parsed = parseAskInput(rawPayload)
   if (!parsed.ok) {
     console.error(`[ultron] Rejected ask payload: ${parsed.reason}`)
     return
   }
-  const { id, text } = parsed.value
+  const { id, text, includeScreen } = parsed.value
   cancelCurrentAsk()
   const svc = requireServices()
   const fail = (message: string): void =>
@@ -255,23 +266,39 @@ function startAsk(rawPayload: unknown): void {
     return
   }
   if (svc.isOverCap()) {
-    svc.recordAsk({ type: 'ask', id, modelId, outcome: 'blocked' })
+    svc.recordAsk({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
     fail(OVER_CAP_MESSAGE)
     return
   }
 
-  provider ??= createClaudeProvider(
-    fromSdkClient(new Anthropic({ apiKey: credentials.key })),
-  )
   const controller = new AbortController()
   currentAsk = { id, controller }
+
+  let screenshot: Awaited<ReturnType<typeof captureDisplay>> | undefined
+  if (includeScreen) {
+    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
+    screenshot = await captureDisplay(display)
+    if (controller.signal.aborted) return
+    if (!screenshot.ok) {
+      currentAsk = null
+      fail(screenshot.reason === 'permission' ? SCREEN_PERMISSION_MESSAGE : SCREEN_UNAVAILABLE_MESSAGE)
+      return
+    }
+  }
+
+  provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
   void runAsk({
     id,
     provider,
     request: {
       modelId,
-      system: QUICK_ASK_SYSTEM_PROMPT,
-      messages: [{ role: 'user', content: text }],
+      system: includeScreen ? `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_PROMPT_ADDENDUM}` : QUICK_ASK_SYSTEM_PROMPT,
+      messages: [
+        {
+          role: 'user',
+          content: buildUserContent(text, screenshot?.ok ? screenshot.image : undefined),
+        },
+      ],
       maxTokens: QUICK_ASK_MAX_TOKENS,
       effort: QUICK_ASK_EFFORT,
     },
@@ -279,7 +306,7 @@ function startAsk(rawPayload: unknown): void {
     signal: controller.signal,
     emit: (message) => {
       sendToOverlay(message)
-      const entry = auditOutcome(modelId, message)
+      const entry = auditOutcome(modelId, includeScreen, message)
       if (entry) svc.recordAsk(entry)
     },
   }).finally(() => {
@@ -312,7 +339,9 @@ app.whenReady().then(async () => {
     dispatchOverlay({ type: 'escape' })
   })
   ipcMain.on(CHANNELS.askStart, (event, payload) => {
-    if (isFromOverlay(event.sender.id)) startAsk(payload)
+    if (isFromOverlay(event.sender.id)) {
+      startAsk(payload).catch((error: unknown) => console.error('[ultron] Ask failed', error))
+    }
   })
   ipcMain.on(CHANNELS.askCancel, (event) => {
     if (isFromOverlay(event.sender.id)) cancelCurrentAsk()

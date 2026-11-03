@@ -115,6 +115,37 @@ describe('createClaudeProvider', () => {
     })
   })
 
+  test('sends text-only messages as strings and image messages as content blocks', async () => {
+    const { client, calls } = fakeClient(fakeStream([], finalMessage()))
+    await collect(
+      createClaudeProvider(client).stream({
+        ...request,
+        messages: [
+          { role: 'user', content: 'plain' },
+          {
+            role: 'user',
+            content: [
+              { type: 'image', mediaType: 'image/png', dataBase64: 'QUJD' },
+              { type: 'text', text: 'What is this?' },
+            ],
+          },
+        ],
+      }),
+    )
+    expect(calls[0]?.params).toMatchObject({
+      messages: [
+        { role: 'user', content: 'plain' },
+        {
+          role: 'user',
+          content: [
+            { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD' } },
+            { type: 'text', text: 'What is this?' },
+          ],
+        },
+      ],
+    })
+  })
+
   test('never sends sampling params or disabled thinking', async () => {
     const { client, calls } = fakeClient(fakeStream([], finalMessage()))
     await collect(createClaudeProvider(client).stream(request))

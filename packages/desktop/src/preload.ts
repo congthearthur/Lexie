@@ -4,7 +4,8 @@ import { CHANNELS, type UltronBridge } from './ipc'
 
 // The only surface the renderer can reach. Keep it tiny and explicit.
 const bridge: UltronBridge = {
-  ask: (id, text) => ipcRenderer.send(CHANNELS.askStart, { id, text }),
+  ask: (id, text, includeScreen) =>
+    ipcRenderer.send(CHANNELS.askStart, { id, text, includeScreen }),
   cancelAsk: () => ipcRenderer.send(CHANNELS.askCancel),
   onAskEvent: (listener) => {
     const handler = (_event: IpcRendererEvent, message: AskMessage) => listener(message)

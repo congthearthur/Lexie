@@ -36,4 +36,12 @@ describe('formatAuditLine', () => {
     )
     expect(JSON.parse(line)).toMatchObject({ outcome: 'error', errorKind: 'rate_limit' })
   })
+
+  test('records whether a screenshot was attached, never the image', () => {
+    const line = formatAuditLine(
+      { type: 'ask', id: 'q3', modelId: 'm', outcome: 'done', usedScreen: true },
+      now,
+    )
+    expect(JSON.parse(line)).toMatchObject({ usedScreen: true })
+  })
 })

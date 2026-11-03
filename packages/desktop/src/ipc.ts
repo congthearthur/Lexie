@@ -19,7 +19,7 @@ export const CHANNELS = {
 
 /** What the preload script exposes to the overlay renderer as `window.ultron`. */
 export interface UltronBridge {
-  readonly ask: (id: string, text: string) => void
+  readonly ask: (id: string, text: string, includeScreen: boolean) => void
   readonly cancelAsk: () => void
   readonly onAskEvent: (listener: (message: AskMessage) => void) => () => void
   readonly overlayEscape: () => void

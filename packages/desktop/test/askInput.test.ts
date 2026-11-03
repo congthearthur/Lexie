@@ -5,8 +5,19 @@ describe('parseAskInput', () => {
   test('accepts and trims a normal question', () => {
     expect(parseAskInput({ id: 'a1', text: '  hello  ' })).toEqual({
       ok: true,
-      value: { id: 'a1', text: 'hello' },
+      value: { id: 'a1', text: 'hello', includeScreen: false },
     })
+  })
+
+  test('keeps an explicit includeScreen opt-in', () => {
+    expect(parseAskInput({ id: 'a', text: 'hi', includeScreen: true })).toEqual({
+      ok: true,
+      value: { id: 'a', text: 'hi', includeScreen: true },
+    })
+  })
+
+  test('rejects a non-boolean includeScreen instead of guessing', () => {
+    expect(parseAskInput({ id: 'a', text: 'hi', includeScreen: 'yes' }).ok).toBe(false)
   })
 
   test.each([null, undefined, 42, 'str', []])('rejects a non-object payload (%s)', (bad) => {

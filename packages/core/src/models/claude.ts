@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk'
 import { ProviderError } from './errors'
 import type {
+  ChatMessage,
   ModelProvider,
   ModelRequest,
   StopReason,
@@ -38,11 +39,23 @@ export function fromSdkClient(client: Anthropic): ClaudeClientLike {
   return client as unknown as ClaudeClientLike
 }
 
+function toContent(content: ChatMessage['content']): unknown {
+  if (typeof content === 'string') return content
+  return content.map((part) =>
+    part.type === 'text'
+      ? { type: 'text', text: part.text }
+      : {
+          type: 'image',
+          source: { type: 'base64', media_type: part.mediaType, data: part.dataBase64 },
+        },
+  )
+}
+
 function buildParams(request: ModelRequest): StreamParams {
   return {
     model: request.modelId,
     max_tokens: request.maxTokens,
-    messages: request.messages.map((m) => ({ role: m.role, content: m.content })),
+    messages: request.messages.map((m) => ({ role: m.role, content: toContent(m.content) })),
     ...(request.system === undefined
       ? {}
       : {

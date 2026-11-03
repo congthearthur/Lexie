@@ -5,6 +5,8 @@ export interface AuditEntry {
   readonly outcome: 'done' | 'refused' | 'error' | 'cancelled' | 'blocked'
   readonly costUsd?: number
   readonly errorKind?: string
+  /** Whether a screenshot was attached. The image itself is never logged. */
+  readonly usedScreen?: boolean
 }
 
 /**
@@ -20,6 +22,7 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
     outcome: entry.outcome,
     ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
     ...(entry.errorKind === undefined ? {} : { errorKind: entry.errorKind }),
+    ...(entry.usedScreen === undefined ? {} : { usedScreen: entry.usedScreen }),
   }
   return `${JSON.stringify(record)}\n`
 }

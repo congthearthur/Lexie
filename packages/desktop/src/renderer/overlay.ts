@@ -8,6 +8,7 @@ const card = document.querySelector<HTMLElement>('#card')
 const input = document.querySelector<HTMLInputElement>('#ask')
 const answer = document.querySelector<HTMLElement>('#answer')
 const status = document.querySelector<HTMLElement>('#status')
+const screenOption = document.querySelector<HTMLInputElement>('#screen')
 
 let activeId: string | null = null
 
@@ -21,9 +22,9 @@ function setStatus(text: string, isError = false): void {
   status.classList.toggle('is-error', isError)
 }
 
-function resetAnswer(): void {
+function resetAnswer(includeScreen: boolean): void {
   if (answer) answer.textContent = ''
-  setStatus('Thinking…')
+  setStatus(includeScreen ? 'Looking at your screen…' : 'Thinking…')
 }
 
 function formatCost(costUsd: number): string {
@@ -60,19 +61,22 @@ function handleMessage(message: AskMessage): void {
   fitWindow()
 }
 
-function submit(): void {
+function submit(forceScreen: boolean): void {
   const text = input?.value.trim() ?? ''
   if (!text) return
+  const includeScreen = forceScreen || (screenOption?.checked ?? false)
   activeId = crypto.randomUUID()
-  resetAnswer()
-  bridge.ask(activeId, text)
+  resetAnswer(includeScreen)
+  bridge.ask(activeId, text, includeScreen)
+  // Sharing the screen is a per-question choice: always start the next one unchecked.
+  if (screenOption) screenOption.checked = false
   fitWindow()
 }
 
 input?.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) {
     event.preventDefault()
-    submit()
+    submit(event.metaKey || event.ctrlKey)
   }
 })
 
