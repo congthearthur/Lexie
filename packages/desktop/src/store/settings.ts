@@ -56,8 +56,28 @@ const isValidCap = (value: unknown): value is number =>
   value >= 0 &&
   value <= MAX_MONTHLY_CAP_USD
 
+const URL_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//
+
+/** A pasted address becomes its bare host (no scheme, path, port or www.); app names pass through. */
+function normaliseRule(raw: string): string {
+  const rule = raw.trim().toLowerCase()
+  const looksLikeAddress = URL_SCHEME.test(rule) || (!rule.includes(' ') && /[./]/.test(rule))
+  if (!looksLikeAddress) return rule
+  let host = rule
+  if (URL_SCHEME.test(rule)) {
+    try {
+      host = new URL(rule).hostname
+    } catch {
+      return rule
+    }
+  } else {
+    host = (rule.split('/')[0] ?? '').replace(/:\d+$/, '')
+  }
+  return host.replace(/^www\./, '')
+}
+
 function normaliseExclusions(raw: readonly string[]): readonly string[] {
-  const cleaned = raw.map((rule) => rule.trim().toLowerCase()).filter((rule) => rule.length > 0)
+  const cleaned = raw.map(normaliseRule).filter((rule) => rule.length > 0)
   return [...new Set(cleaned)]
 }
 

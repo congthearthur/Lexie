@@ -11,7 +11,7 @@ const success = (overrides: Record<string, unknown> = {}) =>
     text: 'Hello world',
     truncated: false,
     hasSecureField: false,
-    visibleApps: [{ name: 'Mail', bundleId: 'com.apple.mail' }],
+    visibleWindows: [{ name: 'Mail', bundleId: 'com.apple.mail', title: 'Inbox' }],
     ...overrides,
   })
 
@@ -26,7 +26,7 @@ describe('parseReaderOutput', () => {
         source: 'ax',
         text: 'Hello world',
         truncated: false,
-        visibleApps: [{ name: 'Mail', bundleId: 'com.apple.mail' }],
+        visibleWindows: [{ name: 'Mail', bundleId: 'com.apple.mail', title: 'Inbox' }],
       },
     })
   })
@@ -64,11 +64,11 @@ describe('parseReaderOutput', () => {
     expect(result.ok && result.read.windowTitle).toBe('Title')
   })
 
-  test('caps visible apps at 50 and drops entries without a name', () => {
+  test('caps visible windows at 80, drops entries without a name and defaults a missing title to empty', () => {
     const many = Array.from({ length: 80 }, (_, i) => ({ name: `App ${i}`, bundleId: null }))
-    const result = parseReaderOutput(success({ visibleApps: [{ bundleId: 'x' }, ...many] }))
-    expect(result.ok && result.read.visibleApps).toHaveLength(50)
-    expect(result.ok && result.read.visibleApps[0]?.name).toBe('App 0')
+    const result = parseReaderOutput(success({ visibleWindows: [{ bundleId: 'x' }, ...many] }))
+    expect(result.ok && result.read.visibleWindows).toHaveLength(80)
+    expect(result.ok && result.read.visibleWindows[0]).toEqual({ name: 'App 0', bundleId: null, title: '' })
   })
 
   test('treats a non-string url as null', () => {

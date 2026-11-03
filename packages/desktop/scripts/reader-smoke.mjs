@@ -12,4 +12,5 @@ if (!result.ok) {
 console.log('app:', result.app.name, `(pid ${result.app.pid})`)
 console.log('window title length:', result.windowTitle.length)
 console.log('source:', result.source, '| text length:', result.text.length, '| truncated:', result.truncated)
-console.log('visible apps:', result.visibleApps.length)
+console.log('address present:', result.url !== null, '| visible windows:', result.visibleWindows.length)
+console.log('windows with a title:', result.visibleWindows.filter((w) => w.title !== '').length)

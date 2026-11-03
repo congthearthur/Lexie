@@ -13,7 +13,10 @@ import Vision
 let maxChars = 20_000
 let maxNodes = 3_000
 let maxDepth = 12
-let timeBudget: TimeInterval = 3.0
+let timeBudget: TimeInterval = 3.5
+let messagingTimeout: Float = 0.3
+// One deadline for the whole run, so a warm-up retry cannot push past the caller's kill timeout.
+let deadline = Date().addingTimeInterval(timeBudget)
 
 func emit(_ object: [String: Any]) -> Never {
     let data = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{\"ok\":false,\"reason\":\"failed\"}".utf8)
@@ -39,7 +42,7 @@ struct Collector {
     var nodes = 0
     var truncated = false
     var hasSecureField = false
-    let deadline = Date().addingTimeInterval(timeBudget)
+    var url: String?
 
     var isFull: Bool { chars >= maxChars || nodes >= maxNodes || Date() > deadline }
 
@@ -58,7 +61,8 @@ func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
 }
 
 let valueRoles: Set<String> = ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox"]
-let titleRoles: Set<String> = ["AXButton", "AXLink", "AXHeading", "AXRadioButton", "AXCheckBox", "AXTab", "AXMenuItem"]
+// Tabs and menu items are browser chrome: they would leak other tabs' titles and pad out thin pages.
+let titleRoles: Set<String> = ["AXButton", "AXLink", "AXHeading", "AXRadioButton", "AXCheckBox"]
 
 func walk(_ element: AXUIElement, depth: Int, into collector: inout Collector) {
     if collector.isFull { collector.truncated = true; return }
@@ -74,10 +78,16 @@ func walk(_ element: AXUIElement, depth: Int, into collector: inout Collector) {
     } else if titleRoles.contains(role), let title = attribute(element, kAXTitleAttribute as String) as? String {
         collector.add(title)
     }
+    if role == "AXWebArea", collector.url == nil,
+       let address = attribute(element, "AXURL") as? URL {
+        collector.url = address.absoluteString
+    }
+    // Page content sits below the browser chrome, so depth is counted from the web area.
+    let childDepth = role == "AXWebArea" ? 0 : depth + 1
     guard depth < maxDepth, let children = attribute(element, kAXChildrenAttribute as String) as? [AXUIElement] else { return }
     for child in children {
         if collector.isFull { collector.truncated = true; return }
-        walk(child, depth: depth + 1, into: &collector)
+        walk(child, depth: childDepth, into: &collector)
     }
 }
 
@@ -91,22 +101,35 @@ func runRead(ignorePid: pid_t) -> Never {
     let ownPid = getpid()
 
     var visible: [[String: Any]] = []
-    var seen = Set<pid_t>()
+    var seenWindows = Set<String>()
     var target: [String: Any]?
-    for window in windows where (window[kCGWindowLayer as String] as? Int) == 0 {
-        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
+    for window in windows {
+        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ignorePid, pid != ownPid else { continue }
+        let bounds = window[kCGWindowBounds as String] as? [String: Any]
+        let isTiny = ((bounds?["Width"] as? Double) ?? 0) < 4 || ((bounds?["Height"] as? Double) ?? 0) < 4
+        let isInvisible = ((window[kCGWindowAlpha as String] as? Double) ?? 1) <= 0
+        if isTiny || isInvisible { continue }
         let ownerName = window[kCGWindowOwnerName as String] as? String ?? ""
-        if seen.insert(pid).inserted { visible.append(appInfo(pid: pid, fallbackName: ownerName)) }
-        if target == nil && pid != ignorePid && pid != ownPid { target = window }
+        let title = window[kCGWindowName as String] as? String ?? ""
+        // Every on-screen window counts for exclusions, whatever its level (floating panels, popovers).
+        if seenWindows.insert("\(pid)|\(title)").inserted, visible.count < 80 {
+            var entry = appInfo(pid: pid, fallbackName: ownerName)
+            entry["title"] = title
+            visible.append(entry)
+        }
+        if target == nil && (window[kCGWindowLayer as String] as? Int) == 0 { target = window }
     }
     guard let top = target, let pid = top[kCGWindowOwnerPID as String] as? pid_t else { fail("no_window") }
 
     let appElement = AXUIElementCreateApplication(pid)
+    // A frozen app must not stall a whole read: give each Accessibility call a short leash.
+    AXUIElementSetMessagingTimeout(appElement, messagingTimeout)
     // Chrome and Electron apps only build their accessibility tree once asked.
     AXUIElementSetAttributeValue(appElement, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-    let windowElement = (attribute(appElement, kAXFocusedWindowAttribute as String)
-        ?? attribute(appElement, kAXMainWindowAttribute as String)) as! AXUIElement?
-    guard let root = windowElement else { fail("no_window") }
+    let windowValue = attribute(appElement, kAXFocusedWindowAttribute as String)
+        ?? attribute(appElement, kAXMainWindowAttribute as String)
+    guard let value = windowValue, CFGetTypeID(value) == AXUIElementGetTypeID() else { fail("no_window") }
+    let root = value as! AXUIElement
 
     var collector = Collector()
     walk(root, depth: 0, into: &collector)
@@ -124,16 +147,18 @@ func runRead(ignorePid: pid_t) -> Never {
         ?? (attribute(root, kAXTitleAttribute as String) as? String) ?? ""
     var app = appInfo(pid: pid, fallbackName: ownerName)
     app["pid"] = Int(pid)
+    let documentUrl = collector.url ?? (attribute(root, kAXDocumentAttribute as String) as? String)
+    let pageUrl: Any = documentUrl ?? NSNull()
     emit([
         "ok": true,
         "app": app,
         "windowTitle": title,
-        "url": (attribute(root, kAXDocumentAttribute as String) as? String) ?? NSNull(),
+        "url": pageUrl,
         "source": "ax",
         "text": text,
         "truncated": collector.truncated,
         "hasSecureField": collector.hasSecureField,
-        "visibleApps": visible,
+        "visibleWindows": visible,
     ])
 }
 
@@ -146,6 +171,7 @@ func runOcr() -> Never {
     let request = VNRecognizeTextRequest()
     request.recognitionLevel = .accurate
     request.usesLanguageCorrection = true
+    if #available(macOS 13.0, *) { request.automaticallyDetectsLanguage = true } // mixed French/English pages
     do { try VNImageRequestHandler(cgImage: image).perform([request]) } catch { fail("failed") }
     let observations = (request.results ?? []).sorted {
         let a = $0.boundingBox, b = $1.boundingBox
@@ -163,7 +189,7 @@ func runOcr() -> Never {
         "text": text,
         "truncated": truncated,
         "hasSecureField": false,
-        "visibleApps": [],
+        "visibleWindows": [],
     ])
 }
 

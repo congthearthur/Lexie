@@ -14,7 +14,7 @@ const read = (overrides: Partial<ScreenRead> = {}): ScreenRead => ({
   source: 'ax',
   text: longText,
   truncated: false,
-  visibleApps: [{ name: 'Mail', bundleId: 'com.apple.mail' }],
+  visibleWindows: [{ name: 'Mail', bundleId: 'com.apple.mail', title: '' }],
   ...overrides,
 })
 
@@ -74,7 +74,7 @@ describe('resolveScreenInput', () => {
   })
 
   test('does not recognise text from a screenshot that includes an excluded visible app', async () => {
-    const beside = read({ text: 'tiny', visibleApps: [{ name: 'Bitwarden', bundleId: 'com.bitwarden.desktop' }] })
+    const beside = read({ text: 'tiny', visibleWindows: [{ name: 'Bitwarden', bundleId: 'com.bitwarden.desktop', title: '' }] })
     const { resolve, captureImage } = setup({ read: { ok: true, read: beside } })
     expect((await resolve()).kind).toBe('failed')
     expect(captureImage).not.toHaveBeenCalled()

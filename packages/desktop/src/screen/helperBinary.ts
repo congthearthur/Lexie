@@ -1,16 +1,21 @@
 import { execFile } from 'node:child_process'
 import { READER_MAX_OUTPUT_BYTES, READER_TIMEOUT_MS, type RunHelper } from './readerProcess'
 
-/** Runs the compiled helper with a hard timeout and output cap. Process glue, covered by manual smoke. */
-export function runHelperBinary(binaryPath: string): RunHelper {
+export interface HelperLimits {
+  readonly timeoutMs?: number
+  readonly maxOutputBytes?: number
+}
+
+/** Runs the compiled helper with a hard timeout and output cap. */
+export function runHelperBinary(binaryPath: string, limits: HelperLimits = {}): RunHelper {
   return (args, stdin) =>
     new Promise((resolve, reject) => {
       const child = execFile(
         binaryPath,
         [...args],
         {
-          timeout: READER_TIMEOUT_MS,
-          maxBuffer: READER_MAX_OUTPUT_BYTES,
+          timeout: limits.timeoutMs ?? READER_TIMEOUT_MS,
+          maxBuffer: limits.maxOutputBytes ?? READER_MAX_OUTPUT_BYTES,
           killSignal: 'SIGKILL',
           encoding: 'utf8',
         },

@@ -10,7 +10,7 @@ const success = JSON.stringify({
   text: 'Hello',
   truncated: false,
   hasSecureField: false,
-  visibleApps: [],
+  visibleWindows: [],
 })
 
 afterEach(() => vi.restoreAllMocks())

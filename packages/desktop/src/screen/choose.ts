@@ -1,4 +1,11 @@
-import { describeExclusion, isAppExcluded, matchExclusion } from './exclusions'
+import {
+  describeExclusion,
+  hasSiteRules,
+  isBrowser,
+  isWindowExcluded,
+  matchExclusion,
+  type ExclusionReason,
+} from './exclusions'
 import type { ReadResult, ScreenRead } from './reader'
 
 export const MIN_SCREEN_TEXT_CHARS = 200
@@ -53,6 +60,17 @@ function failureChoice(reason: Extract<ReadResult, { ok: false }>['reason']): Sc
   }
 }
 
+/** Why a picture of the display would show something excluded, if it would. */
+function pictureBlocker(read: ScreenRead, userRules: readonly string[]): ExclusionReason | undefined {
+  const byWindow = read.visibleWindows
+    .map((window) => isWindowExcluded(window, userRules))
+    .find((reason) => reason !== undefined)
+  if (byWindow) return byWindow
+  // The address of a window that is only visible beside cannot be read, so with site rules any browser blocks.
+  const hasUnreadableSite = hasSiteRules(userRules) && read.visibleWindows.some(isBrowser)
+  return hasUnreadableSite ? 'unverified-site' : undefined
+}
+
 /** Decides what the model gets for a screen question. Exclusions beat every other rule. */
 export function chooseScreenInput(
   result: ReadResult,
@@ -63,11 +81,12 @@ export function chooseScreenInput(
   const { read } = result
   const windowReason = matchExclusion(read, options.userRules)
   if (windowReason) return blocked(describeExclusion(windowReason))
+  if (hasSiteRules(options.userRules) && isBrowser(read.app) && read.url === null) {
+    return blocked(describeExclusion('unverified-site'))
+  }
 
-  const visibleReason = read.visibleApps
-    .map((app) => isAppExcluded(app, options.userRules))
-    .find((reason) => reason !== undefined)
   const wantsPicture = options.forcePicture || read.text.length < MIN_SCREEN_TEXT_CHARS
   if (!wantsPicture) return { kind: 'text', content: buildScreenTextMessage(read, question) }
-  return visibleReason ? blocked(describeExclusion(visibleReason)) : { kind: 'image' }
+  const blocker = pictureBlocker(read, options.userRules)
+  return blocker ? blocked(describeExclusion(blocker)) : { kind: 'image' }
 }

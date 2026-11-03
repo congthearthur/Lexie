@@ -17,7 +17,7 @@ function read(overrides: Partial<ScreenRead> = {}): ScreenRead {
     source: 'ax',
     text: longText,
     truncated: false,
-    visibleApps: [{ name: 'Mail', bundleId: 'com.apple.mail' }],
+    visibleWindows: [{ name: 'Mail', bundleId: 'com.apple.mail', title: '' }],
     ...overrides,
   }
 }
@@ -52,17 +52,17 @@ describe('chooseScreenInput', () => {
   })
 
   test('refuses the picture when an excluded app is visible, but still allows text from a fine window', () => {
-    const beside = ok({ visibleApps: [{ name: 'Mail', bundleId: 'x' }, { name: 'Bitwarden', bundleId: 'com.bitwarden.desktop' }] })
+    const beside = ok({ visibleWindows: [{ name: 'Mail', bundleId: 'x', title: '' }, { name: 'Bitwarden', bundleId: 'com.bitwarden.desktop', title: '' }] })
     expect(chooseScreenInput(beside, question, options).kind).toBe('text')
     expect(chooseScreenInput(beside, question, { ...options, forcePicture: true }).kind).toBe('blocked')
-    const thinBeside = ok({ text: 'tiny', visibleApps: [{ name: 'Bitwarden', bundleId: 'com.bitwarden.desktop' }] })
+    const thinBeside = ok({ text: 'tiny', visibleWindows: [{ name: 'Bitwarden', bundleId: 'com.bitwarden.desktop', title: '' }] })
     expect(chooseScreenInput(thinBeside, question, options).kind).toBe('blocked')
   })
 
   test('applies the user rules to the window and to visible apps', () => {
     const rules = { ...options, userRules: ['slack'] }
     expect(chooseScreenInput(ok({ app: { name: 'Slack', bundleId: null, pid: 9 } }), question, rules).kind).toBe('blocked')
-    expect(chooseScreenInput(ok({ visibleApps: [{ name: 'Slack', bundleId: null }] }), question, { ...rules, forcePicture: true }).kind).toBe('blocked')
+    expect(chooseScreenInput(ok({ visibleWindows: [{ name: 'Slack', bundleId: null, title: '' }] }), question, { ...rules, forcePicture: true }).kind).toBe('blocked')
   })
 
   test('names the missing permission instead of guessing', () => {
@@ -82,6 +82,47 @@ describe('chooseScreenInput', () => {
 
   test('uses the picture when no reader exists on this platform', () => {
     expect(chooseScreenInput({ ok: false, reason: 'unavailable' }, question, options)).toEqual({ kind: 'image' })
+  })
+})
+
+describe('chooseScreenInput with windows beside the one being read', () => {
+  const beside = (title: string, name = 'Firefox', bundleId = 'org.mozilla.firefox') => ({ name, bundleId, title })
+  const thin = (windows: ScreenRead['visibleWindows']) => ok({ text: 'tiny', visibleWindows: windows })
+
+  test('refuses the picture when a private or confidential window is visible beside', () => {
+    for (const title of ['Private Browsing — Example', 'Lexvey — Matters', 'Confidential memo']) {
+      expect(chooseScreenInput(thin([beside(title)]), question, options).kind).toBe('blocked')
+      expect(chooseScreenInput(ok({ visibleWindows: [beside(title)] }), question, { ...options, forcePicture: true }).kind).toBe('blocked')
+    }
+  })
+
+  test('still answers from text when the window being read is fine', () => {
+    expect(chooseScreenInput(ok({ visibleWindows: [beside('Private Browsing — Example')] }), question, options).kind).toBe('text')
+  })
+
+  test('blocks a browser window whose site cannot be read while the user has site rules', () => {
+    const rules = { ...options, userRules: ['bank.example.com'] }
+    const chrome = { name: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 8 }
+    const result = chooseScreenInput(ok({ app: chrome, url: null }), question, rules)
+    expect(result.kind).toBe('blocked')
+    expect(result.kind === 'blocked' && result.message).toMatch(/won't read/i)
+  })
+
+  test('allows a browser window whose address is known and not listed', () => {
+    const rules = { ...options, userRules: ['bank.example.com'] }
+    const chrome = { name: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 8 }
+    expect(chooseScreenInput(ok({ app: chrome, url: 'https://news.example.org/a' }), question, rules).kind).toBe('text')
+  })
+
+  test('does not block unreadable browsers when the user has no site rules', () => {
+    const chrome = { name: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 8 }
+    expect(chooseScreenInput(ok({ app: chrome, url: null }), question, { ...options, userRules: ['slack'] }).kind).toBe('text')
+  })
+
+  test('refuses the picture when a browser is visible beside and the user has site rules', () => {
+    const rules = { ...options, userRules: ['bank.example.com'], forcePicture: true }
+    const chromeBeside = beside('News', 'Google Chrome', 'com.google.Chrome')
+    expect(chooseScreenInput(ok({ visibleWindows: [chromeBeside] }), question, rules).kind).toBe('blocked')
   })
 })
 

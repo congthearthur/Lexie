@@ -6,7 +6,7 @@ export default defineConfig({
       // Electron entry points and DOM glue are covered by the E2E test (added next),
       // so the unit-coverage gate measures the logic modules only.
       include: ['src/**/*.ts'],
-      exclude: ['src/main.ts', 'src/appIpc.ts', 'src/approvalMain.ts', 'src/screen/helperBinary.ts', 'src/capture/screen.ts', 'src/fileIo.ts', 'src/preload.ts', 'src/preloadMain.ts', 'src/security.ts', 'src/renderer/**', 'src/ipc.ts'],
+      exclude: ['src/main.ts', 'src/appIpc.ts', 'src/approvalMain.ts', 'src/capture/screen.ts', 'src/fileIo.ts', 'src/preload.ts', 'src/preloadMain.ts', 'src/security.ts', 'src/renderer/**', 'src/ipc.ts'],
     },
   },
 })

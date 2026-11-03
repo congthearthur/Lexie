@@ -1,9 +1,13 @@
 export const MAX_SCREEN_TEXT_CHARS = 20000
-const MAX_VISIBLE_APPS = 50
+const MAX_VISIBLE_WINDOWS = 80
 
 export interface VisibleApp {
   readonly name: string
   readonly bundleId: string | null
+}
+
+export interface VisibleWindow extends VisibleApp {
+  readonly title: string
 }
 
 export interface ScreenRead {
@@ -13,7 +17,7 @@ export interface ScreenRead {
   readonly source: 'ax' | 'ocr'
   readonly text: string
   readonly truncated: boolean
-  readonly visibleApps: readonly VisibleApp[]
+  readonly visibleWindows: readonly VisibleWindow[]
 }
 
 export type ReaderFailure =
@@ -49,12 +53,18 @@ function parseApp(value: unknown): VisibleApp | undefined {
   return { name: clean(value.name), bundleId }
 }
 
-function parseVisibleApps(value: unknown): readonly VisibleApp[] {
+function parseWindow(value: unknown): VisibleWindow | undefined {
+  const app = parseApp(value)
+  if (!app || !isRecord(value)) return undefined
+  return { ...app, title: typeof value.title === 'string' ? clean(value.title) : '' }
+}
+
+function parseVisibleWindows(value: unknown): readonly VisibleWindow[] {
   if (!Array.isArray(value)) return []
   return value
-    .map(parseApp)
-    .filter((app): app is VisibleApp => app !== undefined)
-    .slice(0, MAX_VISIBLE_APPS)
+    .map(parseWindow)
+    .filter((window): window is VisibleWindow => window !== undefined)
+    .slice(0, MAX_VISIBLE_WINDOWS)
 }
 
 function parseSuccess(raw: Record<string, unknown>): ReadResult {
@@ -74,7 +84,7 @@ function parseSuccess(raw: Record<string, unknown>): ReadResult {
       source: raw.source,
       text: isTooLong ? text.slice(0, MAX_SCREEN_TEXT_CHARS) : text,
       truncated: isTooLong || raw.truncated === true,
-      visibleApps: parseVisibleApps(raw.visibleApps),
+      visibleWindows: parseVisibleWindows(raw.visibleWindows),
     },
   }
 }

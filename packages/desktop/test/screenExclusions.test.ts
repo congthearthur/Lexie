@@ -2,7 +2,10 @@ import { describe, expect, test } from 'vitest'
 import {
   BUILT_IN_EXCLUDED_BUNDLE_IDS,
   describeExclusion,
+  hasSiteRules,
   isAppExcluded,
+  isBrowser,
+  isWindowExcluded,
   matchExclusion,
   type ExclusionReason,
 } from '../src/screen/exclusions'
@@ -37,6 +40,13 @@ describe('matchExclusion', () => {
     const web = read({ url: 'https://app.lexvey.com/matters/1', windowTitle: '' })
     expect(matchExclusion(web, [])).toBe('confidential')
   })
+
+  test.each(['Confidential - Settlement draft.pdf', 'Strictly CONFIDENTIAL memo', 'Lexvey | Matters'])(
+    'treats the window titled %j as confidential',
+    (windowTitle) => {
+      expect(matchExclusion(read({ windowTitle }), [])).toBe('confidential')
+    },
+  )
 
   test('matches user rules by app name, bundle id and host, ignoring case and spaces', () => {
     expect(matchExclusion(read(), [' safari '])).toBe('user-rule')
@@ -73,5 +83,46 @@ describe('describeExclusion', () => {
     const sentences = reasons.map(describeExclusion)
     expect(new Set(sentences).size).toBe(4)
     for (const sentence of sentences) expect(sentence).toMatch(/won't read/i)
+  })
+})
+
+describe('isWindowExcluded', () => {
+  const win = (overrides: Record<string, unknown> = {}) => ({
+    name: 'Firefox',
+    bundleId: 'org.mozilla.firefox',
+    title: 'Example',
+    ...overrides,
+  })
+
+  test('checks the title of a window that is only visible beside the one being read', () => {
+    expect(isWindowExcluded(win({ title: 'Private Browsing — Example' }), [])).toBe('private-window')
+    expect(isWindowExcluded(win({ title: 'Lexvey — Matters' }), [])).toBe('confidential')
+    expect(isWindowExcluded(win({ title: 'Confidential draft' }), [])).toBe('confidential')
+  })
+
+  test('applies the app checks and the user app rules too', () => {
+    expect(isWindowExcluded(win({ name: 'Bitwarden', bundleId: 'com.bitwarden.desktop' }), [])).toBe('password-manager')
+    expect(isWindowExcluded(win(), ['firefox'])).toBe('user-rule')
+    expect(isWindowExcluded(win(), [])).toBeUndefined()
+  })
+})
+
+describe('browsers and site rules', () => {
+  test('recognises the common browsers by bundle id', () => {
+    for (const bundleId of ['com.apple.Safari', 'com.google.Chrome', 'org.mozilla.firefox', 'company.thebrowser.Browser', 'com.microsoft.edgemac', 'com.brave.Browser']) {
+      expect(isBrowser({ name: 'x', bundleId })).toBe(true)
+    }
+    expect(isBrowser({ name: 'Mail', bundleId: 'com.apple.mail' })).toBe(false)
+    expect(isBrowser({ name: 'x', bundleId: null })).toBe(false)
+  })
+
+  test('treats a rule with a dot as a site rule and ignores plain app names', () => {
+    expect(hasSiteRules(['1password', 'Bank.Example.com'])).toBe(true)
+    expect(hasSiteRules(['1password', 'slack'])).toBe(false)
+    expect(hasSiteRules([])).toBe(false)
+  })
+
+  test('has a sentence for a browser window whose site cannot be confirmed', () => {
+    expect(describeExclusion('unverified-site')).toMatch(/won't read/i)
   })
 })

@@ -111,4 +111,28 @@ describe('screenExclusions', () => {
     const result = applySettingsPatch(current, { monthlyCapUsd: 5 })
     expect(result.ok && result.value.screenExclusions).toEqual(['slack'])
   })
+
+  test('turns pasted web addresses into the bare host so they can actually match', () => {
+    const result = applySettingsPatch(defaults, {
+      screenExclusions: [
+        'https://Bank.Example.com/login?x=1',
+        'bank.other.com/',
+        'www.bank.com',
+        'http://localhost:3000/app',
+        'Google Chrome',
+      ],
+    })
+    expect(result.ok && result.value.screenExclusions).toEqual([
+      'bank.example.com',
+      'bank.other.com',
+      'bank.com',
+      'localhost',
+      'google chrome',
+    ])
+  })
+
+  test('keeps app names with spaces untouched apart from case', () => {
+    const result = applySettingsPatch(defaults, { screenExclusions: ['  Microsoft Teams  '] })
+    expect(result.ok && result.value.screenExclusions).toEqual(['microsoft teams'])
+  })
 })
