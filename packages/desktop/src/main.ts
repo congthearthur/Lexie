@@ -175,7 +175,7 @@ function createTray(): Tray {
         ? []
         : [
             {
-              label: 'Preview approval (dev)',
+              label: 'Preview approval (dev)  ⌘⌥⇧A',
               click: () => previewApproval(),
             },
           ]),
@@ -187,6 +187,7 @@ function createTray(): Tray {
 }
 
 const PREVIEW_ACTION_MS = 1500
+const PREVIEW_HOTKEY = 'CommandOrControl+Alt+Shift+A'
 
 function previewApproval(): void {
   const sample = createSampleProposal(crypto.randomUUID())
@@ -360,6 +361,9 @@ app.whenReady().then(async () => {
   overlayWindow = createOverlayWindow()
   overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
+  if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
+    console.error(`[ultron] Could not register preview hotkey ${PREVIEW_HOTKEY}`)
+  }
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
   }
