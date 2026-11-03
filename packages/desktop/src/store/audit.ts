@@ -9,6 +9,8 @@ export interface AskAuditEntry {
   readonly errorKind?: string
   /** Whether a screenshot was attached. The image itself is never logged. */
   readonly usedScreen?: boolean
+  /** Whether the screen went to the model as read text or as a picture. */
+  readonly screenSource?: 'text' | 'image'
 }
 
 export interface ApprovalAuditEntry {
@@ -40,6 +42,7 @@ function askRecord(entry: AskAuditEntry) {
     ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
     ...(entry.errorKind === undefined ? {} : { errorKind: entry.errorKind }),
     ...(entry.usedScreen === undefined ? {} : { usedScreen: entry.usedScreen }),
+    ...(entry.screenSource === undefined ? {} : { screenSource: entry.screenSource }),
   }
 }
 

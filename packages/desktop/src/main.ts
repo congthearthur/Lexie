@@ -23,6 +23,10 @@ import {
 import { parseAskInput } from './ask/input'
 import { buildUserContent } from './capture/image'
 import { captureDisplay } from './capture/screen'
+import { runHelperBinary } from './screen/helperBinary'
+import { createScreenReader } from './screen/readerProcess'
+import { resolveScreenInput, type ScreenInput } from './screen/resolve'
+import { SCREEN_TEXT_PROMPT_ADDENDUM } from './screen/choose'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
@@ -38,15 +42,16 @@ const TRAY_ICON_SIZE = 22
 const OVERLAY_WIDTH = 672
 const NO_KEY_MESSAGE = 'No API key yet. Open Ultron and add your Anthropic key in Settings.'
 const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Ultron Settings to continue.'
-const SCREEN_PERMISSION_MESSAGE =
-  'Screen Recording permission is needed. Open Ultron Settings > Permissions to grant it.'
-const SCREEN_UNAVAILABLE_MESSAGE = 'Could not capture the screen. Try again without it.'
 const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Ultron Settings.'
 
 app.setName(APP_NAME)
 
 const platform = getPlatform(process.platform)
 const rendererFile = (name: string) => path.join(__dirname, 'renderer', name)
+// Only macOS has a reader. If its binary is missing the run fails and ask refuses (fail closed).
+const screenReader = createScreenReader(
+  platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined,
+)
 
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
@@ -254,9 +259,16 @@ function buildServices(secureStorageAvailable: boolean): Services {
 function auditOutcome(
   modelId: string,
   usedScreen: boolean,
+  screenSource: 'text' | 'image' | undefined,
   message: AskMessage,
 ): AuditEntry | null {
-  const base = { type: 'ask', id: message.id, modelId, usedScreen } as const
+  const base = {
+    type: 'ask',
+    id: message.id,
+    modelId,
+    usedScreen,
+    ...(screenSource === undefined ? {} : { screenSource }),
+  } as const
   switch (message.type) {
     case 'done':
       return {
@@ -273,13 +285,24 @@ function auditOutcome(
   }
 }
 
+function systemPromptFor(source: 'text' | 'image' | undefined): string {
+  if (source === 'text') return `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_TEXT_PROMPT_ADDENDUM}`
+  if (source === 'image') return `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_PROMPT_ADDENDUM}`
+  return QUICK_ASK_SYSTEM_PROMPT
+}
+
+function userContentFor(text: string, input: ScreenInput | undefined) {
+  if (input?.kind === 'text') return input.content
+  return buildUserContent(text, input?.kind === 'image' ? input.image : undefined)
+}
+
 async function startAsk(rawPayload: unknown): Promise<void> {
   const parsed = parseAskInput(rawPayload)
   if (!parsed.ok) {
     console.error(`[ultron] Rejected ask payload: ${parsed.reason}`)
     return
   }
-  const { id, text, includeScreen } = parsed.value
+  const { id, text, includeScreen, forcePicture } = parsed.value
   cancelCurrentAsk()
   const svc = requireServices()
   const fail = (message: string): void =>
@@ -314,17 +337,27 @@ async function startAsk(rawPayload: unknown): Promise<void> {
   const controller = new AbortController()
   currentAsk = { id, controller }
 
-  let screenshot: Awaited<ReturnType<typeof captureDisplay>> | undefined
+  let screenInput: ScreenInput | undefined
   if (includeScreen) {
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    screenshot = await captureDisplay(display)
+    screenInput = await resolveScreenInput(
+      {
+        reader: screenReader,
+        captureImage: () => captureDisplay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
+        ignorePid: process.pid,
+        userRules: svc.getSettings().screenExclusions,
+      },
+      text,
+      forcePicture,
+    )
     if (controller.signal.aborted) return
-    if (!screenshot.ok) {
+    if (screenInput.kind === 'failed') {
       currentAsk = null
-      fail(screenshot.reason === 'permission' ? SCREEN_PERMISSION_MESSAGE : SCREEN_UNAVAILABLE_MESSAGE)
+      svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: true })
+      fail(screenInput.message)
       return
     }
   }
+  const screenSource = screenInput?.kind === 'failed' ? undefined : screenInput?.kind
 
   provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
   void runAsk({
@@ -332,13 +365,8 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     provider,
     request: {
       modelId,
-      system: includeScreen ? `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_PROMPT_ADDENDUM}` : QUICK_ASK_SYSTEM_PROMPT,
-      messages: [
-        {
-          role: 'user',
-          content: buildUserContent(text, screenshot?.ok ? screenshot.image : undefined),
-        },
-      ],
+      system: systemPromptFor(screenSource),
+      messages: [{ role: 'user', content: userContentFor(text, screenInput) }],
       maxTokens: QUICK_ASK_MAX_TOKENS,
       effort: QUICK_ASK_EFFORT,
     },
@@ -346,7 +374,7 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     signal: controller.signal,
     emit: (message) => {
       sendToOverlay(message)
-      const entry = auditOutcome(modelId, includeScreen, message)
+      const entry = auditOutcome(modelId, includeScreen, screenSource, message)
       if (entry) svc.recordAudit(entry)
     },
   }).finally(() => {

@@ -38,7 +38,8 @@ async function openOverlay(page: Page, options: { deferRevise?: boolean } = {}):
     const w = window as unknown as Record<string, unknown>
     w.__events = []
     w.ultron = {
-      ask: () => {},
+      ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) =>
+        (w.__events as unknown[]).push({ ask: { text, includeScreen, forcePicture } }),
       cancelAsk: () => {},
       onAskEvent: () => () => {},
       overlayEscape: () => (w.__events as unknown[]).push({ type: 'overlayEscape' }),
@@ -201,4 +202,29 @@ test('Escape in the edit view leaves the editor without denying the action', asy
   await push(page, stateOf('editing'))
   await page.keyboard.press('Escape')
   expect(await events(page)).toEqual([{ id: 'p1', event: { type: 'cancelEdit' } }])
+})
+
+test.describe('quick ask screen shortcuts', () => {
+  const typeQuestion = async (page: Page) => {
+    await openOverlay(page)
+    await page.locator('#ask').fill('what is this?')
+  }
+
+  test('Enter asks without the screen', async ({ page }) => {
+    await typeQuestion(page)
+    await page.keyboard.press('Enter')
+    expect(await events(page)).toEqual([{ ask: { text: 'what is this?', includeScreen: false, forcePicture: false } }])
+  })
+
+  test('Command+Enter asks about the screen, text first', async ({ page }) => {
+    await typeQuestion(page)
+    await page.keyboard.press('Meta+Enter')
+    expect(await events(page)).toEqual([{ ask: { text: 'what is this?', includeScreen: true, forcePicture: false } }])
+  })
+
+  test('Option+Command+Enter asks about the screen as a picture', async ({ page }) => {
+    await typeQuestion(page)
+    await page.keyboard.press('Alt+Meta+Enter')
+    expect(await events(page)).toEqual([{ ask: { text: 'what is this?', includeScreen: true, forcePicture: true } }])
+  })
 })
