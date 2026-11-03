@@ -61,4 +61,32 @@ describe('createScreenReader', () => {
     expect(await createScreenReader(run).read({ ignorePid: pid })).toEqual({ ok: false, reason: 'failed' })
     expect(run).not.toHaveBeenCalled()
   })
+
+  test('reads the front window with the pid to ignore', async () => {
+    const run = vi.fn<RunHelper>(async () => ({
+      stdout: JSON.stringify({ ok: true, app: { name: 'Mail', bundleId: 'com.apple.mail', pid: 7 }, windowTitle: 'Inbox', secureInput: false }),
+      exitCode: 0,
+    }))
+    const result = await createScreenReader(run).front({ ignorePid: 4242 })
+    expect(run).toHaveBeenCalledWith(['front', '--ignore-pid', '4242'], undefined)
+    expect(result.ok && result.front.windowTitle).toBe('Inbox')
+  })
+
+  test.each([0, -1, 1.5])('front rejects the invalid ignore pid %s without running anything', async (pid) => {
+    const run = vi.fn<RunHelper>()
+    expect(await createScreenReader(run).front({ ignorePid: pid })).toEqual({ ok: false, reason: 'failed' })
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  test('front fails on a crash or garbage and is unavailable without a helper', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const crashed: RunHelper = async () => {
+      throw new Error('timed out')
+    }
+    expect(await createScreenReader(crashed).front({ ignorePid: 1 })).toEqual({ ok: false, reason: 'failed' })
+    const garbage: RunHelper = async () => ({ stdout: 'x', exitCode: 0 })
+    expect(await createScreenReader(garbage).front({ ignorePid: 1 })).toEqual({ ok: false, reason: 'failed' })
+    expect(await createScreenReader(undefined).front({ ignorePid: 1 })).toEqual({ ok: false, reason: 'unavailable' })
+    expect(log).toHaveBeenCalled()
+  })
 })

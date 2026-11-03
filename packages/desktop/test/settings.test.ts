@@ -1,12 +1,19 @@
 import { describe, expect, test } from 'vitest'
 import {
   applySettingsPatch,
+  AWARENESS_DEFAULT_ON,
+  isAwarenessOn,
   parseSettings,
   validateHotkey,
   type Settings,
 } from '../src/store/settings'
 
-const defaults: Settings = { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [] }
+const defaults: Settings = {
+  hotkey: 'Command+Shift+Space',
+  monthlyCapUsd: 10,
+  screenExclusions: [],
+  awarenessChoice: 'unset',
+}
 
 describe('validateHotkey', () => {
   test.each(['Command+Shift+Space', 'Control+Alt+U', 'Alt+Space', 'Command+Shift+F5'])(
@@ -45,6 +52,7 @@ describe('parseSettings', () => {
       hotkey: 'Alt+Space',
       monthlyCapUsd: 25,
       screenExclusions: [],
+      awarenessChoice: 'unset',
     })
   })
 
@@ -56,7 +64,7 @@ describe('parseSettings', () => {
 describe('applySettingsPatch', () => {
   test('returns a new settings object with the patch applied', () => {
     const result = applySettingsPatch(defaults, { monthlyCapUsd: 20 })
-    expect(result).toEqual({ ok: true, value: { hotkey: defaults.hotkey, monthlyCapUsd: 20, screenExclusions: [] } })
+    expect(result).toEqual({ ok: true, value: { ...defaults, monthlyCapUsd: 20 } })
     expect(defaults.monthlyCapUsd).toBe(10)
   })
 
@@ -134,5 +142,39 @@ describe('screenExclusions', () => {
   test('keeps app names with spaces untouched apart from case', () => {
     const result = applySettingsPatch(defaults, { screenExclusions: ['  Microsoft Teams  '] })
     expect(result.ok && result.value.screenExclusions).toEqual(['microsoft teams'])
+  })
+})
+
+describe('awarenessChoice', () => {
+  test('defaults to unset and is stored explicitly when the user chooses', () => {
+    expect(applySettingsPatch(defaults, { awarenessChoice: 'on' }).ok).toBe(true)
+    const on = applySettingsPatch(defaults, { awarenessChoice: 'on' })
+    expect(on.ok && on.value.awarenessChoice).toBe('on')
+    const off = applySettingsPatch(defaults, { awarenessChoice: 'off' })
+    expect(off.ok && off.value.awarenessChoice).toBe('off')
+  })
+
+  test('keeps unset when another setting is saved, so a later default can still apply', () => {
+    const result = applySettingsPatch(defaults, { monthlyCapUsd: 5 })
+    expect(result.ok && result.value.awarenessChoice).toBe('unset')
+  })
+
+  test('loads older files without the field as the default and ignores bad values', () => {
+    expect(parseSettings({ hotkey: 'Alt+Space' }, defaults).awarenessChoice).toBe('unset')
+    for (const bad of ['maybe', 5, null, true]) {
+      expect(parseSettings({ awarenessChoice: bad }, defaults).awarenessChoice).toBe('unset')
+    }
+    expect(parseSettings({ awarenessChoice: 'on' }, defaults).awarenessChoice).toBe('on')
+  })
+
+  test('rejects an unknown choice in a patch', () => {
+    expect(applySettingsPatch(defaults, { awarenessChoice: 'sometimes' as never }).ok).toBe(false)
+  })
+
+  test('isAwarenessOn lets an explicit choice win and unset follow the default', () => {
+    expect(isAwarenessOn({ awarenessChoice: 'on' })).toBe(true)
+    expect(isAwarenessOn({ awarenessChoice: 'off' })).toBe(false)
+    expect(isAwarenessOn({ awarenessChoice: 'unset' })).toBe(AWARENESS_DEFAULT_ON)
+    expect(AWARENESS_DEFAULT_ON).toBe(false)
   })
 })

@@ -3,9 +3,11 @@ import ApplicationServices
 import CoreGraphics
 import Foundation
 import ImageIO
+import Carbon.HIToolbox
 import Vision
 
 // ultron-reader: prints one JSON object describing what is on screen.
+//   front --ignore-pid N  names the top window that does not belong to process N (no text)
 //   read --ignore-pid N   reads the top window that does not belong to process N
 //   ocr                   recognises text in image bytes read from stdin
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
@@ -91,34 +93,65 @@ func walk(_ element: AXUIElement, depth: Int, into collector: inout Collector) {
     }
 }
 
+// MARK: - windows
+
+/// On-screen windows (front to back) that count: not Ultron's own, not tiny, not invisible.
+/// `read` and `front` both use this, so they always look at the same window.
+func eligibleWindows(ignorePid: pid_t) -> [[String: Any]]? {
+    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
+    guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { return nil }
+    let ownPid = getpid()
+    return windows.filter { window in
+        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ignorePid, pid != ownPid else { return false }
+        let bounds = window[kCGWindowBounds as String] as? [String: Any]
+        let isTiny = ((bounds?["Width"] as? Double) ?? 0) < 4 || ((bounds?["Height"] as? Double) ?? 0) < 4
+        let isInvisible = ((window[kCGWindowAlpha as String] as? Double) ?? 1) <= 0
+        return !(isTiny || isInvisible)
+    }
+}
+
+/// The window to read: the first normal (layer 0) one.
+func topWindow(_ windows: [[String: Any]]) -> [String: Any]? {
+    windows.first { ($0[kCGWindowLayer as String] as? Int) == 0 }
+}
+
+// MARK: - front
+
+/// Which window is in front, without walking its Accessibility tree. Cheap enough to poll.
+func runFront(ignorePid: pid_t) -> Never {
+    guard CGPreflightScreenCaptureAccess() else { fail("screen_denied") }
+    guard let windows = eligibleWindows(ignorePid: ignorePid) else { fail("failed") }
+    guard let top = topWindow(windows), let pid = top[kCGWindowOwnerPID as String] as? pid_t else { fail("no_window") }
+    var app = appInfo(pid: pid, fallbackName: top[kCGWindowOwnerName as String] as? String ?? "")
+    app["pid"] = Int(pid)
+    emit([
+        "ok": true,
+        "app": app,
+        "windowTitle": top[kCGWindowName as String] as? String ?? "",
+        "secureInput": IsSecureEventInputEnabled(),
+    ])
+}
+
 // MARK: - read
 
 func runRead(ignorePid: pid_t) -> Never {
     guard CGPreflightScreenCaptureAccess() else { fail("screen_denied") }
     guard AXIsProcessTrusted() else { fail("accessibility_denied") }
-    let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
-    guard let windows = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] else { fail("failed") }
-    let ownPid = getpid()
+    guard let windows = eligibleWindows(ignorePid: ignorePid) else { fail("failed") }
 
     var visible: [[String: Any]] = []
     var seenWindows = Set<String>()
-    var target: [String: Any]?
     for window in windows {
-        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t, pid != ignorePid, pid != ownPid else { continue }
-        let bounds = window[kCGWindowBounds as String] as? [String: Any]
-        let isTiny = ((bounds?["Width"] as? Double) ?? 0) < 4 || ((bounds?["Height"] as? Double) ?? 0) < 4
-        let isInvisible = ((window[kCGWindowAlpha as String] as? Double) ?? 1) <= 0
-        if isTiny || isInvisible { continue }
-        let ownerName = window[kCGWindowOwnerName as String] as? String ?? ""
+        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t else { continue }
         let title = window[kCGWindowName as String] as? String ?? ""
         // Every on-screen window counts for exclusions, whatever its level (floating panels, popovers).
         if seenWindows.insert("\(pid)|\(title)").inserted, visible.count < 80 {
-            var entry = appInfo(pid: pid, fallbackName: ownerName)
+            var entry = appInfo(pid: pid, fallbackName: window[kCGWindowOwnerName as String] as? String ?? "")
             entry["title"] = title
             visible.append(entry)
         }
-        if target == nil && (window[kCGWindowLayer as String] as? Int) == 0 { target = window }
     }
+    let target = topWindow(windows)
     guard let top = target, let pid = top[kCGWindowOwnerPID as String] as? pid_t else { fail("no_window") }
 
     let appElement = AXUIElementCreateApplication(pid)
@@ -202,6 +235,10 @@ case "read":
     guard let flag = args.firstIndex(of: "--ignore-pid"), flag + 1 < args.count,
           let pid = Int32(args[flag + 1]) else { fail("failed") }
     runRead(ignorePid: pid)
+case "front":
+    guard let flag = args.firstIndex(of: "--ignore-pid"), flag + 1 < args.count,
+          let pid = Int32(args[flag + 1]) else { fail("failed") }
+    runFront(ignorePid: pid)
 case "ocr":
     runOcr()
 default:

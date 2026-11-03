@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import {
+  AWARENESS_TIER,
   MODEL_ROUTES,
   QUICK_ASK_EFFORT,
   QUICK_ASK_MAX_TOKENS,
@@ -23,5 +24,10 @@ describe('quick-ask config', () => {
 
   test('tells the model not to guess hidden screen content', () => {
     expect(SCREEN_PROMPT_ADDENDUM).toContain('Do not guess')
+  })
+
+  test('routes the light tier to claude-haiku-5-5 for awareness', () => {
+    expect(AWARENESS_TIER).toBe('light')
+    expect(MODEL_ROUTES.find((route) => route.tier === 'light')?.modelId).toBe('claude-haiku-5-5')
   })
 })

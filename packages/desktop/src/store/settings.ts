@@ -1,8 +1,15 @@
+export type AwarenessChoice = 'unset' | 'on' | 'off'
+
+/** What 'unset' means. Stage 3 turns this on together with the first-start notice and the indicator. */
+export const AWARENESS_DEFAULT_ON = false
+
 export interface Settings {
   readonly hotkey: string
   readonly monthlyCapUsd: number
   /** Apps (name or bundle id) and sites (host) Ultron must never read. Stored trimmed and lower case. */
   readonly screenExclusions: readonly string[]
+  /** The user's own choice about continuous screen awareness; 'unset' until they decide. */
+  readonly awarenessChoice: AwarenessChoice
 }
 
 export type Result<T> =
@@ -81,6 +88,13 @@ function normaliseExclusions(raw: readonly string[]): readonly string[] {
   return [...new Set(cleaned)]
 }
 
+const AWARENESS_CHOICES: readonly AwarenessChoice[] = ['unset', 'on', 'off']
+const isAwarenessChoice = (value: unknown): value is AwarenessChoice =>
+  typeof value === 'string' && (AWARENESS_CHOICES as readonly string[]).includes(value)
+
+export const isAwarenessOn = (settings: Pick<Settings, 'awarenessChoice'>): boolean =>
+  settings.awarenessChoice === 'unset' ? AWARENESS_DEFAULT_ON : settings.awarenessChoice === 'on'
+
 function isStringList(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
@@ -99,13 +113,14 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice } = raw as Record<string, unknown>
   const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
       typeof hotkey === 'string' && validateHotkey(hotkey).ok ? hotkey : defaults.hotkey,
     monthlyCapUsd: isValidCap(monthlyCapUsd) ? monthlyCapUsd : defaults.monthlyCapUsd,
     screenExclusions: exclusions?.ok ? exclusions.value : [],
+    awarenessChoice: isAwarenessChoice(awarenessChoice) ? awarenessChoice : defaults.awarenessChoice,
   }
 }
 
@@ -123,5 +138,7 @@ export function applySettingsPatch(
   }
   const exclusions = checkExclusions(patch.screenExclusions ?? current.screenExclusions)
   if (!exclusions.ok) return exclusions
-  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value } }
+  const awarenessChoice = patch.awarenessChoice ?? current.awarenessChoice
+  if (!isAwarenessChoice(awarenessChoice)) return { ok: false, reason: 'Unknown awareness choice.' }
+  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice } }
 }

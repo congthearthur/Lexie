@@ -78,11 +78,15 @@ export function createServices(deps: ServiceDeps) {
 
     spentThisMonth: (): number => spentInMonth(readLedger(), currentMonth()),
 
+    /** True once this month's spend reaches `fraction` of the cap (e.g. 0.8 leaves room for quick ask). */
+    isOverCapFraction: (fraction: number): boolean =>
+      isOverMonthlyCap(readLedger(), currentMonth(), getSettings().monthlyCapUsd * fraction),
+
     isOverCap: (): boolean =>
       isOverMonthlyCap(readLedger(), currentMonth(), getSettings().monthlyCapUsd),
 
     recordAudit(entry: AuditEntry): void {
-      if (entry.type === 'ask' && entry.costUsd !== undefined) {
+      if ((entry.type === 'ask' || entry.type === 'awareness') && entry.costUsd !== undefined) {
         deps.spendIo.write(
           JSON.stringify(addSpend(readLedger(), currentMonth(), entry.costUsd)),
         )

@@ -135,3 +135,16 @@ export function isWindowExcluded(
 ): ExclusionReason | undefined {
   return isAppExcluded(window, userRules) ?? titleReason(window.title)
 }
+
+/**
+ * Whether the window being read is off limits, including the browser rule: with site rules
+ * in place, a browser whose address cannot be read is skipped rather than guessed at.
+ */
+export function readBlockReason(
+  read: Pick<ScreenRead, 'app' | 'windowTitle' | 'url'>,
+  userRules: readonly string[],
+): ExclusionReason | undefined {
+  const reason = matchExclusion(read, userRules)
+  if (reason) return reason
+  return hasSiteRules(userRules) && isBrowser(read.app) && read.url === null ? 'unverified-site' : undefined
+}

@@ -9,6 +9,7 @@ import {
 } from '@ultron/core'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
+import { registerAwareness, type AwarenessMain } from './awarenessMain'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
 import { runAsk, type AskMessage } from './ask/controller'
@@ -62,6 +63,7 @@ let provider: ModelProvider | null = null
 let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
 let approvalMain: ApprovalMain | null = null
+let awareness: AwarenessMain | null = null
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -250,7 +252,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, 'audit.jsonl')),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [] },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset' },
     env: process.env,
     now: () => new Date(),
   })
@@ -395,6 +397,13 @@ app.whenReady().then(async () => {
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
   }
+  const awarenessMain = registerAwareness({
+    services: requireServices,
+    reader: screenReader,
+    isBusy: () => currentAsk !== null,
+    debug: !app.isPackaged,
+  })
+  awareness = awarenessMain
   registerAppIpc({
     services,
     platformId: platform.id,
@@ -403,6 +412,8 @@ app.whenReady().then(async () => {
     onKeyChanged: () => {
       provider = null
     },
+    onSettingsChanged: awarenessMain.onSettingsChanged,
+    getAwareness: awarenessMain.view,
   })
 
   approvalMain = registerApproval({
@@ -448,6 +459,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  awareness?.dispose()
   cancelCurrentAsk()
   globalShortcut.unregisterAll()
   tray?.destroy()

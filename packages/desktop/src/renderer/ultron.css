@@ -598,3 +598,29 @@ meter {
   background: transparent;
   resize: vertical;
 }
+
+.switch-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 14px;
+}
+
+.debug-panel {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px dashed color-mix(in oklch, var(--color-ink) 22%, transparent);
+}
+
+.debug-panel h4 {
+  margin: 0 0 4px;
+  font-size: 13px;
+}
+
+.debug-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}

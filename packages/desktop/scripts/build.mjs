@@ -97,6 +97,8 @@ if (process.platform === 'darwin') {
         'ApplicationServices',
         '-framework',
         'Vision',
+        '-framework',
+        'Carbon',
       ],
       { stdio: 'inherit' },
     )

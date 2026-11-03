@@ -7,6 +7,7 @@ import {
   isBrowser,
   isWindowExcluded,
   matchExclusion,
+  readBlockReason,
   type ExclusionReason,
 } from '../src/screen/exclusions'
 
@@ -124,5 +125,24 @@ describe('browsers and site rules', () => {
 
   test('has a sentence for a browser window whose site cannot be confirmed', () => {
     expect(describeExclusion('unverified-site')).toMatch(/won't read/i)
+  })
+})
+
+describe('readBlockReason', () => {
+  const chrome = { name: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 8 }
+  const mail = { name: 'Mail', bundleId: 'com.apple.mail', pid: 9 }
+
+  test('returns the reason for an excluded window', () => {
+    expect(readBlockReason({ app: mail, windowTitle: 'Confidential memo', url: null }, [])).toBe('confidential')
+    expect(readBlockReason({ app: mail, windowTitle: 'Inbox', url: null }, ['mail'])).toBe('user-rule')
+  })
+
+  test('blocks a browser whose address is unknown while the user has site rules', () => {
+    expect(readBlockReason({ app: chrome, windowTitle: 'News', url: null }, ['bank.example.com'])).toBe('unverified-site')
+  })
+
+  test('lets a browser through when its address is known, or when there are only app rules', () => {
+    expect(readBlockReason({ app: chrome, windowTitle: 'News', url: 'https://news.example.org/' }, ['bank.example.com'])).toBeUndefined()
+    expect(readBlockReason({ app: chrome, windowTitle: 'News', url: null }, ['slack'])).toBeUndefined()
   })
 })

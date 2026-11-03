@@ -1,4 +1,5 @@
 import { ipcMain, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
+import type { AwarenessView } from './awareness/view'
 import { CHANNELS, type ActionResult, type AppState } from './ipc'
 import {
   mapMediaStatus,
@@ -21,6 +22,9 @@ export interface AppIpcDeps {
   /** Returns false if the OS refused the shortcut; the old one stays active. */
   readonly rebindHotkey: (hotkey: string) => boolean
   readonly onKeyChanged: () => void
+  /** Called with the saved settings after every successful settings change. */
+  readonly onSettingsChanged: (settings: Settings) => void
+  readonly getAwareness: () => AwarenessView
 }
 
 function readPermissions(platformId: PlatformId): PermissionSnapshot {
@@ -39,12 +43,15 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd, screenExclusions } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
     ...(Array.isArray(screenExclusions) && screenExclusions.every((rule) => typeof rule === 'string')
       ? { screenExclusions: screenExclusions as string[] }
+      : {}),
+    ...(awarenessChoice === 'on' || awarenessChoice === 'off' || awarenessChoice === 'unset'
+      ? { awarenessChoice }
       : {}),
   }
 }
@@ -70,6 +77,7 @@ export function registerAppIpc(deps: AppIpcDeps): void {
     }
 
   ipcMain.handle(CHANNELS.stateGet, guarded((): AppState => state()))
+  ipcMain.handle(CHANNELS.awarenessState, guarded((): AwarenessView => deps.getAwareness()))
 
   ipcMain.handle(
     CHANNELS.settingsSave,
@@ -82,7 +90,9 @@ export function registerAppIpc(deps: AppIpcDeps): void {
         return { ok: false, reason: HOTKEY_IN_USE }
       }
       const saved = services.updateSettings(patch)
-      return saved.ok ? { ok: true, state: state() } : saved
+      if (!saved.ok) return saved
+      deps.onSettingsChanged(saved.value)
+      return { ok: true, state: state() }
     }),
   )
 

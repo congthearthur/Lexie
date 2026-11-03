@@ -1,6 +1,7 @@
 import type { Effort, ModelRoute, ModelTier } from '@ultron/core'
 
 export const QUICK_ASK_TIER: ModelTier = 'deep'
+export const AWARENESS_TIER: ModelTier = 'light'
 export const QUICK_ASK_EFFORT: Effort = 'low'
 export const QUICK_ASK_MAX_TOKENS = 2048
 
@@ -15,6 +16,11 @@ export const MODEL_ROUTES: readonly ModelRoute[] = [
   {
     tier: 'deep',
     modelId: 'claude-opus-5-5',
+    provider: { id: 'anthropic', region: 'us', zeroRetention: false, hasDpa: false },
+  },
+  {
+    tier: 'light',
+    modelId: 'claude-haiku-5-5',
     provider: { id: 'anthropic', region: 'us', zeroRetention: false, hasDpa: false },
   },
 ]

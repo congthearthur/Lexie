@@ -1,5 +1,7 @@
+import { describeAwarenessStatus, type AwarenessView } from '../awareness/view'
 import type { ActionResult, AppBridge, AppState } from '../ipc'
 import type { PermissionKind, PermissionStatus } from '../permissions'
+import { isAwarenessOn } from '../store/settings'
 
 const bridge = (window as unknown as { ultronApp: AppBridge }).ultronApp
 
@@ -31,6 +33,11 @@ const capInput = byId<HTMLInputElement>('cap-input')
 const spendText = byId<HTMLParagraphElement>('spend-text')
 const spendMeter = byId<HTMLMeterElement>('spend-meter')
 const exclusionsInput = byId<HTMLTextAreaElement>('exclusions-input')
+const awarenessToggle = byId<HTMLInputElement>('awareness-toggle')
+const awarenessStatus = byId<HTMLParagraphElement>('awareness-status')
+const awarenessDebug = byId<HTMLDivElement>('awareness-debug')
+const awarenessDebugStats = byId<HTMLParagraphElement>('awareness-debug-stats')
+const awarenessDebugList = byId<HTMLUListElement>('awareness-debug-list')
 const permissionList = byId<HTMLUListElement>('permissions')
 
 function showNotice(text: string, isError: boolean): void {
@@ -94,7 +101,37 @@ function render(state: AppState): void {
   spendMeter.optimum = 0
   spendMeter.value = Math.min(state.spentUsd, cap)
   exclusionsInput.value = state.settings.screenExclusions.join('\n')
+  awarenessToggle.checked = isAwarenessOn(state.settings)
+  void refreshAwareness()
   renderPermissions(state)
+}
+
+const AWARENESS_REFRESH_MS = 5000
+const MINUTE_MS = 60_000
+
+function renderAwareness(view: AwarenessView): void {
+  awarenessStatus.textContent = describeAwarenessStatus(view, Date.now())
+  awarenessDebug.hidden = !view.debug
+  if (!view.debug) return
+  const { stats } = view
+  awarenessDebugStats.textContent = `${stats.modelCalls} model calls this session, $${stats.spentUsd.toFixed(4)}`
+  // Model-written text is untrusted: textContent only, never innerHTML.
+  awarenessDebugList.replaceChildren(
+    ...(view.suggestions ?? []).map((suggestion) => {
+      const item = document.createElement('li')
+      const minutes = Math.max(0, Math.round((Date.now() - suggestion.createdAt) / MINUTE_MS))
+      item.textContent = `${suggestion.kind}: ${suggestion.title} (${suggestion.reason}) in ${suggestion.app}, ${minutes} min ago`
+      return item
+    }),
+  )
+}
+
+async function refreshAwareness(): Promise<void> {
+  try {
+    renderAwareness(await bridge.getAwareness())
+  } catch {
+    awarenessStatus.textContent = 'Status unavailable'
+  }
 }
 
 async function perform(action: () => Promise<ActionResult>, success: string): Promise<void> {
@@ -137,6 +174,18 @@ byId<HTMLFormElement>('exclusions-form').addEventListener('submit', (event) => {
   const rules = exclusionsInput.value.split('\n')
   void perform(() => bridge.saveSettings({ screenExclusions: rules }), 'List updated.')
 })
+
+awarenessToggle.addEventListener('change', () => {
+  const choice = awarenessToggle.checked ? 'on' : 'off'
+  void perform(
+    () => bridge.saveSettings({ awarenessChoice: choice }),
+    choice === 'on' ? 'Ultron will look at your screen to suggest help.' : 'Ultron has stopped looking at your screen.',
+  ).then(() => bridge.getState().then(render)) // a failed save must not leave the switch showing the wrong state
+})
+
+setInterval(() => {
+  if (!document.hidden) void refreshAwareness()
+}, AWARENESS_REFRESH_MS)
 
 window.addEventListener('focus', () => void bridge.getState().then(render))
 void bridge.getState().then(render)

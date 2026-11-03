@@ -1,4 +1,5 @@
 import type { ApprovalEvent, ApprovalState } from '@ultron/core'
+import type { AwarenessView } from './awareness/view'
 import type { ReviseRequest } from './approval/input'
 import type { AskMessage } from './ask/controller'
 import type { PermissionKind, PermissionSnapshot } from './permissions'
@@ -20,6 +21,7 @@ export const CHANNELS = {
   keySave: 'app:key:save',
   keyRemove: 'app:key:remove',
   permissionOpen: 'app:permission:open',
+  awarenessState: 'app:awareness:state',
 } as const
 
 export type ReviseReply =
@@ -59,4 +61,5 @@ export interface AppBridge {
   readonly saveApiKey: (key: string) => Promise<ActionResult>
   readonly removeApiKey: () => Promise<ActionResult>
   readonly openPermission: (kind: PermissionKind) => Promise<void>
+  readonly getAwareness: () => Promise<AwarenessView>
 }
