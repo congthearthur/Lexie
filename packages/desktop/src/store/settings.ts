@@ -1,6 +1,8 @@
 export interface Settings {
   readonly hotkey: string
   readonly monthlyCapUsd: number
+  /** Apps (name or bundle id) and sites (host) Ultron must never read. Stored trimmed and lower case. */
+  readonly screenExclusions: readonly string[]
 }
 
 export type Result<T> =
@@ -10,6 +12,8 @@ export type Result<T> =
 export type HotkeyCheck = { readonly ok: true } | { readonly ok: false; readonly reason: string }
 
 export const MAX_MONTHLY_CAP_USD = 10_000
+export const MAX_SCREEN_EXCLUSIONS = 50
+export const MAX_EXCLUSION_LENGTH = 100
 
 const MODIFIERS: ReadonlySet<string> = new Set([
   'Command',
@@ -52,14 +56,36 @@ const isValidCap = (value: unknown): value is number =>
   value >= 0 &&
   value <= MAX_MONTHLY_CAP_USD
 
+function normaliseExclusions(raw: readonly string[]): readonly string[] {
+  const cleaned = raw.map((rule) => rule.trim().toLowerCase()).filter((rule) => rule.length > 0)
+  return [...new Set(cleaned)]
+}
+
+function isStringList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
+}
+
+function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
+  const rules = normaliseExclusions(raw)
+  if (rules.length > MAX_SCREEN_EXCLUSIONS) {
+    return { ok: false, reason: `Add at most ${MAX_SCREEN_EXCLUSIONS} apps or sites.` }
+  }
+  if (rules.some((rule) => rule.length > MAX_EXCLUSION_LENGTH)) {
+    return { ok: false, reason: `Each app or site must be at most ${MAX_EXCLUSION_LENGTH} characters.` }
+  }
+  return { ok: true, value: rules }
+}
+
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions } = raw as Record<string, unknown>
+  const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
       typeof hotkey === 'string' && validateHotkey(hotkey).ok ? hotkey : defaults.hotkey,
     monthlyCapUsd: isValidCap(monthlyCapUsd) ? monthlyCapUsd : defaults.monthlyCapUsd,
+    screenExclusions: exclusions?.ok ? exclusions.value : [],
   }
 }
 
@@ -75,5 +101,7 @@ export function applySettingsPatch(
   if (!isValidCap(monthlyCapUsd)) {
     return { ok: false, reason: `Monthly cap must be between 0 and ${MAX_MONTHLY_CAP_USD}.` }
   }
-  return { ok: true, value: { hotkey, monthlyCapUsd } }
+  const exclusions = checkExclusions(patch.screenExclusions ?? current.screenExclusions)
+  if (!exclusions.ok) return exclusions
+  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value } }
 }

@@ -6,7 +6,7 @@ import {
   type Settings,
 } from '../src/store/settings'
 
-const defaults: Settings = { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10 }
+const defaults: Settings = { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [] }
 
 describe('validateHotkey', () => {
   test.each(['Command+Shift+Space', 'Control+Alt+U', 'Alt+Space', 'Command+Shift+F5'])(
@@ -44,6 +44,7 @@ describe('parseSettings', () => {
     expect(parseSettings({ hotkey: 'Alt+Space', monthlyCapUsd: 25 }, defaults)).toEqual({
       hotkey: 'Alt+Space',
       monthlyCapUsd: 25,
+      screenExclusions: [],
     })
   })
 
@@ -55,7 +56,7 @@ describe('parseSettings', () => {
 describe('applySettingsPatch', () => {
   test('returns a new settings object with the patch applied', () => {
     const result = applySettingsPatch(defaults, { monthlyCapUsd: 20 })
-    expect(result).toEqual({ ok: true, value: { hotkey: defaults.hotkey, monthlyCapUsd: 20 } })
+    expect(result).toEqual({ ok: true, value: { hotkey: defaults.hotkey, monthlyCapUsd: 20, screenExclusions: [] } })
     expect(defaults.monthlyCapUsd).toBe(10)
   })
 
@@ -74,5 +75,40 @@ describe('applySettingsPatch', () => {
   test('ignores unknown keys', () => {
     const result = applySettingsPatch(defaults, { evil: true } as never)
     expect(result).toEqual({ ok: true, value: defaults })
+  })
+})
+
+describe('screenExclusions', () => {
+  test('loads as an empty list when an older settings file lacks the field', () => {
+    expect(parseSettings({ hotkey: 'Alt+Space', monthlyCapUsd: 3 }, defaults).screenExclusions).toEqual([])
+  })
+
+  test('falls back to an empty list for a damaged field', () => {
+    for (const bad of ['1password', 5, [1, 2], { a: 1 }]) {
+      expect(parseSettings({ screenExclusions: bad }, defaults).screenExclusions).toEqual([])
+    }
+  })
+
+  test('stores rules trimmed and lowercased, without empties or duplicates', () => {
+    const result = applySettingsPatch(defaults, {
+      screenExclusions: [' 1Password ', 'bank.example.com', '', '   ', '1PASSWORD'],
+    })
+    expect(result).toEqual({
+      ok: true,
+      value: { ...defaults, screenExclusions: ['1password', 'bank.example.com'] },
+    })
+  })
+
+  test('rejects more than 50 rules or a rule over 100 characters with a readable reason', () => {
+    const many = applySettingsPatch(defaults, { screenExclusions: Array.from({ length: 51 }, (_, i) => `app${i}`) })
+    expect(many.ok === false && many.reason).toMatch(/50/)
+    const long = applySettingsPatch(defaults, { screenExclusions: ['x'.repeat(101)] })
+    expect(long.ok === false && long.reason).toMatch(/100/)
+  })
+
+  test('keeps the existing rules when a patch does not mention them', () => {
+    const current = { ...defaults, screenExclusions: ['slack'] }
+    const result = applySettingsPatch(current, { monthlyCapUsd: 5 })
+    expect(result.ok && result.value.screenExclusions).toEqual(['slack'])
   })
 })
