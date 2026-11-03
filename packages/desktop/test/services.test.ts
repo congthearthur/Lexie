@@ -104,7 +104,7 @@ describe('api key', () => {
 describe('spend and audit', () => {
   test('records spend for the current month and writes an audit line', () => {
     const { services, audit } = setup()
-    services.recordAsk({ type: 'ask', id: 'q1', modelId: 'm', outcome: 'done', costUsd: 0.5 })
+    services.recordAudit({ type: 'ask', id: 'q1', modelId: 'm', outcome: 'done', costUsd: 0.5 })
     expect(services.spentThisMonth()).toBeCloseTo(0.5, 10)
     expect(audit).toHaveLength(1)
     expect(JSON.parse(audit[0] ?? '{}')).toMatchObject({ id: 'q1', outcome: 'done' })
@@ -112,7 +112,7 @@ describe('spend and audit', () => {
 
   test('audits asks that cost nothing without changing spend', () => {
     const { services, audit } = setup()
-    services.recordAsk({ type: 'ask', id: 'q2', modelId: 'm', outcome: 'error', errorKind: 'auth' })
+    services.recordAudit({ type: 'ask', id: 'q2', modelId: 'm', outcome: 'error', errorKind: 'auth' })
     expect(services.spentThisMonth()).toBe(0)
     expect(audit).toHaveLength(1)
   })
@@ -121,7 +121,15 @@ describe('spend and audit', () => {
     const { services } = setup()
     services.updateSettings({ monthlyCapUsd: 1 })
     expect(services.isOverCap()).toBe(false)
-    services.recordAsk({ type: 'ask', id: 'q3', modelId: 'm', outcome: 'done', costUsd: 1 })
+    services.recordAudit({ type: 'ask', id: 'q3', modelId: 'm', outcome: 'done', costUsd: 1 })
     expect(services.isOverCap()).toBe(true)
+  })
+
+  test('audits an approval without touching the spend ledger', () => {
+    const { services, audit, files } = setup()
+    services.recordAudit({ type: 'approval', id: 'a1', kind: 'send', outcome: 'denied' })
+    expect(audit).toHaveLength(1)
+    expect(JSON.parse(audit[0] ?? '{}')).toMatchObject({ type: 'approval', outcome: 'denied' })
+    expect(files.spend.content).toBeNull()
   })
 })

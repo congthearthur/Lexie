@@ -44,4 +44,36 @@ describe('formatAuditLine', () => {
     )
     expect(JSON.parse(line)).toMatchObject({ usedScreen: true })
   })
+
+  test('writes an approval line with kind, outcome and result', () => {
+    const line = formatAuditLine(
+      { type: 'approval', id: 'a1', kind: 'send', outcome: 'approved', result: 'done' },
+      now,
+    )
+    expect(JSON.parse(line)).toEqual({
+      ts: '2026-11-03T14:00:00.000Z',
+      type: 'approval',
+      id: 'a1',
+      kind: 'send',
+      outcome: 'approved',
+      result: 'done',
+    })
+  })
+
+  test('never includes content fields on approval entries', () => {
+    const line = formatAuditLine(
+      {
+        type: 'approval',
+        id: 'a2',
+        kind: 'send',
+        outcome: 'denied',
+        title: 'Send email to Marie',
+        to: 'marie@acme.com',
+        message: 'secret',
+      } as never,
+      now,
+    )
+    expect(line).not.toMatch(/Marie|acme|secret/)
+    expect(JSON.parse(line)).not.toHaveProperty('result')
+  })
 })

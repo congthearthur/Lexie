@@ -1,4 +1,6 @@
-export interface AuditEntry {
+import type { ActionKind } from '@ultron/core'
+
+export interface AskAuditEntry {
   readonly type: 'ask'
   readonly id: string
   readonly modelId: string
@@ -9,13 +11,28 @@ export interface AuditEntry {
   readonly usedScreen?: boolean
 }
 
-/**
- * One JSON line per event. Entries are whitelisted field-by-field so the
- * question text or the answer can never leak into the log by accident.
- */
-export function formatAuditLine(entry: AuditEntry, now: Date): string {
-  const record = {
-    ts: now.toISOString(),
+export interface ApprovalAuditEntry {
+  readonly type: 'approval'
+  readonly id: string
+  readonly kind: ActionKind
+  readonly outcome: 'approved' | 'edited_then_approved' | 'denied'
+  readonly result?: 'done' | 'failed'
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry
+
+function approvalRecord(entry: ApprovalAuditEntry) {
+  return {
+    type: entry.type,
+    id: entry.id,
+    kind: entry.kind,
+    outcome: entry.outcome,
+    ...(entry.result === undefined ? {} : { result: entry.result }),
+  }
+}
+
+function askRecord(entry: AskAuditEntry) {
+  return {
     type: entry.type,
     id: entry.id,
     modelId: entry.modelId,
@@ -24,5 +41,13 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
     ...(entry.errorKind === undefined ? {} : { errorKind: entry.errorKind }),
     ...(entry.usedScreen === undefined ? {} : { usedScreen: entry.usedScreen }),
   }
-  return `${JSON.stringify(record)}\n`
+}
+
+/**
+ * One JSON line per event. Entries are whitelisted field-by-field so the
+ * question text or the answer can never leak into the log by accident.
+ */
+export function formatAuditLine(entry: AuditEntry, now: Date): string {
+  const body = entry.type === 'approval' ? approvalRecord(entry) : askRecord(entry)
+  return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }

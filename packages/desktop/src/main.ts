@@ -266,7 +266,7 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     return
   }
   if (svc.isOverCap()) {
-    svc.recordAsk({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
+    svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
     fail(OVER_CAP_MESSAGE)
     return
   }
@@ -307,7 +307,7 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     emit: (message) => {
       sendToOverlay(message)
       const entry = auditOutcome(modelId, includeScreen, message)
-      if (entry) svc.recordAsk(entry)
+      if (entry) svc.recordAudit(entry)
     },
   }).finally(() => {
     if (currentAsk?.id === id) currentAsk = null
