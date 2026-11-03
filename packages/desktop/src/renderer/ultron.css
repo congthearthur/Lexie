@@ -1,0 +1,128 @@
+:root {
+  --color-ink: oklch(22% 0.02 265);
+  --color-paper: oklch(97% 0.008 85);
+  --color-accent: oklch(62% 0.19 28);
+  --color-muted: oklch(52% 0.02 265);
+  --font-ui: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+  --radius-card: 18px;
+  --duration-fast: 150ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-ink: oklch(94% 0.01 85);
+    --color-paper: oklch(20% 0.02 265);
+    --color-muted: oklch(70% 0.02 265);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-ui);
+  color: var(--color-ink);
+  background: var(--color-paper);
+}
+
+body.app {
+  display: grid;
+  grid-template-columns: 240px 1fr;
+  min-height: 100vh;
+}
+
+.app-nav {
+  padding: 32px 24px;
+  border-right: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
+}
+
+.app-wordmark {
+  margin: 0 0 8px;
+  font-size: 28px;
+  letter-spacing: -0.02em;
+}
+
+.app-tag {
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-muted);
+}
+
+.app-main {
+  padding: 48px;
+}
+
+body.overlay {
+  background: transparent;
+  padding: 16px;
+}
+
+.overlay-card {
+  padding: 16px 20px;
+  border-radius: var(--radius-card);
+  background: var(--color-paper);
+  border: 1px solid color-mix(in oklch, var(--color-ink) 14%, transparent);
+  box-shadow: 0 3px 10px oklch(0% 0 0 / 0.22);
+}
+
+.overlay-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+#ask {
+  width: 100%;
+  padding: 8px 0;
+  font: inherit;
+  font-size: 20px;
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  outline: none;
+  transition: border-color var(--duration-fast) ease-out;
+}
+
+#ask:focus {
+  border-bottom-color: var(--color-accent);
+}
+
+.overlay-answer {
+  max-height: 340px;
+  margin-top: 12px;
+  overflow-y: auto;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.overlay-answer:empty {
+  display: none;
+}
+
+.overlay-hint {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.overlay-status.is-error {
+  color: var(--color-accent);
+}
+
+kbd {
+  font-family: inherit;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 22%, transparent);
+}

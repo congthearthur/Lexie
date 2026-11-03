@@ -1,0 +1,12 @@
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  test: {
+    coverage: {
+      // Electron entry points and DOM glue are covered by the E2E test (added next),
+      // so the unit-coverage gate measures the logic modules only.
+      include: ['src/**/*.ts'],
+      exclude: ['src/main.ts', 'src/preload.ts', 'src/security.ts', 'src/renderer/**', 'src/ipc.ts'],
+    },
+  },
+})

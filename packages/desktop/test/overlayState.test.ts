@@ -1,0 +1,47 @@
+import { describe, expect, test } from 'vitest'
+import { initialOverlayState, reduceOverlay } from '../src/overlay/state'
+
+describe('reduceOverlay', () => {
+  test('starts hidden and unpinned', () => {
+    expect(initialOverlayState).toEqual({ visible: false, pinned: false })
+  })
+
+  test('toggle shows a hidden overlay', () => {
+    expect(reduceOverlay(initialOverlayState, { type: 'toggle' }).visible).toBe(true)
+  })
+
+  test('toggle hides a visible overlay', () => {
+    const shown = { visible: true, pinned: false }
+    expect(reduceOverlay(shown, { type: 'toggle' }).visible).toBe(false)
+  })
+
+  test('losing focus hides an unpinned overlay', () => {
+    const shown = { visible: true, pinned: false }
+    expect(reduceOverlay(shown, { type: 'blur' }).visible).toBe(false)
+  })
+
+  test('losing focus keeps a pinned overlay visible', () => {
+    const pinned = { visible: true, pinned: true }
+    expect(reduceOverlay(pinned, { type: 'blur' }).visible).toBe(true)
+  })
+
+  test('escape hides the overlay even when pinned', () => {
+    const pinned = { visible: true, pinned: true }
+    expect(reduceOverlay(pinned, { type: 'escape' })).toEqual({
+      visible: false,
+      pinned: true,
+    })
+  })
+
+  test('pin toggles the pinned flag', () => {
+    const next = reduceOverlay(initialOverlayState, { type: 'togglePin' })
+    expect(next.pinned).toBe(true)
+  })
+
+  test('returns a new object and leaves the old state untouched', () => {
+    const before = { visible: false, pinned: false }
+    const after = reduceOverlay(before, { type: 'toggle' })
+    expect(after).not.toBe(before)
+    expect(before).toEqual({ visible: false, pinned: false })
+  })
+})
