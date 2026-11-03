@@ -37,6 +37,7 @@ import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
 import type { AuditEntry } from './store/audit'
 import { encodePng, renderRingIcon } from './tray/icon'
+import { buildMenuEntries, type MenuActions } from './tray/menu'
 
 const APP_NAME = 'Ultron'
 const TRAY_ICON_SIZE = 22
@@ -161,6 +162,23 @@ function rebindHotkey(hotkey: string): boolean {
   return false
 }
 
+function openMainWindow(): void {
+  if (mainWindow) mainWindow.show()
+  else mainWindow = createMainWindow()
+}
+
+const menuActions = (): MenuActions => ({
+  quickAsk: () => dispatchOverlay(quickAskEvent()),
+  openUltron: openMainWindow,
+  previewApproval: () => previewApproval(),
+})
+
+/** Right-clicking the Dock icon shows the same actions; unlike the menu bar, the notch cannot hide it. */
+function createDockMenu(): void {
+  if (platform.id !== 'macos') return
+  app.dock?.setMenu(Menu.buildFromTemplate([...buildMenuEntries(menuActions(), { isDev: !app.isPackaged, includeQuit: false })]))
+}
+
 function createTray(): Tray {
   const icon = nativeImage.createFromBuffer(
     encodePng(renderRingIcon(TRAY_ICON_SIZE), TRAY_ICON_SIZE),
@@ -168,28 +186,7 @@ function createTray(): Tray {
   icon.setTemplateImage(true)
   const trayIcon = new Tray(icon)
   trayIcon.setToolTip(APP_NAME)
-  trayIcon.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Quick ask', click: () => dispatchOverlay(quickAskEvent()) },
-      {
-        label: 'Open Ultron',
-        click: () => {
-          if (mainWindow) mainWindow.show()
-          else mainWindow = createMainWindow()
-        },
-      },
-      ...(app.isPackaged
-        ? []
-        : [
-            {
-              label: 'Preview approval (dev)  ⌘⌥⇧A',
-              click: () => previewApproval(),
-            },
-          ]),
-      { type: 'separator' },
-      { label: 'Quit', role: 'quit' },
-    ]),
-  )
+  trayIcon.setContextMenu(Menu.buildFromTemplate([...buildMenuEntries(menuActions(), { isDev: !app.isPackaged, includeQuit: true })]))
   return trayIcon
 }
 
@@ -391,6 +388,7 @@ app.whenReady().then(async () => {
   overlayWindow = createOverlayWindow()
   overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
+  createDockMenu()
   if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
     console.error(`[ultron] Could not register preview hotkey ${PREVIEW_HOTKEY}`)
   }
