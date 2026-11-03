@@ -1,0 +1,115 @@
+import {
+  isTerminal,
+  reduceApproval,
+  startApproval,
+  type ActionProposal,
+  type ApprovalEvent,
+  type ApprovalState,
+} from '@ultron/core'
+import type { ApprovalAuditEntry } from '../store/audit'
+import { parseApprovalEvent } from './input'
+
+export type GateResult = 'done' | 'failed' | 'denied'
+
+export interface ApprovalGateDeps {
+  readonly publish: (state: ApprovalState) => void
+  readonly record: (entry: ApprovalAuditEntry) => void
+}
+
+export interface ApprovalGate {
+  /** Shows a proposal (after any earlier ones) and runs `execute` only if the user approves it. */
+  request(proposal: ActionProposal, execute: () => Promise<void>): Promise<GateResult>
+  /** Handles an untrusted renderer event. Invalid or stale events are ignored. */
+  handle(rawPayload: unknown): void
+  hasPending(): boolean
+  isWorking(): boolean
+  currentProposal(): ActionProposal | undefined
+}
+
+interface Active {
+  state: ApprovalState
+  readonly execute: () => Promise<void>
+  readonly settle: (result: GateResult) => void
+}
+
+export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
+  let active: Active | undefined
+  const waiting: Array<() => void> = []
+
+  function apply(current: Active, event: ApprovalEvent): boolean {
+    const next = reduceApproval(current.state, event)
+    if (next === current.state) return false
+    current.state = next
+    deps.publish(next)
+    return true
+  }
+
+  function finish(current: Active, result: GateResult, audit: ApprovalAuditEntry): void {
+    deps.record(audit)
+    current.settle(result)
+    waiting.shift()?.()
+  }
+
+  function auditBase(state: ApprovalState) {
+    return { type: 'approval', id: state.proposal.id, kind: state.proposal.kind } as const
+  }
+
+  async function runApproved(current: Active): Promise<void> {
+    apply(current, { type: 'started' })
+    let ok = true
+    try {
+      await current.execute()
+    } catch (error) {
+      console.error('[ultron] Approved action failed', error)
+      ok = false
+    }
+    apply(current, { type: 'finished', ok })
+    const { state } = current
+    finish(current, ok ? 'done' : 'failed', {
+      ...auditBase(state),
+      outcome: state.edited ? 'edited_then_approved' : 'approved',
+      result: ok ? 'done' : 'failed',
+    })
+  }
+
+  function start(proposal: ActionProposal, execute: () => Promise<void>): Promise<GateResult> {
+    return new Promise((settle) => {
+      const current: Active = { state: startApproval(proposal), execute, settle }
+      active = current
+      deps.publish(current.state)
+    })
+  }
+
+  return {
+    request(proposal, execute) {
+      if (active === undefined || isTerminal(active.state.phase)) {
+        return start(proposal, execute)
+      }
+      return new Promise((resolve) => {
+        waiting.push(() => resolve(start(proposal, execute)))
+      })
+    },
+
+    handle(rawPayload) {
+      const parsed = parseApprovalEvent(rawPayload)
+      if (!parsed.ok) {
+        console.error(`[ultron] Rejected approval event: ${parsed.reason}`)
+        return
+      }
+      const current = active
+      if (!current || isTerminal(current.state.phase) || current.state.proposal.id !== parsed.value.id) {
+        return
+      }
+      if (!apply(current, parsed.value.event)) return
+      if (current.state.phase === 'approved') void runApproved(current)
+      if (current.state.phase === 'denied') {
+        finish(current, 'denied', { ...auditBase(current.state), outcome: 'denied' })
+      }
+    },
+
+    hasPending: () => active !== undefined && !isTerminal(active.state.phase),
+    isWorking: () => active?.state.phase === 'working' || active?.state.phase === 'approved',
+    currentProposal: () =>
+      active && !isTerminal(active.state.phase) ? active.state.proposal : undefined,
+  }
+}
