@@ -98,6 +98,26 @@ describe('parseJudgement', () => {
     expect(parseJudgement(raw, candidates)).toBeUndefined()
   })
 
+  test('asks for a short title and a short one-sentence reason', () => {
+    const { system } = buildJudgeRequest('m', read(), ['summary'])
+    expect(system).toMatch(/at most 5 words/i)
+    expect(system).toMatch(/at most 12 words/i)
+    expect(system).toMatch(/one sentence/i)
+  })
+
+  test('cuts an over-long reason at a word boundary with an ellipsis, not mid-word', () => {
+    const reason =
+      'Preview has a long French PDF on Vietnamese labour and social law open, with several pages of dense, partly cut-off text and tables'
+    const raw = JSON.stringify({ suggest: true, kind: 'summary', title: 'Summarise this document now please', reason })
+    const result = parseJudgement(raw, ['summary'])
+    expect(result).not.toBe('none')
+    const { reason: shown } = result as { reason: string }
+    expect(shown.length).toBeLessThanOrEqual(MAX_REASON_CHARS)
+    expect(shown.endsWith('…')).toBe(true)
+    expect(reason.startsWith(shown.slice(0, -1))).toBe(true)
+    expect(reason[shown.length - 1]).toMatch(/[\s,;:.\-]/) // the cut falls between words, never inside one
+  })
+
   test('trims, strips control characters and caps the lengths', () => {
     const raw = JSON.stringify({
       suggest: true,

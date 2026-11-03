@@ -1,3 +1,4 @@
+import type { Suggestion } from '../awareness/types'
 import { describeAwarenessStatus, type AwarenessView } from '../awareness/view'
 import type { ActionResult, AppBridge, AppState } from '../ipc'
 import type { PermissionKind, PermissionStatus } from '../permissions'
@@ -116,14 +117,24 @@ function renderAwareness(view: AwarenessView): void {
   const { stats } = view
   awarenessDebugStats.textContent = `${stats.modelCalls} model calls this session, $${stats.spentUsd.toFixed(4)}`
   // Model-written text is untrusted: textContent only, never innerHTML.
-  awarenessDebugList.replaceChildren(
-    ...(view.suggestions ?? []).map((suggestion) => {
-      const item = document.createElement('li')
-      const minutes = Math.max(0, Math.round((Date.now() - suggestion.createdAt) / MINUTE_MS))
-      item.textContent = `${suggestion.kind}: ${suggestion.title} (${suggestion.reason}) in ${suggestion.app}, ${minutes} min ago`
-      return item
-    }),
+  awarenessDebugList.replaceChildren(...(view.suggestions ?? []).map(debugItem))
+}
+
+function debugItem(suggestion: Suggestion): HTMLLIElement {
+  const item = document.createElement('li')
+  const part = (className: string, text: string): HTMLSpanElement => {
+    const span = document.createElement('span')
+    span.className = className
+    span.textContent = text
+    return span
+  }
+  const minutes = Math.max(0, Math.round((Date.now() - suggestion.createdAt) / MINUTE_MS))
+  item.append(
+    part('debug-title', suggestion.title),
+    part('debug-reason', suggestion.reason),
+    part('debug-meta', `${suggestion.kind} · ${suggestion.app} · ${minutes} min ago`),
   )
+  return item
 }
 
 async function refreshAwareness(): Promise<void> {

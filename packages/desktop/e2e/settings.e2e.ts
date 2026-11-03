@@ -95,3 +95,22 @@ test('the switch goes back to the saved state when saving fails', async ({ page 
   await expect(page.locator('#awareness-toggle')).not.toBeChecked()
   await expect(page.locator('#notice')).toContainText('Could not save.')
 })
+
+test('the debug list shows the title and the reason separately', async ({ page }) => {
+  const suggestion = {
+    id: 's1',
+    itemKey: 'k',
+    kind: 'summary',
+    title: 'Summarise this document',
+    reason: 'A long French PDF is open',
+    app: 'Preview',
+    windowTitle: 'Droit social',
+    createdAt: Date.now(),
+  }
+  await openSettings(page, { on: true, paused: false, debug: true, stats, suggestions: [suggestion] }, 'on')
+  const item = page.locator('#awareness-debug-list li')
+  await expect(item.locator('.debug-title')).toHaveText('Summarise this document')
+  await expect(item.locator('.debug-reason')).toHaveText('A long French PDF is open')
+  await expect(item.locator('.debug-meta')).toContainText('Preview')
+  await expect(item).not.toContainText('(A long French')
+})
