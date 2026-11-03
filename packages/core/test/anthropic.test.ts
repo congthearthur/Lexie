@@ -21,18 +21,18 @@ function fakeStream(events: readonly unknown[], final: unknown, failWith?: unkno
 }
 
 function fakeClient(stream: ReturnType<typeof fakeStream>) {
-  const calls: { surface: 'stable' | 'beta'; params: Params }[] = []
+  const calls: { surface: 'stable' | 'beta'; params: Params; options: { signal?: AbortSignal } | undefined }[] = []
   const client: ClaudeClientLike = {
     messages: {
-      stream: (params) => {
-        calls.push({ surface: 'stable', params })
+      stream: (params, options) => {
+        calls.push({ surface: 'stable', params, options })
         return stream
       },
     },
     beta: {
       messages: {
-        stream: (params) => {
-          calls.push({ surface: 'beta', params })
+        stream: (params, options) => {
+          calls.push({ surface: 'beta', params, options })
           return stream
         },
       },
@@ -236,5 +236,78 @@ describe('createClaudeProvider', () => {
     const failure = collect(createClaudeProvider(client).stream(request))
     await expect(failure).rejects.toBeInstanceOf(ProviderError)
     await expect(failure).rejects.toMatchObject({ kind: 'unknown', cause })
+  })
+
+  describe('cancelling a request', () => {
+    const messageStart = (usage: Record<string, unknown>) => ({ type: 'message_start', message: { usage } })
+    const messageDelta = (outputTokens: number) => ({ type: 'message_delta', usage: { output_tokens: outputTokens } })
+
+    test('passes the abort signal to the SDK stream, on both surfaces', async () => {
+      const controller = new AbortController()
+      const stable = fakeClient(fakeStream([], finalMessage()))
+      await collect(createClaudeProvider(stable.client, { refusalFallback: false }).stream({ ...request, signal: controller.signal }))
+      expect(stable.calls[0]?.options?.signal).toBe(controller.signal)
+      const beta = fakeClient(fakeStream([], finalMessage()))
+      await collect(createClaudeProvider(beta.client).stream({ ...request, signal: controller.signal }))
+      expect(beta.calls[0]?.options?.signal).toBe(controller.signal)
+    })
+
+    test('passes no options when there is no signal', async () => {
+      const { client, calls } = fakeClient(fakeStream([], finalMessage()))
+      await collect(createClaudeProvider(client, { refusalFallback: false }).stream(request))
+      expect(calls[0]?.options).toBeUndefined()
+    })
+
+    test('when cancelled mid-stream it reports the usage seen so far instead of throwing', async () => {
+      const controller = new AbortController()
+      const abortError = new Anthropic.APIUserAbortError()
+      const events = [
+        messageStart({ input_tokens: 1200, output_tokens: 1, cache_read_input_tokens: 10, cache_creation_input_tokens: 0 }),
+        messageDelta(37),
+      ]
+      const stream = {
+        async *[Symbol.asyncIterator]() {
+          for (const event of events) yield event
+          controller.abort()
+          throw abortError
+        },
+        finalMessage: async () => {
+          throw abortError
+        },
+      }
+      const { client } = fakeClient(stream as ReturnType<typeof fakeStream>)
+      const result = await collect(
+        createClaudeProvider(client, { refusalFallback: false }).stream({ ...request, signal: controller.signal }),
+      )
+      expect(result).toEqual([
+        {
+          type: 'done',
+          stopReason: 'other',
+          usage: { inputTokens: 1200, outputTokens: 37, cacheReadTokens: 10, cacheWriteTokens: 0 },
+        },
+      ])
+    })
+
+    test('reports zero usage when cancelled before anything arrived', async () => {
+      const controller = new AbortController()
+      controller.abort()
+      const stream = fakeStream([], finalMessage(), new Anthropic.APIUserAbortError())
+      const { client } = fakeClient(stream)
+      const result = await collect(
+        createClaudeProvider(client, { refusalFallback: false }).stream({ ...request, signal: controller.signal }),
+      )
+      expect(result).toEqual([
+        { type: 'done', stopReason: 'other', usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 } },
+      ])
+    })
+
+    test('still throws for a real failure when a signal was given but not aborted', async () => {
+      const controller = new AbortController()
+      const stream = fakeStream([], finalMessage(), new Error('network down'))
+      const { client } = fakeClient(stream)
+      await expect(
+        collect(createClaudeProvider(client, { refusalFallback: false }).stream({ ...request, signal: controller.signal })),
+      ).rejects.toBeInstanceOf(ProviderError)
+    })
   })
 })

@@ -182,10 +182,10 @@ describe('switching off, pausing and busy', () => {
     release()
     await second
     expect(store.list(SETTLE_MS)).toHaveLength(0)
-    // The call was aborted, so the loop saw a failed judge with no cost rather than a completed one.
+    // The call was aborted: it is an error outcome, and the tokens already billed are still counted.
     expect(records).toHaveLength(1)
-    expect(records[0]).toMatchObject({ outcome: 'error' })
-    expect(records[0]).not.toHaveProperty('costUsd')
+    expect(records[0]).toMatchObject({ outcome: 'error', costUsd: CALL_COST })
+    expect(loop.stats().spentUsd).toBeCloseTo(CALL_COST, 10)
   })
 
   test('a switch turned off during the front read discards the read', async () => {

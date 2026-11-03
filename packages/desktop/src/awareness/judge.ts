@@ -46,6 +46,7 @@ export function buildJudgeRequest(
   modelId: string,
   read: ScreenRead,
   candidates: readonly SuggestionKind[],
+  signal?: AbortSignal,
 ): ModelRequest {
   const cut: ScreenRead = {
     ...read,
@@ -61,6 +62,7 @@ export function buildJudgeRequest(
     messages: [{ role: 'user', content: buildScreenTextMessage(cut, question) }],
     maxTokens: JUDGE_MAX_TOKENS,
     effort: 'low',
+    ...(signal === undefined ? {} : { signal }),
   }
 }
 
@@ -129,14 +131,15 @@ export async function judgeScreen(deps: JudgeDeps, input: JudgeInput): Promise<J
   let text = ''
   try {
     for await (const event of deps.provider.stream(
-      buildJudgeRequest(input.modelId, input.read, input.candidates),
+      buildJudgeRequest(input.modelId, input.read, input.candidates, deps.signal),
     )) {
-      if (deps.signal.aborted) return { ok: false }
       if (event.type === 'text') {
-        text += event.text
+        // After a cancel the provider still ends with its usage, so keep reading to count the cost.
+        if (!deps.signal.aborted) text += event.text
         continue
       }
       const costUsd = computeCostUsd(event.usage, deps.pricing)
+      if (deps.signal.aborted) return { ok: false, costUsd }
       if (event.stopReason === 'refusal' || event.stopReason === 'max_tokens') return { ok: false, costUsd }
       const judgement = parseJudgement(text, input.candidates)
       return judgement === undefined ? { ok: false, costUsd } : { ok: true, judgement, costUsd }

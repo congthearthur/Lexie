@@ -154,10 +154,31 @@ describe('judgeScreen', () => {
     expect(JSON.stringify(log.mock.calls)).not.toMatch(/secret|Marie/)
   })
 
-  test('gives up when the request was cancelled', async () => {
+  test('gives up when the request was cancelled, but still reports what was billed', async () => {
     const controller = new AbortController()
     controller.abort()
     const result = await judgeScreen({ provider: providerOf(good).provider, pricing, signal: controller.signal }, input())
-    expect(result.ok).toBe(false)
+    expect(result).toEqual({ ok: false, costUsd: COST })
+  })
+
+  test('hands the abort signal to the provider so the request itself can be cancelled', async () => {
+    const controller = new AbortController()
+    const { provider, requests } = providerOf(good)
+    await judgeScreen({ provider, pricing, signal: controller.signal }, input())
+    expect(requests[0]?.signal).toBe(controller.signal)
+  })
+
+  test('a request cancelled while text is still arriving ends with the cost, not a suggestion', async () => {
+    const controller = new AbortController()
+    const provider: ModelProvider = {
+      id: 'cancel',
+      async *stream() {
+        yield { type: 'text', text: '{"suggest":true' } as StreamEvent
+        controller.abort()
+        yield { type: 'done', stopReason: 'other', usage } as StreamEvent
+      },
+    }
+    const result = await judgeScreen({ provider, pricing, signal: controller.signal }, input())
+    expect(result).toEqual({ ok: false, costUsd: COST })
   })
 })

@@ -24,6 +24,11 @@ export interface ModelRequest {
   readonly messages: readonly ChatMessage[]
   readonly maxTokens: number
   readonly effort?: Effort
+  /**
+   * Cancels the request itself, not just the caller's wait. When it aborts, the stream ends with
+   * a `done` event (stopReason 'other') carrying the usage seen so far, so spend can still be counted.
+   */
+  readonly signal?: AbortSignal
 }
 
 export interface Usage {

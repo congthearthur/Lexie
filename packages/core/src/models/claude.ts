@@ -24,9 +24,15 @@ export interface StreamLike {
   finalMessage(): Promise<unknown>
 }
 
+export interface StreamOptions {
+  readonly signal?: AbortSignal
+}
+
 export interface ClaudeClientLike {
-  readonly messages: { stream(params: StreamParams): StreamLike }
-  readonly beta: { readonly messages: { stream(params: StreamParams): StreamLike } }
+  readonly messages: { stream(params: StreamParams, options?: StreamOptions): StreamLike }
+  readonly beta: {
+    readonly messages: { stream(params: StreamParams, options?: StreamOptions): StreamLike }
+  }
 }
 
 export interface ClaudeProviderOptions {
@@ -95,6 +101,19 @@ function toUsage(raw: unknown): Usage {
   }
 }
 
+const NO_USAGE: Usage = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }
+
+/** Usage known so far: input and cache tokens arrive in `message_start`, output grows in `message_delta`. */
+function foldUsage(current: Usage, event: unknown): Usage {
+  const record = asRecord(event)
+  if (record.type === 'message_start') return toUsage(asRecord(record.message).usage)
+  if (record.type === 'message_delta') {
+    const output = asRecord(record.usage).output_tokens
+    return typeof output === 'number' ? { ...current, outputTokens: output } : current
+  }
+  return current
+}
+
 function toDoneEvent(message: unknown): StreamEvent {
   const record = asRecord(message)
   const stopReason = toStopReason(record.stop_reason)
@@ -157,21 +176,29 @@ export function createClaudeProvider(
 
   async function* stream(request: ModelRequest): AsyncGenerator<StreamEvent> {
     const params = buildParams(request)
+    const options: StreamOptions | undefined =
+      request.signal === undefined ? undefined : { signal: request.signal }
+    let usage = NO_USAGE
     try {
       const live = refusalFallback
-        ? client.beta.messages.stream({
-            ...params,
-            betas: [FALLBACK_BETA],
-            fallbacks: 'default',
-          })
-        : client.messages.stream(params)
+        ? client.beta.messages.stream(
+            { ...params, betas: [FALLBACK_BETA], fallbacks: 'default' },
+            options,
+          )
+        : client.messages.stream(params, options)
 
       for await (const event of live) {
+        usage = foldUsage(usage, event)
         const text = textFromEvent(event)
         if (text !== null) yield { type: 'text', text }
       }
       yield toDoneEvent(await live.finalMessage())
     } catch (error) {
+      // The caller cancelled on purpose: end normally and report what was already billed.
+      if (request.signal?.aborted) {
+        yield { type: 'done', stopReason: 'other', usage }
+        return
+      }
       throw toProviderError(error)
     }
   }
