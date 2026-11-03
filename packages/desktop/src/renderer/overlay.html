@@ -4,12 +4,13 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'"
     />
     <title>Ultron quick ask</title>
     <link rel="stylesheet" href="ultron.css" />
   </head>
   <body class="overlay">
+    <!-- MASCOT_SHEET -->
     <main id="card" class="overlay-card" aria-label="Quick ask">
       <label class="overlay-label" for="ask">Ask Ultron</label>
       <input id="ask" type="text" autocomplete="off" placeholder="What do you need handled?" />
@@ -23,6 +24,26 @@
         Include a screenshot of this screen with my question
       </label>
     </main>
+    <section id="approval" class="approval" hidden aria-labelledby="approval-title">
+      <div class="approval-stage">
+        <svg class="mascot tilt" viewBox="0 0 200 170" aria-hidden="true" focusable="false">
+          <use id="mascot-use" href="#m-ask" />
+        </svg>
+      </div>
+      <div class="approval-body">
+        <p id="approval-eyebrow" class="approval-eyebrow"></p>
+        <h1 id="approval-title" class="approval-title"></h1>
+        <dl id="approval-draft" class="approval-draft"></dl>
+        <div id="approval-form" class="approval-form" hidden></div>
+        <p id="approval-error" class="approval-error" role="alert" hidden></p>
+        <div class="approval-actions">
+          <button id="approval-primary" type="button" class="btn btn-go"></button>
+          <button id="approval-edit" type="button" class="btn btn-no">✎ Edit</button>
+          <button id="approval-secondary" type="button" class="btn btn-ghost"></button>
+        </div>
+        <div id="approval-live" class="sr-only" aria-live="polite"></div>
+      </div>
+    </section>
     <script src="overlay.js"></script>
   </body>
 </html>

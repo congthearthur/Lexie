@@ -69,3 +69,4 @@ export function requiresApproval(
   if (NEVER_GATED.has(kind)) return false
   return overrides[kind] ?? true
 }
+export * from './approval'

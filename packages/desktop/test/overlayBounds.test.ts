@@ -61,4 +61,8 @@ describe('clampOverlayHeight', () => {
   test('falls back to the minimum for a non-finite height', () => {
     expect(clampOverlayHeight(Number.NaN)).toBe(OVERLAY_MIN_HEIGHT)
   })
+
+  test('leaves room for the approval edit view', () => {
+    expect(OVERLAY_MAX_HEIGHT).toBe(720)
+  })
 })

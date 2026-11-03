@@ -9,6 +9,8 @@ import {
 } from '@ultron/core'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
+import { registerApproval, type ApprovalMain } from './approvalMain'
+import { createSampleProposal } from './approval/sample'
 import { runAsk, type AskMessage } from './ask/controller'
 import {
   MODEL_ROUTES,
@@ -24,7 +26,7 @@ import { captureDisplay } from './capture/screen'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
-import { initialOverlayState, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
+import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
@@ -54,6 +56,7 @@ let overlayHeight = OVERLAY_MIN_HEIGHT
 let provider: ModelProvider | null = null
 let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
+let approvalMain: ApprovalMain | null = null
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -133,8 +136,10 @@ function dispatchOverlay(event: OverlayEvent): void {
   applyOverlayState()
 }
 
+const quickAskEvent = (): OverlayEvent => quickAskHotkeyEvent(approvalMain?.hasPending() ?? false)
+
 function bindHotkey(hotkey: string): boolean {
-  return globalShortcut.register(hotkey, () => dispatchOverlay({ type: 'toggle' }))
+  return globalShortcut.register(hotkey, () => dispatchOverlay(quickAskEvent()))
 }
 
 /** Switches the quick-ask shortcut; keeps the old one if the OS refuses the new one. */
@@ -158,7 +163,7 @@ function createTray(): Tray {
   trayIcon.setToolTip(APP_NAME)
   trayIcon.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Quick ask', click: () => dispatchOverlay({ type: 'toggle' }) },
+      { label: 'Quick ask', click: () => dispatchOverlay(quickAskEvent()) },
       {
         label: 'Open Ultron',
         click: () => {
@@ -166,11 +171,45 @@ function createTray(): Tray {
           else mainWindow = createMainWindow()
         },
       },
+      ...(app.isPackaged
+        ? []
+        : [
+            {
+              label: 'Preview approval (dev)',
+              click: () => previewApproval(),
+            },
+          ]),
       { type: 'separator' },
       { label: 'Quit', role: 'quit' },
     ]),
   )
   return trayIcon
+}
+
+const PREVIEW_ACTION_MS = 1500
+
+function previewApproval(): void {
+  const sample = createSampleProposal(crypto.randomUUID())
+  void approvalMain
+    ?.requestApproval(sample, () => new Promise((resolve) => setTimeout(resolve, PREVIEW_ACTION_MS)))
+    .catch((error: unknown) => console.error('[ultron] Approval preview failed', error))
+}
+
+function getRevisionProvider():
+  | { readonly ok: true; readonly provider: ModelProvider }
+  | { readonly ok: false; readonly reason: string } {
+  const svc = requireServices()
+  let credentials: ReturnType<Services['apiKey']>
+  try {
+    credentials = svc.apiKey()
+  } catch (error) {
+    console.error('[ultron] Could not read the API key', error)
+    return { ok: false, reason: KEY_ERROR_MESSAGE }
+  }
+  if (!credentials) return { ok: false, reason: NO_KEY_MESSAGE }
+  if (svc.isOverCap()) return { ok: false, reason: OVER_CAP_MESSAGE }
+  provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
+  return { ok: true, provider }
 }
 
 function isFromOverlay(senderId: number): boolean {
@@ -266,7 +305,7 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     return
   }
   if (svc.isOverCap()) {
-    svc.recordAsk({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
+    svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
     fail(OVER_CAP_MESSAGE)
     return
   }
@@ -307,7 +346,7 @@ async function startAsk(rawPayload: unknown): Promise<void> {
     emit: (message) => {
       sendToOverlay(message)
       const entry = auditOutcome(modelId, includeScreen, message)
-      if (entry) svc.recordAsk(entry)
+      if (entry) svc.recordAudit(entry)
     },
   }).finally(() => {
     if (currentAsk?.id === id) currentAsk = null
@@ -319,6 +358,7 @@ app.whenReady().then(async () => {
   activeHotkey = services.getSettings().hotkey
   mainWindow = createMainWindow()
   overlayWindow = createOverlayWindow()
+  overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
@@ -333,8 +373,20 @@ app.whenReady().then(async () => {
     },
   })
 
+  approvalMain = registerApproval({
+    isFromOverlay,
+    sendToOverlay: (channel, payload) => {
+      if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send(channel, payload)
+    },
+    dispatchOverlay,
+    getOverlayState: () => overlayState,
+    services: requireServices,
+    getProvider: getRevisionProvider,
+  })
+
   ipcMain.on(CHANNELS.overlayEscape, (event) => {
     if (!isFromOverlay(event.sender.id)) return
+    if (approvalMain?.handleEscape()) return
     cancelCurrentAsk()
     dispatchOverlay({ type: 'escape' })
   })

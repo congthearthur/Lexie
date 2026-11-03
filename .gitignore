@@ -4,3 +4,7 @@ dist
 .env*
 .DS_Store
 docs/feature-spec.md
+.superpowers/
+packages/desktop/e2e/screenshots/
+test-results/
+playwright-report/
