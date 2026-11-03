@@ -1,4 +1,8 @@
 import type { AskMessage } from './ask/controller'
+import type { PermissionKind, PermissionSnapshot } from './permissions'
+import type { PlatformId } from './platform'
+import type { KeySource } from './services'
+import type { Settings } from './store/settings'
 
 export const CHANNELS = {
   askStart: 'ask:start',
@@ -6,6 +10,11 @@ export const CHANNELS = {
   askEvent: 'ask:event',
   overlayEscape: 'overlay:escape',
   overlayResize: 'overlay:resize',
+  stateGet: 'app:state:get',
+  settingsSave: 'app:settings:save',
+  keySave: 'app:key:save',
+  keyRemove: 'app:key:remove',
+  permissionOpen: 'app:permission:open',
 } as const
 
 /** What the preload script exposes to the overlay renderer as `window.ultron`. */
@@ -15,4 +24,27 @@ export interface UltronBridge {
   readonly onAskEvent: (listener: (message: AskMessage) => void) => () => void
   readonly overlayEscape: () => void
   readonly overlayResize: (height: number) => void
+}
+
+export interface AppState {
+  readonly platform: PlatformId
+  readonly settings: Settings
+  readonly keySource: KeySource
+  readonly secureStorageAvailable: boolean
+  readonly month: string
+  readonly spentUsd: number
+  readonly permissions: PermissionSnapshot
+}
+
+export type ActionResult =
+  | { readonly ok: true; readonly state: AppState }
+  | { readonly ok: false; readonly reason: string }
+
+/** What the preload script exposes to the main-window renderer as `window.ultronApp`. */
+export interface AppBridge {
+  readonly getState: () => Promise<AppState>
+  readonly saveSettings: (patch: Partial<Settings>) => Promise<ActionResult>
+  readonly saveApiKey: (key: string) => Promise<ActionResult>
+  readonly removeApiKey: () => Promise<ActionResult>
+  readonly openPermission: (kind: PermissionKind) => Promise<void>
 }

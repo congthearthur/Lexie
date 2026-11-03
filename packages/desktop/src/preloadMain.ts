@@ -1,0 +1,13 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import { type AppBridge, CHANNELS } from './ipc'
+
+// Separate from the overlay preload: the overlay can never reach settings or keys.
+const bridge: AppBridge = {
+  getState: () => ipcRenderer.invoke(CHANNELS.stateGet),
+  saveSettings: (patch) => ipcRenderer.invoke(CHANNELS.settingsSave, patch),
+  saveApiKey: (key) => ipcRenderer.invoke(CHANNELS.keySave, key),
+  removeApiKey: () => ipcRenderer.invoke(CHANNELS.keyRemove),
+  openPermission: (kind) => ipcRenderer.invoke(CHANNELS.permissionOpen, kind),
+}
+
+contextBridge.exposeInMainWorld('ultronApp', bridge)

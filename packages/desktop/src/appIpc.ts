@@ -1,0 +1,112 @@
+import { ipcMain, shell, systemPreferences, type IpcMainInvokeEvent } from 'electron'
+import { CHANNELS, type ActionResult, type AppState } from './ipc'
+import {
+  mapMediaStatus,
+  permissionSettingsUrl,
+  type PermissionKind,
+  type PermissionSnapshot,
+} from './permissions'
+import type { PlatformId } from './platform'
+import type { Services } from './services'
+import { applySettingsPatch, type Settings } from './store/settings'
+import { monthKey } from './store/spend'
+
+const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility']
+const HOTKEY_IN_USE = 'That shortcut is already used by another app. Try a different one.'
+
+export interface AppIpcDeps {
+  readonly services: Services
+  readonly platformId: PlatformId
+  readonly isFromMainWindow: (senderId: number) => boolean
+  /** Returns false if the OS refused the shortcut; the old one stays active. */
+  readonly rebindHotkey: (hotkey: string) => boolean
+  readonly onKeyChanged: () => void
+}
+
+function readPermissions(platformId: PlatformId): PermissionSnapshot {
+  if (platformId !== 'macos') {
+    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown' }
+  }
+  return {
+    screen: mapMediaStatus(systemPreferences.getMediaAccessStatus('screen')),
+    microphone: mapMediaStatus(systemPreferences.getMediaAccessStatus('microphone')),
+    accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
+  }
+}
+
+const isPermissionKind = (value: unknown): value is PermissionKind =>
+  typeof value === 'string' && (PERMISSION_KINDS as readonly string[]).includes(value)
+
+function pickSettingsPatch(payload: unknown): Partial<Settings> {
+  if (typeof payload !== 'object' || payload === null) return {}
+  const { hotkey, monthlyCapUsd } = payload as Record<string, unknown>
+  return {
+    ...(typeof hotkey === 'string' ? { hotkey } : {}),
+    ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
+  }
+}
+
+export function registerAppIpc(deps: AppIpcDeps): void {
+  const { services } = deps
+
+  const state = (): AppState => ({
+    platform: deps.platformId,
+    settings: services.getSettings(),
+    keySource: services.keySource(),
+    secureStorageAvailable: services.secureStorageAvailable(),
+    month: monthKey(new Date()),
+    spentUsd: services.spentThisMonth(),
+    permissions: readPermissions(deps.platformId),
+  })
+
+  const guarded =
+    <Args extends unknown[], Out>(handler: (...args: Args) => Out) =>
+    (event: IpcMainInvokeEvent, ...args: Args): Out => {
+      if (!deps.isFromMainWindow(event.sender.id)) throw new Error('Forbidden')
+      return handler(...args)
+    }
+
+  ipcMain.handle(CHANNELS.stateGet, guarded((): AppState => state()))
+
+  ipcMain.handle(
+    CHANNELS.settingsSave,
+    guarded((payload: unknown): ActionResult => {
+      const patch = pickSettingsPatch(payload)
+      const current = services.getSettings()
+      const checked = applySettingsPatch(current, patch)
+      if (!checked.ok) return checked
+      if (checked.value.hotkey !== current.hotkey && !deps.rebindHotkey(checked.value.hotkey)) {
+        return { ok: false, reason: HOTKEY_IN_USE }
+      }
+      const saved = services.updateSettings(patch)
+      return saved.ok ? { ok: true, state: state() } : saved
+    }),
+  )
+
+  ipcMain.handle(
+    CHANNELS.keySave,
+    guarded((key: unknown): ActionResult => {
+      if (typeof key !== 'string') return { ok: false, reason: 'Enter your API key.' }
+      const saved = services.saveApiKey(key)
+      if (!saved.ok) return saved
+      deps.onKeyChanged()
+      return { ok: true, state: state() }
+    }),
+  )
+
+  ipcMain.handle(
+    CHANNELS.keyRemove,
+    guarded((): ActionResult => {
+      services.removeApiKey()
+      deps.onKeyChanged()
+      return { ok: true, state: state() }
+    }),
+  )
+
+  ipcMain.handle(
+    CHANNELS.permissionOpen,
+    guarded(async (kind: unknown): Promise<void> => {
+      if (isPermissionKind(kind)) await shell.openExternal(permissionSettingsUrl(kind))
+    }),
+  )
+}

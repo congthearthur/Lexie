@@ -4,8 +4,9 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'self'; img-src 'self' data:"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
     />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Ultron</title>
     <link rel="stylesheet" href="ultron.css" />
   </head>
@@ -13,10 +14,53 @@
     <nav class="app-nav" aria-label="Main navigation">
       <h1 class="app-wordmark">Ultron</h1>
       <p class="app-tag">Your work, handled — with the receipts.</p>
+      <p class="app-nav-item" aria-current="page">Settings</p>
     </nav>
+
     <main class="app-main">
-      <h2>Phase 0 shell</h2>
-      <p>Press the quick-ask hotkey from anywhere to open the overlay.</p>
+      <h2 class="page-title">Settings</h2>
+      <p id="notice" class="notice" role="status" hidden></p>
+
+      <section class="panel" aria-labelledby="key-title">
+        <h3 id="key-title">Anthropic API key</h3>
+        <p id="key-status" class="panel-note"></p>
+        <form id="key-form" class="row">
+          <label class="sr-only" for="key-input">API key</label>
+          <input id="key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-…" />
+          <button type="submit" class="button">Save key</button>
+          <button type="button" id="key-remove" class="button button-quiet">Remove</button>
+        </form>
+        <p class="panel-hint">Stored encrypted in your macOS Keychain. It never leaves this Mac except to call Anthropic.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="hotkey-title">
+        <h3 id="hotkey-title">Quick-ask shortcut</h3>
+        <form id="hotkey-form" class="row">
+          <label class="sr-only" for="hotkey-input">Shortcut</label>
+          <input id="hotkey-input" type="text" autocomplete="off" spellcheck="false" />
+          <button type="submit" class="button">Save shortcut</button>
+        </form>
+        <p class="panel-hint">Example: Command+Shift+Space. Use a letter, number, Space or F-key, so it works on every keyboard layout.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="cap-title">
+        <h3 id="cap-title">Monthly spending cap</h3>
+        <p id="spend-text" class="panel-note"></p>
+        <meter id="spend-meter" min="0" max="1" value="0"></meter>
+        <form id="cap-form" class="row">
+          <label class="sr-only" for="cap-input">Monthly cap in US dollars</label>
+          <span class="prefix">$</span>
+          <input id="cap-input" type="number" min="0" max="10000" step="0.5" inputmode="decimal" />
+          <button type="submit" class="button">Save cap</button>
+        </form>
+        <p class="panel-hint">Ultron stops sending questions to the model once this month's cost reaches the cap.</p>
+      </section>
+
+      <section class="panel" aria-labelledby="perm-title">
+        <h3 id="perm-title">Permissions</h3>
+        <ul id="permissions" class="permissions"></ul>
+      </section>
     </main>
+    <script src="app.js"></script>
   </body>
 </html>

@@ -1,0 +1,134 @@
+import type { ActionResult, AppBridge, AppState } from '../ipc'
+import type { PermissionKind, PermissionStatus } from '../permissions'
+
+const bridge = (window as unknown as { ultronApp: AppBridge }).ultronApp
+
+const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: string; readonly why: string }[] = [
+  { kind: 'screen', label: 'Screen recording', why: 'Lets Ultron see your screen when you ask about it.' },
+  { kind: 'microphone', label: 'Microphone', why: 'For voice and dictation.' },
+  { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
+]
+
+const STATUS_TEXT: Readonly<Record<PermissionStatus, string>> = {
+  granted: 'Granted',
+  denied: 'Not granted',
+  'not-determined': 'Not asked yet',
+  restricted: 'Restricted by macOS',
+  unknown: 'Unknown on this system',
+}
+
+const byId = <T extends HTMLElement>(id: string): T => {
+  const element = document.getElementById(id)
+  if (!element) throw new Error(`Missing element #${id}`)
+  return element as T
+}
+
+const notice = byId<HTMLParagraphElement>('notice')
+const keyStatus = byId<HTMLParagraphElement>('key-status')
+const keyInput = byId<HTMLInputElement>('key-input')
+const hotkeyInput = byId<HTMLInputElement>('hotkey-input')
+const capInput = byId<HTMLInputElement>('cap-input')
+const spendText = byId<HTMLParagraphElement>('spend-text')
+const spendMeter = byId<HTMLMeterElement>('spend-meter')
+const permissionList = byId<HTMLUListElement>('permissions')
+
+function showNotice(text: string, isError: boolean): void {
+  notice.textContent = text
+  notice.hidden = false
+  notice.classList.toggle('is-error', isError)
+}
+
+const money = (value: number): string => `$${value.toFixed(2)}`
+
+function describeKey(state: AppState): string {
+  if (!state.secureStorageAvailable) {
+    return 'Secure storage is not available on this system, so a key cannot be saved here.'
+  }
+  switch (state.keySource) {
+    case 'keychain':
+      return 'A key is saved in your Keychain.'
+    case 'env':
+      return 'Using the ANTHROPIC_API_KEY from the environment. Save a key here to store it securely.'
+    case 'none':
+      return 'No key yet. Ultron needs one to answer questions.'
+  }
+}
+
+function renderPermissions(state: AppState): void {
+  permissionList.replaceChildren(
+    ...PERMISSIONS.map(({ kind, label, why }) => {
+      const item = document.createElement('li')
+      item.className = 'permission'
+
+      const text = document.createElement('div')
+      const title = document.createElement('strong')
+      title.textContent = label
+      const detail = document.createElement('span')
+      detail.className = 'panel-hint'
+      detail.textContent = `${STATUS_TEXT[state.permissions[kind]]} · ${why}`
+      text.append(title, document.createElement('br'), detail)
+
+      const open = document.createElement('button')
+      open.type = 'button'
+      open.className = 'button button-quiet'
+      open.textContent = 'Open System Settings'
+      open.addEventListener('click', () => void bridge.openPermission(kind))
+
+      item.append(text, open)
+      return item
+    }),
+  )
+}
+
+function render(state: AppState): void {
+  keyStatus.textContent = describeKey(state)
+  hotkeyInput.value = state.settings.hotkey
+  capInput.value = String(state.settings.monthlyCapUsd)
+  spendText.textContent = `${money(state.spentUsd)} of ${money(state.settings.monthlyCapUsd)} used in ${state.month}.`
+  const cap = Math.max(state.settings.monthlyCapUsd, 0.01)
+  spendMeter.max = cap
+  // Green below 80% of the cap, amber to 95%, red above (browser meter semantics).
+  spendMeter.low = cap * 0.8
+  spendMeter.high = cap * 0.95
+  spendMeter.optimum = 0
+  spendMeter.value = Math.min(state.spentUsd, cap)
+  renderPermissions(state)
+}
+
+async function perform(action: () => Promise<ActionResult>, success: string): Promise<void> {
+  try {
+    const result = await action()
+    if (result.ok) {
+      render(result.state)
+      showNotice(success, false)
+    } else {
+      showNotice(result.reason, true)
+    }
+  } catch {
+    showNotice('Something went wrong. Please try again.', true)
+  }
+}
+
+byId<HTMLFormElement>('key-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const key = keyInput.value
+  keyInput.value = ''
+  void perform(() => bridge.saveApiKey(key), 'API key saved.')
+})
+
+byId<HTMLButtonElement>('key-remove').addEventListener('click', () => {
+  void perform(() => bridge.removeApiKey(), 'Stored key removed.')
+})
+
+byId<HTMLFormElement>('hotkey-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  void perform(() => bridge.saveSettings({ hotkey: hotkeyInput.value.trim() }), 'Shortcut updated.')
+})
+
+byId<HTMLFormElement>('cap-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  void perform(() => bridge.saveSettings({ monthlyCapUsd: Number(capInput.value) }), 'Cap updated.')
+})
+
+window.addEventListener('focus', () => void bridge.getState().then(render))
+void bridge.getState().then(render)

@@ -7,7 +7,8 @@ import {
   selectModel,
   type ModelProvider,
 } from '@ultron/core'
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, screen, Tray, nativeImage } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
+import { registerAppIpc } from './appIpc'
 import { runAsk, type AskMessage } from './ask/controller'
 import {
   MODEL_ROUTES,
@@ -17,18 +18,22 @@ import {
   QUICK_ASK_TIER,
 } from './ask/config'
 import { parseAskInput } from './ask/input'
+import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
 import { initialOverlayState, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
+import { createServices, type Services } from './services'
+import type { AuditEntry } from './store/audit'
 import { encodePng, renderRingIcon } from './tray/icon'
 
 const APP_NAME = 'Ultron'
 const TRAY_ICON_SIZE = 22
 const OVERLAY_WIDTH = 672
-const NO_KEY_MESSAGE =
-  'No Anthropic API key found. Set ANTHROPIC_API_KEY in the shell that starts Ultron, then restart it.'
+const NO_KEY_MESSAGE = 'No API key yet. Open Ultron and add your Anthropic key in Settings.'
+const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Ultron Settings to continue.'
+const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Ultron Settings.'
 
 app.setName(APP_NAME)
 
@@ -41,6 +46,8 @@ let tray: Tray | null = null
 let overlayState: OverlayState = initialOverlayState
 let overlayHeight = OVERLAY_MIN_HEIGHT
 let provider: ModelProvider | null = null
+let services: Services | null = null
+let activeHotkey = platform.quickAskHotkey
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -50,7 +57,7 @@ function createMainWindow(): BrowserWindow {
     title: 'Ultron',
     show: false,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
+      preload: path.join(__dirname, 'preloadMain.cjs'),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false,
@@ -119,13 +126,20 @@ function dispatchOverlay(event: OverlayEvent): void {
   applyOverlayState()
 }
 
-function registerQuickAsk(): void {
-  const registered = globalShortcut.register(platform.quickAskHotkey, () =>
-    dispatchOverlay({ type: 'toggle' }),
-  )
-  if (!registered) {
-    console.error(`[ultron] Could not register hotkey ${platform.quickAskHotkey}`)
+function bindHotkey(hotkey: string): boolean {
+  return globalShortcut.register(hotkey, () => dispatchOverlay({ type: 'toggle' }))
+}
+
+/** Switches the quick-ask shortcut; keeps the old one if the OS refuses the new one. */
+function rebindHotkey(hotkey: string): boolean {
+  const previous = activeHotkey
+  globalShortcut.unregister(previous)
+  if (bindHotkey(hotkey)) {
+    activeHotkey = hotkey
+    return true
   }
+  bindHotkey(previous)
+  return false
 }
 
 function createTray(): Tray {
@@ -167,13 +181,45 @@ function cancelCurrentAsk(): void {
   currentAsk = null
 }
 
-function hasCredentials(): boolean {
-  return Boolean(process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN)
+function requireServices(): Services {
+  if (!services) throw new Error('Services are not ready')
+  return services
 }
 
-function getProvider(): ModelProvider {
-  provider ??= createClaudeProvider(fromSdkClient(new Anthropic()))
-  return provider
+function buildServices(secureStorageAvailable: boolean): Services {
+  const dir = app.getPath('userData')
+  return createServices({
+    encryptor: {
+      isAvailable: () => secureStorageAvailable,
+      encrypt: (plain) => safeStorage.encryptString(plain),
+      decrypt: (data) => safeStorage.decryptString(Buffer.from(data)),
+    },
+    secretsIo: fsFileIo(path.join(dir, 'secrets.json')),
+    settingsIo: fsFileIo(path.join(dir, 'settings.json')),
+    spendIo: fsFileIo(path.join(dir, 'spend.json')),
+    appendAudit: appendLineTo(path.join(dir, 'audit.jsonl')),
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10 },
+    env: process.env,
+    now: () => new Date(),
+  })
+}
+
+function auditOutcome(modelId: string, message: AskMessage): AuditEntry | null {
+  const base = { type: 'ask', id: message.id, modelId } as const
+  switch (message.type) {
+    case 'done':
+      return {
+        ...base,
+        outcome: message.stopReason === 'refusal' ? 'refused' : 'done',
+        ...(message.costUsd === undefined ? {} : { costUsd: message.costUsd }),
+      }
+    case 'error':
+      return { ...base, outcome: 'error' }
+    case 'cancelled':
+      return { ...base, outcome: 'cancelled' }
+    case 'delta':
+      return null
+  }
 }
 
 function startAsk(rawPayload: unknown): void {
@@ -184,43 +230,81 @@ function startAsk(rawPayload: unknown): void {
   }
   const { id, text } = parsed.value
   cancelCurrentAsk()
+  const svc = requireServices()
+  const fail = (message: string): void =>
+    sendToOverlay({ id, type: 'error', message, retryable: false })
 
-  if (!hasCredentials()) {
-    sendToOverlay({ id, type: 'error', message: NO_KEY_MESSAGE, retryable: false })
-    return
-  }
   const selection = selectModel(MODEL_ROUTES, QUICK_ASK_TIER, 'personal')
   if (!selection.ok) {
     console.error(`[ultron] No allowed model: ${selection.reasons.join('; ')}`)
-    sendToOverlay({ id, type: 'error', message: 'No model is allowed for this request.', retryable: false })
+    fail('No model is allowed for this request.')
+    return
+  }
+  const { modelId } = selection.route
+
+  let credentials: ReturnType<Services['apiKey']>
+  try {
+    credentials = svc.apiKey()
+  } catch (error) {
+    console.error('[ultron] Could not read the API key', error)
+    fail(KEY_ERROR_MESSAGE)
+    return
+  }
+  if (!credentials) {
+    fail(NO_KEY_MESSAGE)
+    return
+  }
+  if (svc.isOverCap()) {
+    svc.recordAsk({ type: 'ask', id, modelId, outcome: 'blocked' })
+    fail(OVER_CAP_MESSAGE)
     return
   }
 
+  provider ??= createClaudeProvider(
+    fromSdkClient(new Anthropic({ apiKey: credentials.key })),
+  )
   const controller = new AbortController()
   currentAsk = { id, controller }
   void runAsk({
     id,
-    provider: getProvider(),
+    provider,
     request: {
-      modelId: selection.route.modelId,
+      modelId,
       system: QUICK_ASK_SYSTEM_PROMPT,
       messages: [{ role: 'user', content: text }],
       maxTokens: QUICK_ASK_MAX_TOKENS,
       effort: QUICK_ASK_EFFORT,
     },
-    pricing: getPricing(selection.route.modelId),
+    pricing: getPricing(modelId),
     signal: controller.signal,
-    emit: sendToOverlay,
+    emit: (message) => {
+      sendToOverlay(message)
+      const entry = auditOutcome(modelId, message)
+      if (entry) svc.recordAsk(entry)
+    },
   }).finally(() => {
     if (currentAsk?.id === id) currentAsk = null
   })
 }
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
+  services = buildServices(await safeStorage.isAsyncEncryptionAvailable())
+  activeHotkey = services.getSettings().hotkey
   mainWindow = createMainWindow()
   overlayWindow = createOverlayWindow()
   tray = createTray()
-  registerQuickAsk()
+  if (!bindHotkey(activeHotkey)) {
+    console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
+  }
+  registerAppIpc({
+    services,
+    platformId: platform.id,
+    isFromMainWindow: (senderId) => mainWindow !== null && mainWindow.webContents.id === senderId,
+    rebindHotkey,
+    onKeyChanged: () => {
+      provider = null
+    },
+  })
 
   ipcMain.on(CHANNELS.overlayEscape, (event) => {
     if (!isFromOverlay(event.sender.id)) return
