@@ -1,5 +1,6 @@
 import type { AskMessage } from '../ask/controller'
 import type { UltronBridge } from '../ipc'
+import { mountApproval } from './approvalView'
 
 const CARD_PADDING_PX = 32
 const bridge = (window as unknown as { ultron: UltronBridge }).ultron
@@ -12,8 +13,11 @@ const screenOption = document.querySelector<HTMLInputElement>('#screen')
 
 let activeId: string | null = null
 
+const approval = document.querySelector<HTMLElement>('#approval')
+
 function fitWindow(): void {
-  if (card) bridge.overlayResize(card.offsetHeight + CARD_PADDING_PX)
+  const visible = approval && !approval.hidden ? approval : card
+  if (visible) bridge.overlayResize(visible.offsetHeight + CARD_PADDING_PX)
 }
 
 function setStatus(text: string, isError = false): void {
@@ -80,8 +84,21 @@ input?.addEventListener('keydown', (event) => {
   }
 })
 
+const approvalController = mountApproval(bridge, {
+  onShown: () => {
+    if (card) card.hidden = true
+  },
+  onHidden: () => {
+    if (card) card.hidden = false
+    input?.focus()
+    fitWindow()
+  },
+  onResize: fitWindow,
+})
+
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') bridge.overlayEscape()
+  if (event.key !== 'Escape') return
+  if (!approvalController.handleEscape()) bridge.overlayEscape()
 })
 
 bridge.onAskEvent(handleMessage)

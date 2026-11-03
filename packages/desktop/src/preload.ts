@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import type { ApprovalState } from '@ultron/core'
 import type { AskMessage } from './ask/controller'
 import { CHANNELS, type UltronBridge } from './ipc'
 
@@ -14,6 +15,13 @@ const bridge: UltronBridge = {
   },
   overlayEscape: () => ipcRenderer.send(CHANNELS.overlayEscape),
   overlayResize: (height) => ipcRenderer.send(CHANNELS.overlayResize, height),
+  onApprovalState: (listener) => {
+    const handler = (_event: IpcRendererEvent, state: ApprovalState) => listener(state)
+    ipcRenderer.on(CHANNELS.approvalState, handler)
+    return () => ipcRenderer.removeListener(CHANNELS.approvalState, handler)
+  },
+  approvalEvent: (id, event) => ipcRenderer.send(CHANNELS.approvalEvent, { id, event }),
+  revise: (request) => ipcRenderer.invoke(CHANNELS.approvalRevise, request),
 }
 
 contextBridge.exposeInMainWorld('ultron', bridge)

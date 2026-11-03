@@ -18,6 +18,7 @@
   },
   "main": "src/index.ts",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./policy": "./src/policy/index.ts"
   }
 }

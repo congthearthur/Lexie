@@ -1,4 +1,4 @@
-import { approvalMood, type ApprovalState } from '@ultron/core'
+import { approvalMood, type ApprovalState } from '@ultron/core/policy'
 
 export type MoodSymbol = 'm-ask' | 'm-worried' | 'm-work' | 'm-happy'
 

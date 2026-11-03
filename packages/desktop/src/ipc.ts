@@ -1,3 +1,5 @@
+import type { ApprovalEvent, ApprovalState } from '@ultron/core'
+import type { ReviseRequest } from './approval/input'
 import type { AskMessage } from './ask/controller'
 import type { PermissionKind, PermissionSnapshot } from './permissions'
 import type { PlatformId } from './platform'
@@ -10,12 +12,19 @@ export const CHANNELS = {
   askEvent: 'ask:event',
   overlayEscape: 'overlay:escape',
   overlayResize: 'overlay:resize',
+  approvalState: 'approval:state',
+  approvalEvent: 'approval:event',
+  approvalRevise: 'approval:revise',
   stateGet: 'app:state:get',
   settingsSave: 'app:settings:save',
   keySave: 'app:key:save',
   keyRemove: 'app:key:remove',
   permissionOpen: 'app:permission:open',
 } as const
+
+export type ReviseReply =
+  | { readonly ok: true; readonly text: string }
+  | { readonly ok: false; readonly reason: string }
 
 /** What the preload script exposes to the overlay renderer as `window.ultron`. */
 export interface UltronBridge {
@@ -24,6 +33,9 @@ export interface UltronBridge {
   readonly onAskEvent: (listener: (message: AskMessage) => void) => () => void
   readonly overlayEscape: () => void
   readonly overlayResize: (height: number) => void
+  readonly onApprovalState: (listener: (state: ApprovalState) => void) => () => void
+  readonly approvalEvent: (id: string, event: ApprovalEvent) => void
+  readonly revise: (request: ReviseRequest) => Promise<ReviseReply>
 }
 
 export interface AppState {
