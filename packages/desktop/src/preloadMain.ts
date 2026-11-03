@@ -8,6 +8,7 @@ const bridge: AppBridge = {
   saveApiKey: (key) => ipcRenderer.invoke(CHANNELS.keySave, key),
   removeApiKey: () => ipcRenderer.invoke(CHANNELS.keyRemove),
   openPermission: (kind) => ipcRenderer.invoke(CHANNELS.permissionOpen, kind),
+  getAwareness: () => ipcRenderer.invoke(CHANNELS.awarenessState),
 }
 
 contextBridge.exposeInMainWorld('ultronApp', bridge)

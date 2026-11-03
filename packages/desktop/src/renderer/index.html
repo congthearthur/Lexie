@@ -56,6 +56,21 @@
         <p class="panel-hint">Ultron stops sending questions to the model once this month's cost reaches the cap.</p>
       </section>
 
+      <section class="panel" aria-labelledby="awareness-title">
+        <h3 id="awareness-title">Look at my screen to suggest help (beta)</h3>
+        <label class="switch-row" for="awareness-toggle">
+          <input id="awareness-toggle" type="checkbox" role="switch" />
+          <span>Let Ultron notice what I'm working on and suggest help</span>
+        </label>
+        <p id="awareness-status" class="panel-note" aria-live="polite"></p>
+        <p class="panel-hint">Off by default for now. Ultron reads the text of your window on this Mac only, and sends it to the model only when he might have a suggestion. Password managers, private windows, Confidential windows and your never-read list are skipped. He never suggests anything without asking you first.</p>
+        <div id="awareness-debug" class="debug-panel" hidden>
+          <h4>Awareness (debug)</h4>
+          <p id="awareness-debug-stats" class="panel-hint"></p>
+          <ul id="awareness-debug-list" class="debug-list"></ul>
+        </div>
+      </section>
+
       <section class="panel" aria-labelledby="exclusions-title">
         <h3 id="exclusions-title">Never read these apps or sites</h3>
         <form id="exclusions-form">

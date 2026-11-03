@@ -1,0 +1,117 @@
+import Anthropic from '@anthropic-ai/sdk'
+import { createClaudeProvider, fromSdkClient, getPricing, selectModel } from '@ultron/core'
+import { powerMonitor } from 'electron'
+import { createAwarenessLoop, FRONT_POLL_MS, type JudgeSetup } from './awareness/loop'
+import { createCallLimiter } from './awareness/limits'
+import { createSuggestionStore } from './awareness/store'
+import { buildAwarenessView, type AwarenessView } from './awareness/view'
+import { AWARENESS_TIER, MODEL_ROUTES } from './ask/config'
+import type { ScreenReader } from './screen/readerProcess'
+import type { Services } from './services'
+import { isAwarenessOn, type Settings } from './store/settings'
+
+/** Awareness skips its turn when the user has not touched the Mac for this long. */
+export const IDLE_SKIP_SECONDS = 120
+
+export interface AwarenessMainDeps {
+  readonly services: () => Services
+  readonly reader: ScreenReader
+  readonly isBusy: () => boolean
+  /** Unpackaged builds show the suggestions list in Settings. */
+  readonly debug: boolean
+}
+
+export interface AwarenessMain {
+  readonly onSettingsChanged: (settings: Settings) => void
+  readonly view: () => AwarenessView
+  readonly dispose: () => void
+}
+
+export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
+  let settings = deps.services().getSettings()
+  let timer: ReturnType<typeof setInterval> | undefined
+  const store = createSuggestionStore()
+
+  // Each call builds its own client from the current key, so a changed or removed key applies at once.
+  const judgeSetup = (): JudgeSetup => {
+    const selection = selectModel(MODEL_ROUTES, AWARENESS_TIER, 'personal')
+    if (!selection.ok) return { ok: false }
+    const { modelId } = selection.route
+    const pricing = getPricing(modelId)
+    if (pricing === undefined) return { ok: false }
+    try {
+      const credentials = deps.services().apiKey()
+      if (!credentials) return { ok: false }
+      const client = fromSdkClient(new Anthropic({ apiKey: credentials.key }))
+      return { ok: true, provider: createClaudeProvider(client, { refusalFallback: false }), modelId, pricing }
+    } catch (error) {
+      console.error('[ultron] Awareness could not set up the model', error instanceof Error ? error.name : 'unknown')
+      return { ok: false }
+    }
+  }
+
+  const loop = createAwarenessLoop({
+    reader: deps.reader,
+    isEnabled: () => isAwarenessOn(settings),
+    isIdle: () => powerMonitor.getSystemIdleTime() >= IDLE_SKIP_SECONDS,
+    isBusy: deps.isBusy,
+    userRules: () => settings.screenExclusions,
+    isOverCapFraction: (fraction) => deps.services().isOverCapFraction(fraction),
+    judgeSetup,
+    record: (entry) => deps.services().recordAudit(entry),
+    store,
+    limiter: createCallLimiter(),
+    ignorePid: process.pid,
+    newId: () => crypto.randomUUID(),
+  })
+
+  /** The timer only runs while awareness is on, so "off" costs nothing at all. */
+  const sync = (): void => {
+    const on = isAwarenessOn(settings)
+    if (on && timer === undefined) {
+      timer = setInterval(() => {
+        loop.tick(Date.now()).catch((error: unknown) => {
+          console.error('[ultron] Awareness tick failed', error instanceof Error ? error.name : 'unknown')
+        })
+      }, FRONT_POLL_MS)
+    } else if (!on && timer !== undefined) {
+      clearInterval(timer)
+      timer = undefined
+      loop.stop()
+    }
+  }
+
+  const lock = (): void => loop.pause(Infinity)
+  const unlock = (): void => loop.resume()
+  powerMonitor.on('lock-screen', lock)
+  powerMonitor.on('suspend', lock)
+  powerMonitor.on('unlock-screen', unlock)
+  powerMonitor.on('resume', unlock)
+  sync()
+
+  return {
+    onSettingsChanged(next) {
+      settings = next
+      sync()
+    },
+    view: () => {
+      const now = Date.now()
+      return buildAwarenessView({
+        on: isAwarenessOn(settings),
+        stats: loop.stats(),
+        suggestions: store.list(now),
+        debug: deps.debug,
+        now,
+      })
+    },
+    dispose() {
+      if (timer !== undefined) clearInterval(timer)
+      timer = undefined
+      loop.stop()
+      powerMonitor.off('lock-screen', lock)
+      powerMonitor.off('suspend', lock)
+      powerMonitor.off('unlock-screen', unlock)
+      powerMonitor.off('resume', unlock)
+    },
+  }
+}
