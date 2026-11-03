@@ -28,7 +28,7 @@ function setStatus(text: string, isError = false): void {
 
 function resetAnswer(includeScreen: boolean): void {
   if (answer) answer.textContent = ''
-  setStatus(includeScreen ? 'Looking at your screen…' : 'Thinking…')
+  setStatus(includeScreen ? 'Reading your screen…' : 'Thinking…')
 }
 
 function formatCost(costUsd: number): string {
@@ -65,13 +65,13 @@ function handleMessage(message: AskMessage): void {
   fitWindow()
 }
 
-function submit(forceScreen: boolean): void {
+function submit(forceScreen: boolean, forcePicture: boolean): void {
   const text = input?.value.trim() ?? ''
   if (!text) return
   const includeScreen = forceScreen || (screenOption?.checked ?? false)
   activeId = crypto.randomUUID()
   resetAnswer(includeScreen)
-  bridge.ask(activeId, text, includeScreen)
+  bridge.ask(activeId, text, includeScreen, includeScreen && forcePicture)
   // Sharing the screen is a per-question choice: always start the next one unchecked.
   if (screenOption) screenOption.checked = false
   fitWindow()
@@ -80,7 +80,8 @@ function submit(forceScreen: boolean): void {
 input?.addEventListener('keydown', (event) => {
   if (event.key === 'Enter' && !event.isComposing) {
     event.preventDefault()
-    submit(event.metaKey || event.ctrlKey)
+    const wantsScreen = event.metaKey || event.ctrlKey
+    submit(wantsScreen, wantsScreen && event.altKey)
   }
 })
 

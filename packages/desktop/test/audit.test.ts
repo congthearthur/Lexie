@@ -76,4 +76,21 @@ describe('formatAuditLine', () => {
     expect(line).not.toMatch(/Marie|acme|secret/)
     expect(JSON.parse(line)).not.toHaveProperty('result')
   })
+
+  test('records whether the screen went as text or as a picture, never what it said', () => {
+    const line = formatAuditLine(
+      {
+        type: 'ask',
+        id: 'q4',
+        modelId: 'm',
+        outcome: 'done',
+        usedScreen: true,
+        screenSource: 'text',
+        screenText: 'secret invoice 123',
+      } as never,
+      now,
+    )
+    expect(JSON.parse(line)).toMatchObject({ usedScreen: true, screenSource: 'text' })
+    expect(line).not.toContain('secret')
+  })
 })

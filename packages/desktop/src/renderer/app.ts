@@ -30,6 +30,7 @@ const hotkeyInput = byId<HTMLInputElement>('hotkey-input')
 const capInput = byId<HTMLInputElement>('cap-input')
 const spendText = byId<HTMLParagraphElement>('spend-text')
 const spendMeter = byId<HTMLMeterElement>('spend-meter')
+const exclusionsInput = byId<HTMLTextAreaElement>('exclusions-input')
 const permissionList = byId<HTMLUListElement>('permissions')
 
 function showNotice(text: string, isError: boolean): void {
@@ -92,6 +93,7 @@ function render(state: AppState): void {
   spendMeter.high = cap * 0.95
   spendMeter.optimum = 0
   spendMeter.value = Math.min(state.spentUsd, cap)
+  exclusionsInput.value = state.settings.screenExclusions.join('\n')
   renderPermissions(state)
 }
 
@@ -128,6 +130,12 @@ byId<HTMLFormElement>('hotkey-form').addEventListener('submit', (event) => {
 byId<HTMLFormElement>('cap-form').addEventListener('submit', (event) => {
   event.preventDefault()
   void perform(() => bridge.saveSettings({ monthlyCapUsd: Number(capInput.value) }), 'Cap updated.')
+})
+
+byId<HTMLFormElement>('exclusions-form').addEventListener('submit', (event) => {
+  event.preventDefault()
+  const rules = exclusionsInput.value.split('\n')
+  void perform(() => bridge.saveSettings({ screenExclusions: rules }), 'List updated.')
 })
 
 window.addEventListener('focus', () => void bridge.getState().then(render))

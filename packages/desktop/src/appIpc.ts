@@ -39,10 +39,13 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
+    ...(Array.isArray(screenExclusions) && screenExclusions.every((rule) => typeof rule === 'string')
+      ? { screenExclusions: screenExclusions as string[] }
+      : {}),
   }
 }
 

@@ -1,4 +1,5 @@
 import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 
 const outdir = 'dist'
@@ -78,3 +79,28 @@ await Promise.all(
     ),
   ),
 )
+
+// macOS screen reader helper. Skipped elsewhere and when no Swift compiler is installed, so CI still builds.
+if (process.platform === 'darwin') {
+  await mkdir(`${outdir}/helper`, { recursive: true })
+  try {
+    execFileSync(
+      'swiftc',
+      [
+        '-O',
+        '-o',
+        `${outdir}/helper/ultron-reader`,
+        'native/macos/ultron-reader/main.swift',
+        '-framework',
+        'AppKit',
+        '-framework',
+        'ApplicationServices',
+        '-framework',
+        'Vision',
+      ],
+      { stdio: 'inherit' },
+    )
+  } catch {
+    console.warn('[build] swiftc unavailable or failed: the screen reader helper was not built')
+  }
+}

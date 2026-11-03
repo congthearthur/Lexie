@@ -5,14 +5,14 @@ describe('parseAskInput', () => {
   test('accepts and trims a normal question', () => {
     expect(parseAskInput({ id: 'a1', text: '  hello  ' })).toEqual({
       ok: true,
-      value: { id: 'a1', text: 'hello', includeScreen: false },
+      value: { id: 'a1', text: 'hello', includeScreen: false, forcePicture: false },
     })
   })
 
   test('keeps an explicit includeScreen opt-in', () => {
     expect(parseAskInput({ id: 'a', text: 'hi', includeScreen: true })).toEqual({
       ok: true,
-      value: { id: 'a', text: 'hi', includeScreen: true },
+      value: { id: 'a', text: 'hi', includeScreen: true, forcePicture: false },
     })
   })
 
@@ -44,5 +44,21 @@ describe('parseAskInput', () => {
 
   test('rejects an overlong id', () => {
     expect(parseAskInput({ id: 'x'.repeat(65), text: 'hi' }).ok).toBe(false)
+  })
+
+  test('keeps an explicit forcePicture request for the screen picture', () => {
+    expect(parseAskInput({ id: 'a', text: 'hi', includeScreen: true, forcePicture: true })).toEqual({
+      ok: true,
+      value: { id: 'a', text: 'hi', includeScreen: true, forcePicture: true },
+    })
+  })
+
+  test('rejects a non-boolean forcePicture', () => {
+    expect(parseAskInput({ id: 'a', text: 'hi', includeScreen: true, forcePicture: 'yes' }).ok).toBe(false)
+  })
+
+  test('ignores forcePicture when the screen is not included', () => {
+    const parsed = parseAskInput({ id: 'a', text: 'hi', forcePicture: true })
+    expect(parsed.ok && parsed.value.forcePicture).toBe(false)
   })
 })

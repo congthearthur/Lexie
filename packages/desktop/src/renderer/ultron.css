@@ -584,3 +584,17 @@ meter {
 .approval:focus {
   outline: none;
 }
+
+#exclusions-input {
+  display: block;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 18%, transparent);
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-ink);
+  background: transparent;
+  resize: vertical;
+}
