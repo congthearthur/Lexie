@@ -99,6 +99,7 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
       section.focus()
     }
     if (isTerminal(next.phase)) scheduleHide()
+    else clearTimeout(hideTimer)
     hooks.onResize()
   }
 

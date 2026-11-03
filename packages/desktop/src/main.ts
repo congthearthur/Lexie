@@ -9,6 +9,8 @@ import {
 } from '@ultron/core'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
+import { registerApproval, type ApprovalMain } from './approvalMain'
+import { createSampleProposal } from './approval/sample'
 import { runAsk, type AskMessage } from './ask/controller'
 import {
   MODEL_ROUTES,
@@ -54,6 +56,7 @@ let overlayHeight = OVERLAY_MIN_HEIGHT
 let provider: ModelProvider | null = null
 let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
+let approvalMain: ApprovalMain | null = null
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -166,11 +169,45 @@ function createTray(): Tray {
           else mainWindow = createMainWindow()
         },
       },
+      ...(app.isPackaged
+        ? []
+        : [
+            {
+              label: 'Preview approval (dev)',
+              click: () => previewApproval(),
+            },
+          ]),
       { type: 'separator' },
       { label: 'Quit', role: 'quit' },
     ]),
   )
   return trayIcon
+}
+
+const PREVIEW_ACTION_MS = 1500
+
+function previewApproval(): void {
+  const sample = createSampleProposal(crypto.randomUUID())
+  void approvalMain
+    ?.requestApproval(sample, () => new Promise((resolve) => setTimeout(resolve, PREVIEW_ACTION_MS)))
+    .catch((error: unknown) => console.error('[ultron] Approval preview failed', error))
+}
+
+function getRevisionProvider():
+  | { readonly ok: true; readonly provider: ModelProvider }
+  | { readonly ok: false; readonly reason: string } {
+  const svc = requireServices()
+  let credentials: ReturnType<Services['apiKey']>
+  try {
+    credentials = svc.apiKey()
+  } catch (error) {
+    console.error('[ultron] Could not read the API key', error)
+    return { ok: false, reason: KEY_ERROR_MESSAGE }
+  }
+  if (!credentials) return { ok: false, reason: NO_KEY_MESSAGE }
+  if (svc.isOverCap()) return { ok: false, reason: OVER_CAP_MESSAGE }
+  provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
+  return { ok: true, provider }
 }
 
 function isFromOverlay(senderId: number): boolean {
@@ -333,8 +370,20 @@ app.whenReady().then(async () => {
     },
   })
 
+  approvalMain = registerApproval({
+    isFromOverlay,
+    sendToOverlay: (channel, payload) => {
+      if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send(channel, payload)
+    },
+    dispatchOverlay,
+    getOverlayState: () => overlayState,
+    services: requireServices,
+    getProvider: getRevisionProvider,
+  })
+
   ipcMain.on(CHANNELS.overlayEscape, (event) => {
     if (!isFromOverlay(event.sender.id)) return
+    if (approvalMain?.handleEscape()) return
     cancelCurrentAsk()
     dispatchOverlay({ type: 'escape' })
   })
