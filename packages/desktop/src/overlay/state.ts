@@ -8,6 +8,8 @@ export type OverlayEvent =
   | { readonly type: 'blur' }
   | { readonly type: 'escape' }
   | { readonly type: 'togglePin' }
+  | { readonly type: 'show' }
+  | { readonly type: 'setPinned'; readonly pinned: boolean }
 
 export const initialOverlayState: OverlayState = { visible: false, pinned: false }
 
@@ -24,5 +26,9 @@ export function reduceOverlay(
       return { ...state, visible: false }
     case 'togglePin':
       return { ...state, pinned: !state.pinned }
+    case 'show':
+      return { ...state, visible: true }
+    case 'setPinned':
+      return { ...state, pinned: event.pinned }
   }
 }

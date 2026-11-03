@@ -29,7 +29,7 @@ export function computeOverlayBounds(
 }
 
 export const OVERLAY_MIN_HEIGHT = 196
-export const OVERLAY_MAX_HEIGHT = 560
+export const OVERLAY_MAX_HEIGHT = 720
 
 /** Keeps a renderer-requested height within what the overlay may occupy. */
 export function clampOverlayHeight(requested: number): number {

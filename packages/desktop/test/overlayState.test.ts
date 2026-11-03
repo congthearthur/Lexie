@@ -44,4 +44,17 @@ describe('reduceOverlay', () => {
     expect(after).not.toBe(before)
     expect(before).toEqual({ visible: false, pinned: false })
   })
+
+  test('show makes a hidden overlay visible and keeps the pin', () => {
+    expect(reduceOverlay({ visible: false, pinned: true }, { type: 'show' })).toEqual({
+      visible: true,
+      pinned: true,
+    })
+  })
+
+  test('setPinned sets the pinned flag explicitly', () => {
+    const shown = { visible: true, pinned: false }
+    expect(reduceOverlay(shown, { type: 'setPinned', pinned: true }).pinned).toBe(true)
+    expect(reduceOverlay({ visible: true, pinned: true }, { type: 'setPinned', pinned: false }).pinned).toBe(false)
+  })
 })
