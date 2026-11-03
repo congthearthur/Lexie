@@ -25,12 +25,15 @@ export function contentKey(read: Pick<ScreenRead, 'app' | 'windowTitle' | 'url' 
   return sha256(join([appId(read.app), read.windowTitle, read.url ?? '', read.text]))
 }
 
+/** Unread counts in a title, like "(3) Inbox" or "Inbox (3)", change without the page changing. */
+const COUNT_IN_TITLE = /^\(\d+\)\s*|\s*\(\d+\)/g
+
 /** Identifies "this page and this kind of help", whatever text happens to change on it. */
 export function itemKey(
   read: Pick<ScreenRead, 'app' | 'windowTitle' | 'url'>,
   kind: SuggestionKind,
 ): string {
-  return sha256(join([appId(read.app), read.windowTitle, pageOf(read.url), kind]))
+  return sha256(join([appId(read.app), read.windowTitle.replace(COUNT_IN_TITLE, '').trim(), pageOf(read.url), kind]))
 }
 
 /** Identifies the front window without reading any of its text. */

@@ -72,7 +72,6 @@ function setup(overrides: Partial<World> = {}) {
     gate: undefined,
     ...overrides,
   }
-  const signals: AbortSignal[] = []
   const calls: number[] = []
   const records: AwarenessAuditEntry[] = []
   let clock = 0
@@ -104,7 +103,7 @@ function setup(overrides: Partial<World> = {}) {
     isOverCapFraction,
     judgeSetup: () =>
       world.providerReady
-        ? { ok: true, provider: wrap(provider, signals), modelId: 'claude-haiku-5-5', pricing }
+        ? { ok: true, provider, modelId: 'claude-haiku-5-5', pricing }
         : { ok: false },
     record: (entry) => records.push(entry),
     store,
@@ -117,12 +116,7 @@ function setup(overrides: Partial<World> = {}) {
     clock = now
     await loop.tick(now)
   }
-  return { world, loop, tick, reader, store, calls, records, signals, isOverCapFraction }
-}
-
-/** The loop passes an abort signal through `judgeScreen`; capture it via a thin wrapper. */
-function wrap(provider: ModelProvider, _signals: AbortSignal[]): ModelProvider {
-  return provider
+  return { world, loop, tick, reader, store, calls, records, isOverCapFraction }
 }
 
 /** Runs the usual first sighting: front sighted at t=0, settled and read at SETTLE_MS. */
@@ -180,7 +174,7 @@ describe('switching off, pausing and busy', () => {
   test('stopping during the model call aborts it and stores nothing', async () => {
     let release!: () => void
     const gate = new Promise<void>((resolve) => (release = resolve))
-    const { tick, loop, store, calls } = setup({ gate })
+    const { tick, loop, store, calls, records } = setup({ gate })
     await tick(0)
     const second = tick(SETTLE_MS)
     await vi.waitFor(() => expect(calls).toHaveLength(1))
@@ -188,6 +182,10 @@ describe('switching off, pausing and busy', () => {
     release()
     await second
     expect(store.list(SETTLE_MS)).toHaveLength(0)
+    // The call was aborted, so the loop saw a failed judge with no cost rather than a completed one.
+    expect(records).toHaveLength(1)
+    expect(records[0]).toMatchObject({ outcome: 'error' })
+    expect(records[0]).not.toHaveProperty('costUsd')
   })
 
   test('a switch turned off during the front read discards the read', async () => {
@@ -428,10 +426,20 @@ describe('failures never escape', () => {
     expect(records[0]).toMatchObject({ outcome: 'error' })
   })
 
-  test('no ready provider (no key, no price) means no call and no record', async () => {
-    const { tick, calls, records } = setup({ providerReady: false })
+  test('no ready provider (no key, no price) means the screen is not even read', async () => {
+    const { tick, calls, records, reader, loop } = setup({ providerReady: false })
     await settle(tick)
+    expect(reader.read).not.toHaveBeenCalled()
     expect(calls).toHaveLength(0)
     expect(records).toHaveLength(0)
+    expect(loop.stats().lastReadAt).toBeUndefined()
+  })
+
+  test('reads as soon as a key appears', async () => {
+    const { tick, world, reader } = setup({ providerReady: false })
+    await settle(tick)
+    world.providerReady = true
+    await tick(SETTLE_MS + FRONT_POLL_MS)
+    expect(reader.read).toHaveBeenCalledTimes(1)
   })
 })

@@ -180,7 +180,7 @@ awarenessToggle.addEventListener('change', () => {
   void perform(
     () => bridge.saveSettings({ awarenessChoice: choice }),
     choice === 'on' ? 'Ultron will look at your screen to suggest help.' : 'Ultron has stopped looking at your screen.',
-  )
+  ).then(() => bridge.getState().then(render)) // a failed save must not leave the switch showing the wrong state
 })
 
 setInterval(() => {

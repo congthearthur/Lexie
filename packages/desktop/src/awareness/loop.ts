@@ -130,7 +130,7 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
     }
   }
 
-  async function readAndJudge(now: number): Promise<void> {
+  async function readAndJudge(now: number, setup: Extract<JudgeSetup, { ok: true }>): Promise<void> {
     const result = await deps.reader.read({ ignorePid: deps.ignorePid })
     if (!isActive(now) || !result.ok) return
     const { read } = result
@@ -139,9 +139,6 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
     const candidates = freshCandidates(read, now)
     const content = contentKey(read)
     if (candidates.length === 0 || deps.limiter.isCoolingDown(content, now)) return
-    const setup = deps.judgeSetup()
-    if (!setup.ok) return
-
     deps.limiter.record([content, ...candidates.map(({ key }) => key)], now)
     const call = new AbortController()
     controller = call
@@ -178,9 +175,12 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
     if (deps.isOverCapFraction(AWARENESS_CAP_FRACTION)) return
     if (deps.limiter.canCallNow(now) !== 'ok') return
     if (!isReadDue(now)) return
+    // No point reading text that can never be sent (no key, no price): check before reading.
+    const setup = deps.judgeSetup()
+    if (!setup.ok) return
     pendingRead = false
     lastFullAt = now
-    await readAndJudge(now)
+    await readAndJudge(now, setup)
   }
 
   return {

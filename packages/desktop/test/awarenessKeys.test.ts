@@ -37,6 +37,16 @@ describe('itemKey', () => {
     expect(base).not.toBe(itemKey(read({ app: { name: 'Chrome', bundleId: 'com.google.Chrome', pid: 1 } }), 'summary'))
   })
 
+  test('ignores unread-count prefixes and suffixes in the title, like Inbox (3)', () => {
+    const base = itemKey(read({ windowTitle: 'Inbox' }), 'reply')
+    expect(itemKey(read({ windowTitle: 'Inbox (3)' }), 'reply')).toBe(base)
+    expect(itemKey(read({ windowTitle: '(12) Inbox' }), 'reply')).toBe(base)
+    expect(itemKey(read({ windowTitle: 'Inbox (3) - me@example.com' }), 'reply')).toBe(
+      itemKey(read({ windowTitle: 'Inbox (7) - me@example.com' }), 'reply'),
+    )
+    expect(itemKey(read({ windowTitle: 'Report (final)' }), 'reply')).not.toBe(itemKey(read({ windowTitle: 'Report' }), 'reply'))
+  })
+
   test('copes with a missing or invalid url', () => {
     expect(itemKey(read({ url: null }), 'summary')).toMatch(/^[0-9a-f]{64}$/)
     expect(itemKey(read({ url: 'not a url' }), 'summary')).toMatch(/^[0-9a-f]{64}$/)

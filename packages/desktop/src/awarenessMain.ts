@@ -3,6 +3,7 @@ import { createClaudeProvider, fromSdkClient, getPricing, selectModel } from '@u
 import { powerMonitor } from 'electron'
 import { createAwarenessLoop, FRONT_POLL_MS, type JudgeSetup } from './awareness/loop'
 import { createCallLimiter } from './awareness/limits'
+import { createPowerGate } from './awareness/power'
 import { createSuggestionStore } from './awareness/store'
 import { buildAwarenessView, type AwarenessView } from './awareness/view'
 import { AWARENESS_TIER, MODEL_ROUTES } from './ask/config'
@@ -81,12 +82,15 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     }
   }
 
-  const lock = (): void => loop.pause(Infinity)
-  const unlock = (): void => loop.resume()
+  const power = createPowerGate({ pause: (until) => loop.pause(until), resume: () => loop.resume() })
+  const lock = (): void => power.lock()
+  const unlock = (): void => power.unlock()
+  const suspend = (): void => power.suspend()
+  const wake = (): void => power.wake()
   powerMonitor.on('lock-screen', lock)
-  powerMonitor.on('suspend', lock)
   powerMonitor.on('unlock-screen', unlock)
-  powerMonitor.on('resume', unlock)
+  powerMonitor.on('suspend', suspend)
+  powerMonitor.on('resume', wake)
   sync()
 
   return {
@@ -109,9 +113,9 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
       timer = undefined
       loop.stop()
       powerMonitor.off('lock-screen', lock)
-      powerMonitor.off('suspend', lock)
       powerMonitor.off('unlock-screen', unlock)
-      powerMonitor.off('resume', unlock)
+      powerMonitor.off('suspend', suspend)
+      powerMonitor.off('resume', wake)
     },
   }
 }
