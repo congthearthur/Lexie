@@ -28,7 +28,7 @@ function setup(env: Record<string, string | undefined> = {}, enc: Encryptor = en
     settingsIo: files.settings,
     spendIo: files.spend,
     appendAudit: (line) => audit.push(line),
-    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [] },
+    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset' },
     env,
     now: () => new Date('2026-11-03T14:00:00Z'),
   })
@@ -41,6 +41,7 @@ describe('settings', () => {
       hotkey: 'Command+Shift+Space',
       monthlyCapUsd: 10,
       screenExclusions: [],
+      awarenessChoice: 'unset',
     })
   })
 
@@ -48,7 +49,7 @@ describe('settings', () => {
     const { services, files } = setup()
     expect(services.updateSettings({ monthlyCapUsd: 25 })).toEqual({
       ok: true,
-      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [] },
+      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset' },
     })
     expect(services.getSettings().monthlyCapUsd).toBe(25)
     expect(files.settings.content).toContain('25')
@@ -132,5 +133,21 @@ describe('spend and audit', () => {
     expect(audit).toHaveLength(1)
     expect(JSON.parse(audit[0] ?? '{}')).toMatchObject({ type: 'approval', outcome: 'denied' })
     expect(files.spend.content).toBeNull()
+  })
+
+  test('adds the cost of an awareness call to the ledger and writes its audit line', () => {
+    const { services, audit } = setup()
+    services.recordAudit({ type: 'awareness', id: 'w1', modelId: 'm', outcome: 'suggested', kind: 'summary', costUsd: 0.25 })
+    expect(services.spentThisMonth()).toBeCloseTo(0.25, 10)
+    expect(JSON.parse(audit[0] ?? '{}')).toMatchObject({ type: 'awareness', outcome: 'suggested' })
+  })
+
+  test('isOverCapFraction is true from the given share of the cap', () => {
+    const { services } = setup()
+    services.updateSettings({ monthlyCapUsd: 10 })
+    services.recordAudit({ type: 'ask', id: 'a', modelId: 'm', outcome: 'done', costUsd: 7.99 })
+    expect(services.isOverCapFraction(0.8)).toBe(false)
+    services.recordAudit({ type: 'ask', id: 'b', modelId: 'm', outcome: 'done', costUsd: 0.01 })
+    expect(services.isOverCapFraction(0.8)).toBe(true)
   })
 })

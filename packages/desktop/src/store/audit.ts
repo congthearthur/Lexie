@@ -21,7 +21,16 @@ export interface ApprovalAuditEntry {
   readonly result?: 'done' | 'failed'
 }
 
-export type AuditEntry = AskAuditEntry | ApprovalAuditEntry
+export interface AwarenessAuditEntry {
+  readonly type: 'awareness'
+  readonly id: string
+  readonly modelId: string
+  readonly outcome: 'suggested' | 'none' | 'error'
+  readonly kind?: 'reply' | 'summary' | 'explain'
+  readonly costUsd?: number
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry
 
 function approvalRecord(entry: ApprovalAuditEntry) {
   return {
@@ -30,6 +39,17 @@ function approvalRecord(entry: ApprovalAuditEntry) {
     kind: entry.kind,
     outcome: entry.outcome,
     ...(entry.result === undefined ? {} : { result: entry.result }),
+  }
+}
+
+function awarenessRecord(entry: AwarenessAuditEntry) {
+  return {
+    type: entry.type,
+    id: entry.id,
+    modelId: entry.modelId,
+    outcome: entry.outcome,
+    ...(entry.kind === undefined ? {} : { kind: entry.kind }),
+    ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
   }
 }
 
@@ -51,6 +71,11 @@ function askRecord(entry: AskAuditEntry) {
  * question text or the answer can never leak into the log by accident.
  */
 export function formatAuditLine(entry: AuditEntry, now: Date): string {
-  const body = entry.type === 'approval' ? approvalRecord(entry) : askRecord(entry)
+  const body =
+    entry.type === 'approval'
+      ? approvalRecord(entry)
+      : entry.type === 'awareness'
+        ? awarenessRecord(entry)
+        : askRecord(entry)
   return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }

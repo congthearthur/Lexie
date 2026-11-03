@@ -93,4 +93,31 @@ describe('formatAuditLine', () => {
     expect(JSON.parse(line)).toMatchObject({ usedScreen: true, screenSource: 'text' })
     expect(line).not.toContain('secret')
   })
+
+  test('writes an awareness line with outcome, kind and cost only', () => {
+    const line = formatAuditLine(
+      {
+        type: 'awareness',
+        id: 'w1',
+        modelId: 'claude-haiku-5-5',
+        outcome: 'suggested',
+        kind: 'reply',
+        costUsd: 0.0004,
+        title: 'Draft a reply to Marie',
+        reason: 'Unanswered email',
+        text: 'secret body',
+      } as never,
+      now,
+    )
+    expect(JSON.parse(line)).toEqual({
+      ts: '2026-11-03T14:00:00.000Z',
+      type: 'awareness',
+      id: 'w1',
+      modelId: 'claude-haiku-5-5',
+      outcome: 'suggested',
+      kind: 'reply',
+      costUsd: 0.0004,
+    })
+    expect(line).not.toMatch(/Marie|secret|Unanswered/)
+  })
 })
