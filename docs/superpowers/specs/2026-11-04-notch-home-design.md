@@ -11,11 +11,11 @@ Stages 1 and 2 give Ultron eyes (reading the screen as text) and judgement (the 
 
 ## What the owner decided
 
-1. **Home is the notch.** Idle: the plain notch with one slow red ember on its edge ("Ultron is looking"). Something to say: the notch widens into a pill showing Ultron's head and a red count. No popup, no sound, no timer.
+1. **Home is the notch.** Idle: the plain notch plus a small black "ear" on its right holding a red ember ("Ultron is looking"). The notch itself is the camera cutout and has no pixels, so nothing can be drawn on it (owner decision 2026-11-04, option A of the ember mockup). Something to say: the notch widens into a pill showing Ultron's head and a red count. No popup, no sound, no timer.
 2. **Click only.** Nothing opens unless the user clicks the notch or the pill (hover does not open it).
 3. **One shape.** The opened panel is the same black as the notch, grows downward from it like one object (no cream card against the black notch), cream text, the metallic-red headings, and Ultron's red glow.
 4. **One place for everything.** The panel replaces the quick-ask bar and the cream approval card: suggestions, things the user types, and approval requests are all messages in it.
-5. **An alive face.** The head is separate artwork from the body. The eyes lead and the head follows a moment later; random blinks, glances and stillness, squash and a little overshoot. Expressions are carried mainly by the eyes: idle, thinking, happy, annoyed, angry. The eyes follow the pointer, and he cycles through personality expressions by himself when idle ("Auto"). The owner approved this behaviour in the browser mockup `stage3-expressions` (kept as the visual and motion reference).
+5. **An alive face.** The head is separate artwork from the body. The eyes lead and the head follows a moment later; random blinks, glances and stillness, squash and a little overshoot. Expressions are carried mainly by the eyes: idle, thinking, happy, annoyed, angry. The eyes follow the pointer, and he cycles through personality expressions by himself when idle ("Auto"). Owner decision 2026-11-04: **Auto cycles idle, happy and annoyed only; thinking appears only while the model is really working; angry is a short reaction with a real cause (poked several times quickly, or stopped by the spending cap), never in Auto and never at the user for denying or dismissing something.** The owner approved this behaviour in the browser mockup `stage3-expressions` (kept as the visual and motion reference).
 6. **Suggest first, then act with approval** (unchanged): accepting a suggestion that only reads or summarises just happens; anything that sends, edits, deletes or pays goes through the approval message in the panel.
 
 ## Goals
@@ -72,7 +72,8 @@ Stages 1 and 2 give Ultron eyes (reading the screen as text) and judgement (the 
 - **Pointer tracking:** the main process samples the pointer position about 20 times a second only while the pill or panel is visible and the face is on screen, and only sends changes; the idle ember does not track anything.
 - **Idle personality:** the random expression cycle runs only while nothing else is happening, uses a long, irregular rhythm, and stops under reduced-motion (the head then stays calm and only blinks).
 - **Pause options:** 15 minutes, 1 hour, until tomorrow morning.
-- **Expression names:** `idle`, `thinking`, `happy`, `annoyed`, `angry`; real states map to them (model working = thinking, finished = happy, risky approval = careful look from `annoyed`/idle, errors = annoyed, never angry unless the owner asks).
+- **Expression names:** `idle`, `thinking`, `happy`, `annoyed`, `angry`; real states map to them (model working = thinking, finished = happy, risky approval = careful look from `annoyed`/idle, errors = annoyed; angry only for the two causes the owner chose).
+- **No pixels in the cutout:** the ember, the head, the count and any text are always placed outside the camera cutout, measured from macOS. On displays without a notch the ember and pill sit inside the menu bar at its centre, never dipping into app windows.
 - **Approval re-skin:** the approval message uses the panel's black look; the cream card art is retired in 3c. Fields, buttons and rules do not change.
 
 ## Left to the builder
