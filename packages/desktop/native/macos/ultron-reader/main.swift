@@ -10,6 +10,7 @@ import Vision
 //   front --ignore-pid N  names the top window that does not belong to process N (no text)
 //   read --ignore-pid N   reads the top window that does not belong to process N
 //   ocr                   recognises text in image bytes read from stdin
+//   displays              lists each screen's id and its camera cutout (no permissions needed)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -226,6 +227,27 @@ func runOcr() -> Never {
     ])
 }
 
+// MARK: - displays
+
+/// Each screen's NSScreenNumber (equal to Electron's display.id) and the camera cutout, in points from
+/// the screen's left edge. The cutout is the gap between the two auxiliary top areas; it has no pixels.
+func runDisplays() -> Never {
+    let displays: [[String: Any]] = NSScreen.screens.map { screen in
+        let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.intValue ?? 0
+        var notch: Any = NSNull()
+        if #available(macOS 12.0, *), screen.safeAreaInsets.top > 0,
+           let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            notch = [
+                "left": left.width,
+                "width": screen.frame.width - left.width - right.width,
+                "height": screen.safeAreaInsets.top,
+            ]
+        }
+        return ["id": id, "notch": notch]
+    }
+    emit(["ok": true, "displays": displays])
+}
+
 // MARK: - entry
 
 let args = CommandLine.arguments
@@ -239,6 +261,8 @@ case "front":
     guard let flag = args.firstIndex(of: "--ignore-pid"), flag + 1 < args.count,
           let pid = Int32(args[flag + 1]) else { fail("failed") }
     runFront(ignorePid: pid)
+case "displays":
+    runDisplays()
 case "ocr":
     runOcr()
 default:
