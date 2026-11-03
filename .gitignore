@@ -4,3 +4,4 @@ dist
 .env*
 .DS_Store
 docs/feature-spec.md
+.superpowers/
