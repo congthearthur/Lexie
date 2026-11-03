@@ -26,6 +26,9 @@ export interface ApprovalMain {
   readonly requestApproval: (proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>) => Promise<GateResult>
   /** Returns true when Escape was handled here and the overlay must stay as it is. */
   readonly handleEscape: () => boolean
+  readonly hasPending: () => boolean
+  /** Sends the approval on screen to the overlay again, e.g. after the overlay page reloaded. */
+  readonly resend: () => void
 }
 
 export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
@@ -85,6 +88,11 @@ export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
 
   return {
     requestApproval: gate.request,
+    hasPending: gate.hasPending,
+    resend() {
+      const state = gate.currentState()
+      if (state) deps.sendToOverlay(CHANNELS.approvalState, state)
+    },
     handleEscape(): boolean {
       if (gate.isWorking()) return true
       const proposal = gate.currentProposal()

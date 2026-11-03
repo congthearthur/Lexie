@@ -3,6 +3,7 @@ import { createOverlayHold } from '../src/approval/hold'
 import type { OverlayEvent } from '../src/overlay/state'
 
 function setup(options: { pinned?: boolean } = {}) {
+  let pinned = options.pinned ?? false
   const events: OverlayEvent[] = []
   const timers = new Map<number, { at: number; fn: () => void }>()
   let nextId = 1
@@ -10,7 +11,7 @@ function setup(options: { pinned?: boolean } = {}) {
   let pending = false
   const hold = createOverlayHold({
     dispatch: (event) => events.push(event),
-    isPinned: () => options.pinned ?? false,
+    isPinned: () => pinned,
     hasPending: () => pending,
     lingerMs: 2000,
     setTimer: (fn, ms) => {
@@ -29,7 +30,13 @@ function setup(options: { pinned?: boolean } = {}) {
       }
     }
   }
-  return { hold, events, advance, setPending: (value: boolean) => (pending = value) }
+  return {
+    hold,
+    events,
+    advance,
+    setPending: (value: boolean) => (pending = value),
+    setPinned: (value: boolean) => (pinned = value),
+  }
 }
 
 describe('createOverlayHold', () => {
@@ -56,6 +63,16 @@ describe('createOverlayHold', () => {
     hold.releaseSoon()
     advance(2000)
     expect(events).toContainEqual({ type: 'setPinned', pinned: true })
+  })
+
+  test('respects a pin change the user makes while the approval is up', () => {
+    const { hold, events, advance, setPinned } = setup({ pinned: true })
+    hold.hold()
+    setPinned(false) // the user unpins mid-approval
+    hold.releaseSoon()
+    advance(2000)
+    expect(events).toContainEqual({ type: 'setPinned', pinned: false })
+    expect(events.filter((e) => e.type === 'setPinned' && e.pinned)).toHaveLength(1)
   })
 
   test('an older release timer never hides the overlay during the next proposal', () => {

@@ -195,3 +195,10 @@ test('a new proposal takes focus so the user notices it', async ({ page }) => {
   await expect(page.locator('#approval')).toBeFocused()
   await expect(page.locator('#approval-live')).toHaveText('May I delete this?')
 })
+
+test('Escape in the edit view leaves the editor without denying the action', async ({ page }) => {
+  await openOverlay(page)
+  await push(page, stateOf('editing'))
+  await page.keyboard.press('Escape')
+  expect(await events(page)).toEqual([{ id: 'p1', event: { type: 'cancelEdit' } }])
+})

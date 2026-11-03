@@ -32,3 +32,8 @@ export function reduceOverlay(
       return { ...state, pinned: event.pinned }
   }
 }
+
+/** The quick-ask hotkey and tray item: never hide an approval that is waiting for an answer. */
+export function quickAskHotkeyEvent(isApprovalPending: boolean): OverlayEvent {
+  return isApprovalPending ? { type: 'show' } : { type: 'toggle' }
+}

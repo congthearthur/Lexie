@@ -165,7 +165,8 @@ export function mountApproval(bridge: UltronBridge, hooks: ApprovalHooks): Appro
   return {
     handleEscape(): boolean {
       if (section.hidden || !view) return false
-      if (view.canDeny) send({ type: 'deny' })
+      if (view.mode === 'edit') send({ type: 'cancelEdit' })
+      else if (view.canDeny) send({ type: 'deny' })
       return true
     },
   }

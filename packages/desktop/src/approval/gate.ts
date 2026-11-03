@@ -23,6 +23,8 @@ export interface ApprovalGate {
   /**
    * Shows a proposal (after any earlier ones) and runs `execute` only if the user approves it.
    * `execute` receives the exact version the user approved, edits included: act only on that.
+   * Errors it throws are logged as-is, so connectors must keep message content, recipients and
+   * file contents out of the errors they throw.
    */
   request(proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>): Promise<GateResult>
   /** Handles an untrusted renderer event. Invalid or stale events are ignored. */
@@ -30,6 +32,8 @@ export interface ApprovalGate {
   hasPending(): boolean
   isWorking(): boolean
   currentProposal(): ActionProposal | undefined
+  /** The state currently on screen, for resending to a card that reloaded. */
+  currentState(): ApprovalState | undefined
 }
 
 interface Active {
@@ -119,6 +123,7 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
 
     hasPending: () => active !== undefined && !isTerminal(active.state.phase),
     isWorking: () => active?.state.phase === 'working' || active?.state.phase === 'approved',
+    currentState: () => (active && !isTerminal(active.state.phase) ? active.state : undefined),
     currentProposal: () =>
       active && !isTerminal(active.state.phase) ? active.state.proposal : undefined,
   }

@@ -42,7 +42,8 @@ export function createOverlayHold(deps: OverlayHoldDeps): OverlayHold {
         releaseTimer = undefined
         if (!isHolding || deps.hasPending()) return
         isHolding = false
-        deps.dispatch({ type: 'setPinned', pinned: wasPinned })
+        // While held the overlay is pinned, so an unpinned overlay now means the user turned it off.
+        deps.dispatch({ type: 'setPinned', pinned: deps.isPinned() ? wasPinned : false })
         deps.dispatch({ type: 'escape' })
       }, deps.lingerMs)
     },

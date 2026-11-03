@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { initialOverlayState, reduceOverlay } from '../src/overlay/state'
+import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay } from '../src/overlay/state'
 
 describe('reduceOverlay', () => {
   test('starts hidden and unpinned', () => {
@@ -56,5 +56,15 @@ describe('reduceOverlay', () => {
     const shown = { visible: true, pinned: false }
     expect(reduceOverlay(shown, { type: 'setPinned', pinned: true }).pinned).toBe(true)
     expect(reduceOverlay({ visible: true, pinned: true }, { type: 'setPinned', pinned: false }).pinned).toBe(false)
+  })
+})
+
+describe('quickAskHotkeyEvent', () => {
+  test('toggles the overlay normally', () => {
+    expect(quickAskHotkeyEvent(false)).toEqual({ type: 'toggle' })
+  })
+
+  test('brings a pending approval back instead of hiding it', () => {
+    expect(quickAskHotkeyEvent(true)).toEqual({ type: 'show' })
   })
 })

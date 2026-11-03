@@ -220,6 +220,17 @@ describe('queueing and validation', () => {
     await result
   })
 
+  test('exposes the state on screen so a reloaded card can be resent', async () => {
+    const { gate, send } = setup()
+    expect(gate.currentState()).toBeUndefined()
+    const result = gate.request(proposal(), async () => {})
+    send('p1', { type: 'startEdit' })
+    expect(gate.currentState()?.phase).toBe('editing')
+    send('p1', { type: 'deny' })
+    await result
+    expect(gate.currentState()).toBeUndefined()
+  })
+
   test('reports pending until the proposal is terminal', async () => {
     const { gate, send } = setup()
     expect(gate.hasPending()).toBe(false)

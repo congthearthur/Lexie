@@ -26,7 +26,7 @@ import { captureDisplay } from './capture/screen'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
-import { initialOverlayState, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
+import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
@@ -136,8 +136,10 @@ function dispatchOverlay(event: OverlayEvent): void {
   applyOverlayState()
 }
 
+const quickAskEvent = (): OverlayEvent => quickAskHotkeyEvent(approvalMain?.hasPending() ?? false)
+
 function bindHotkey(hotkey: string): boolean {
-  return globalShortcut.register(hotkey, () => dispatchOverlay({ type: 'toggle' }))
+  return globalShortcut.register(hotkey, () => dispatchOverlay(quickAskEvent()))
 }
 
 /** Switches the quick-ask shortcut; keeps the old one if the OS refuses the new one. */
@@ -161,7 +163,7 @@ function createTray(): Tray {
   trayIcon.setToolTip(APP_NAME)
   trayIcon.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Quick ask', click: () => dispatchOverlay({ type: 'toggle' }) },
+      { label: 'Quick ask', click: () => dispatchOverlay(quickAskEvent()) },
       {
         label: 'Open Ultron',
         click: () => {
@@ -356,6 +358,7 @@ app.whenReady().then(async () => {
   activeHotkey = services.getSettings().hotkey
   mainWindow = createMainWindow()
   overlayWindow = createOverlayWindow()
+  overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
