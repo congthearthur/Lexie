@@ -580,3 +580,7 @@ meter {
   color: var(--red-2);
   background: none;
 }
+
+.approval:focus {
+  outline: none;
+}
