@@ -24,7 +24,11 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
       let current = state
       w.ultronApp = {
         getState: async () => current,
-        getAwareness: async () => view,
+        // like the app: once a choice is saved the live answer follows it
+        getAwareness: async () => {
+          const saved = (current.settings as { awarenessChoice: string }).awarenessChoice
+          return saved === 'on' && w.__saved && (w.__saved as unknown[]).length > 0 ? { ...view, on: true } : saved === 'off' && (w.__saved as unknown[]).length > 0 ? { ...view, on: false } : view
+        },
         saveSettings: async (patch: Record<string, unknown>) => {
           ;(w.__saved as unknown[]).push(patch)
           current = { ...current, settings: { ...current.settings, ...patch } }
@@ -135,4 +139,11 @@ test('the hint tells people he says hello first and is on after that, not "off b
   const hint = await page.locator('#awareness-toggle').locator('xpath=ancestor::section').locator('.panel-hint').first().innerText()
   expect(hint).toMatch(/says hello first/i)
   expect(hint).not.toMatch(/off by default/i)
+})
+
+
+test('when awareness turns on while Settings is open (the hello was shown), the switch follows without needing a focus', async ({ page }) => {
+  await openSettings(page, { on: true, paused: false, debug: false, stats }, 'unset', false) // the window thinks it is off, the app says it is on
+  await expect(page.locator('#awareness-toggle')).toBeChecked()
+  await expect(page.locator('#awareness-status')).toHaveText('On, nothing read yet')
 })
