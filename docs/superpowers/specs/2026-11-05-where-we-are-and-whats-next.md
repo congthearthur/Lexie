@@ -1,6 +1,6 @@
 # Where Ultron is, and what comes next (2026-11-05)
 
-Status: **draft for the owner to reorder.** Nothing here is approved until the owner says so.
+Status: **order approved by the owner on 2026-11-05**, with the changes in section 5 (decisions). Details of each step still get their own design before building.
 Built from `docs/product-brief.md` (the 14 capability areas, our own design) and `docs/roadmap.md`. Per the brief's clean-build rules, `docs/feature-spec.md` (the third-party observation log) is **not** used as a build input.
 
 ## Why this document exists
@@ -38,9 +38,9 @@ Size is relative (S, M, L), not a time promise.
 
 **Phase A: make him do something real (the approval gate finally earns its keep)**
 1. A connector framework: tool interface, scopes, "read and draft freely, write behind the gate", contract tests. (M)
-2. First local connector: **Apple Reminders and Calendar** through the Swift helper. Suggestion → card showing exactly what will be added → Send it → done and audited. Local only, no accounts. (M)
-3. Start **Google OAuth app verification now.** It can take weeks and Gmail/Drive scopes need a security assessment (roadmap risk 2). It runs in parallel and blocks nothing. (S, but a long wait)
-4. **Gmail + Google Calendar** (read, draft, and send behind the gate). (L)
+2. First local connectors through the Swift helper, in the owner's order: **Apple Reminders**, then **task automations** (standing "remind me when…" style tasks built on Reminders), then **Apple Calendar**. Suggestion → card showing exactly what will be added → Send it → done and audited. Local only, no accounts. (M each)
+3. **Start the Google OAuth app verification on Wed 11 Nov 2026** (a reminder is set in the owner's Reminders app for 09:00). It can take weeks and Gmail/Drive scopes need a security assessment (roadmap risk 2). It runs in parallel and blocks nothing. (S, but a long wait)
+4. **Gmail** (read, draft, and send behind the gate), then Google Calendar. (L)
 
 **Phase B: voice (the owner's priority; see section 4)**
 5. Voice shootout: listen to the candidate voices on this Mac before choosing. (S)
@@ -76,13 +76,13 @@ Figures come from web searches on 2026-11-05. Prices change and sources disagree
 
 **Listening (speech to text):** macOS has on-device speech recognition built in, and a local Whisper model is the alternative. Both are free and private. Needs the microphone permission, which the permissions manager already handles.
 
-## 5. Decisions needed from the owner
+## 5. Decisions (owner, 2026-11-05)
 
-1. Is the order in section 3 right? What moves up or down?
-2. Voice: OK to do the shootout first (local Kokoro, Mac voice, and your ElevenLabs and OpenAI keys if you want them in it)?
-3. Should the first real action be **Reminders/Calendar** (local, no account) before Gmail?
-4. **The clean-build rule.** The brief forbids building from the Jarvis observation log. If that is still your decision, I keep building only from the brief and our own designs. If you want to change it, that is a legal call for you and counsel, not me.
-5. Product name: the brief's hard gate (trademark clearance for "Ultron") is still open.
+1. **Order:** approved. Google verification starts in one week (reminder set for Wed 11 Nov 2026, 09:00).
+2. **Voice:** do the shootout first (a listening page with free local voices; paid voices only if the free ones are not good enough).
+3. **First real actions:** Reminders, then task automations, then Calendar, then Gmail.
+4. **Clean-build rule, clarified by the owner:** we may look at other assistants for ideas, and having comparable (or better) features is fine. We build our **own** design, names, art, copy, layout, templates and code. `docs/feature-spec.md` stays reference-only: nothing is copied from it.
+5. **Still open:** the product name (trademark clearance for "Ultron" is a hard gate before any public branding).
 
 ## Sources
 
