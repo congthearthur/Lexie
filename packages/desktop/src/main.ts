@@ -14,11 +14,12 @@ import { parseAskInput } from './ask/input'
 import { createAskService } from './ask/service'
 import { createSuggestionChat } from './chat/suggestions'
 import { createApprovalThread } from './chat/approvalThread'
+import { summariseDay } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
 import { createScreenReader } from './screen/readerProcess'
-import { appendLineTo, fsFileIo } from './fileIo'
+import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
 import { initialOverlayState, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
@@ -29,6 +30,9 @@ import { encodePng, renderRingIcon } from './tray/icon'
 import { buildMenuEntries, type MenuActions } from './tray/menu'
 
 const APP_NAME = 'Ultron'
+const AUDIT_FILE = 'audit.jsonl'
+/** Home reads only the end of the audit file: a day's lines fit well inside this. */
+const AUDIT_TAIL_BYTES = 512 * 1024
 const TRAY_ICON_SIZE = 22
 const OVERLAY_WIDTH = 672
 
@@ -225,7 +229,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     secretsIo: fsFileIo(path.join(dir, 'secrets.json')),
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
-    appendAudit: appendLineTo(path.join(dir, 'audit.jsonl')),
+    appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
     defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset' },
     env: process.env,
     now: () => new Date(),
@@ -289,6 +293,15 @@ app.whenReady().then(async () => {
       thread,
       chat,
       approvals,
+      home: {
+        day: () => ({
+          ...summariseDay(readTailLines(path.join(app.getPath('userData'), AUDIT_FILE), AUDIT_TAIL_BYTES), Date.now()),
+          pausedUntil: awarenessMain.userPausedUntil() ?? null,
+        }),
+        pause: awarenessMain.pause,
+        resume: awarenessMain.resume,
+        openSettings: openMainWindow,
+      },
       ask: askService,
       newId: () => crypto.randomUUID(),
     })

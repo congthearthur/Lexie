@@ -33,7 +33,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[] }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -50,6 +50,13 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
         (w.__calls as { asks: unknown[] }).asks.push({ text, includeScreen, forcePicture }),
       cancelAsk: () => ((w.__calls as { cancels: number }).cancels += 1),
       approvalEvent: (id: string, event: unknown) => (w.__calls as { approvals: unknown[] }).approvals.push([id, event]),
+      getDay: async () => {
+        ;(w.__calls as { days: number }).days += 1
+        return (w.__day as unknown) ?? { entries: [], spentUsd: 0, pausedUntil: null }
+      },
+      pause: (option: string) => (w.__calls as { pauses: unknown[] }).pauses.push(option),
+      resume: () => ((w.__calls as { resumes: number }).resumes += 1),
+      openSettings: () => ((w.__calls as { settings: number }).settings += 1),
       revise: async (request: unknown) => {
         ;(w.__calls as { revises: unknown[] }).revises.push(request)
         return (w.__reviseReply as unknown) ?? { ok: true, text: 'Revised text' }
@@ -72,7 +79,7 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[] } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number } }).__calls,
   )
 type Card = Record<string, unknown>
 type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
@@ -755,4 +762,94 @@ test('approval: screenshot of a review card and an edit card', async ({ page }) 
   await page.screenshot({ path: path.join(shotDir, 'notch-approval-review.png') })
   await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
   await page.screenshot({ path: path.join(shotDir, 'notch-approval-edit.png') })
+})
+
+
+// ---------- Home ----------
+
+const DAY = {
+  entries: [
+    { at: 1_000_000_000_000, text: 'Sent something you approved' },
+    { at: 999_999_000_000, text: 'Suggested a summary' },
+  ],
+  spentUsd: 0.034,
+  pausedUntil: null,
+}
+
+async function openHome(page: Page, day: Record<string, unknown> = DAY) {
+  await openNotch(page, OPEN)
+  await page.evaluate((d) => ((window as unknown as { __day: unknown }).__day = d), day)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'a chat message')])
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeVisible()
+}
+
+test('home: shows what he did today, what it cost, the three pauses and a Settings link', async ({ page }) => {
+  await openHome(page)
+  await expect(page.locator('#thread')).toBeHidden()
+  await expect(page.locator('#ask-form')).toBeVisible() // the Message box stays
+  await expect(page.locator('.day-entry .day-text')).toHaveText(['Sent something you approved', 'Suggested a summary'])
+  await expect(page.locator('.day-entry .day-time').first()).not.toHaveText('')
+  await expect(page.locator('#day-spent')).toHaveText('Spent today: $0.03')
+  await expect(page.locator('.pause-option')).toHaveText(['15 minutes', '1 hour', 'Until tomorrow'])
+  await expect(page.locator('#open-settings')).toBeVisible()
+  expect(await overlapsCutout(page, '#home-view, #home-view *', OPEN.cutout)).toBe(false)
+})
+
+test('home: an empty day says so', async ({ page }) => {
+  await openHome(page, { entries: [], spentUsd: 0, pausedUntil: null })
+  await expect(page.locator('#day-empty')).toBeVisible()
+  await expect(page.locator('#day-spent')).toHaveText('Spent today: $0.00')
+})
+
+test('home: Home again goes back to the chat, and closing the panel does too', async ({ page }) => {
+  await openHome(page)
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeHidden()
+  await expect(page.locator('#thread')).toBeVisible()
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeVisible()
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'rest', shoulders: BOTH })
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await expect(page.locator('#home-view')).toBeHidden()
+  await expect(page.locator('#thread')).toBeVisible()
+})
+
+test('home: a pause option is reported and the day is read again', async ({ page }) => {
+  await openHome(page)
+  const before = (await calls(page)).days
+  await page.locator('.pause-option', { hasText: '1 hour' }).click()
+  expect((await calls(page)).pauses).toEqual(['1 hour'])
+  await expect.poll(async () => (await calls(page)).days).toBeGreaterThan(before)
+})
+
+test('home: while paused it says until when and offers Resume', async ({ page }) => {
+  await openHome(page, { ...DAY, pausedUntil: 1_000_000_900_000 })
+  await expect(page.locator('#pause-status')).toContainText('Paused until')
+  await page.locator('#resume').click()
+  expect((await calls(page)).resumes).toBe(1)
+})
+
+test('home: with no pause there is no Resume button', async ({ page }) => {
+  await openHome(page)
+  await expect(page.locator('#resume')).toBeHidden()
+  await expect(page.locator('#pause-status')).toBeHidden()
+})
+
+test('home: the Settings link is reported', async ({ page }) => {
+  await openHome(page)
+  await page.locator('#open-settings').click()
+  expect((await calls(page)).settings).toBe(1)
+})
+
+test('home: entries are shown as text, never as HTML', async ({ page }) => {
+  await openHome(page, { entries: [{ at: 1_000_000_000_000, text: '<img src=x onerror="window.__pwned=1">' }], spentUsd: 0, pausedUntil: null })
+  await expect(page.locator('.day-text')).toHaveText('<img src=x onerror="window.__pwned=1">')
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('home: screenshot', async ({ page }) => {
+  await openHome(page, { ...DAY, pausedUntil: 1_000_000_900_000 })
+  await page.screenshot({ path: path.join(shotDir, 'notch-home.png') })
 })

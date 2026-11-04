@@ -1,6 +1,7 @@
 import type { NotchBridge } from '../ipc'
 import type { Expression, NotchView } from '../notch/view'
 import { createFace } from './face'
+import { mountHome } from './homeView'
 import { mountPanel } from './panel'
 
 const FACE_ASPECT = 144 / 82
@@ -61,6 +62,7 @@ let focusedAt = -Infinity
 window.addEventListener('focus', () => (focusedAt = Date.now()))
 const canAct = (): boolean => document.hasFocus() && Date.now() - focusedAt >= (hooks?.focusSettleMs ?? FOCUS_SETTLE_MS)
 const panel = mountPanel(bridge, canAct)
+const home = mountHome(bridge)
 const peekLine = element<HTMLElement>('#peek-line')
 const panelSection = element<HTMLElement>('#panel')
 const shoulderLeft = element<HTMLElement>('#shoulder-l')
@@ -127,6 +129,8 @@ function render(view: NotchView): void {
   applyShoulders(view)
   place(view)
   panelSection.hidden = !isOpen
+  if (!isOpen) home.close() // the panel always opens on the chat
+  else if (modeChanged && home.isOpen()) void home.refresh() // paused or running again
   peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera
   peekLine.textContent = view.surface === 'peek' ? (view.peekText ? `${view.peekText} · click` : PEEK_HINT) : ''
   const showCount = mode === 'pill' && !isOpen

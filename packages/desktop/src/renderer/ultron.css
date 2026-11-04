@@ -911,6 +911,10 @@ body.notch .thread {
   mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
 }
 
+body.notch .thread[hidden] {
+  display: none;
+}
+
 body.notch .thread::-webkit-scrollbar {
   display: none;
 }
@@ -1116,6 +1120,124 @@ body.notch .ask-mic:disabled {
 body.notch .core,
 body.notch .tilt {
   animation: none;
+}
+
+/* ---------- Home: what he did today, and Pause ---------- */
+
+body.notch .home-view {
+  position: absolute;
+  top: 70px;
+  left: 16px;
+  right: 16px;
+  bottom: 70px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding-top: 52px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+body.notch .home-view[hidden] {
+  display: none;
+}
+
+body.notch .home-title,
+body.notch .home-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.notch .home-sub {
+  margin-top: 8px;
+  color: #a5a5a7;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.notch .day-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+body.notch .day-entry {
+  display: flex;
+  gap: 10px;
+}
+
+body.notch .day-time {
+  min-width: 56px;
+  color: #a5a5a7;
+}
+
+body.notch .day-text {
+  overflow-wrap: anywhere;
+}
+
+body.notch .day-empty,
+body.notch .day-spent,
+body.notch .pause-status {
+  margin: 0;
+  color: #a5a5a7;
+  font-size: 12px;
+}
+
+body.notch .day-empty[hidden],
+body.notch .pause-status[hidden] {
+  display: none;
+}
+
+body.notch .pause-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.notch .pause-option,
+body.notch .pause-resume,
+body.notch .home-link {
+  padding: 4px 12px;
+  border: 1px solid #48484a;
+  border-radius: 999px;
+  background: #1c1c1e;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body.notch .pause-resume {
+  border-color: #e0553f;
+  background: #e0553f;
+  font-weight: 600;
+}
+
+body.notch .pause-resume[hidden] {
+  display: none;
+}
+
+body.notch .home-link {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+body.notch .pause-option:hover,
+body.notch .pause-resume:hover,
+body.notch .home-link:hover,
+body.notch .home-view button:focus-visible {
+  border-color: #ff7a62;
+  outline: none;
+}
+
+#home[aria-pressed='true'] svg {
+  stroke: #ff7a62;
 }
 
 /* ---------- Approval cards in the chat ---------- */

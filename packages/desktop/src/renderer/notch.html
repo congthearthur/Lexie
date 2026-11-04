@@ -21,7 +21,7 @@
       <section id="panel" class="panel" aria-label="Ultron" hidden>
         <header class="panel-bar">
           <div class="bar-group">
-            <button id="home" type="button" class="bar-button" aria-label="Home" aria-disabled="true">
+            <button id="home" type="button" class="bar-button" aria-label="Home" aria-pressed="false">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 L12 4 L20 11 V20 H14.5 V14.5 H9.5 V20 H4 Z" /></svg>
             </button>
             <button id="suggestions" type="button" class="bar-button" aria-label="Oldest suggestion waiting">
@@ -38,6 +38,21 @@
           </div>
         </header>
         <ol id="thread" class="thread" aria-live="polite"></ol>
+        <section id="home-view" class="home-view" aria-label="Today" hidden>
+          <h2 class="home-title">What I did today</h2>
+          <ol id="day-list" class="day-list"></ol>
+          <p id="day-empty" class="day-empty" hidden>Nothing yet today.</p>
+          <p id="day-spent" class="day-spent"></p>
+          <h3 class="home-sub">Pause Ultron</h3>
+          <p id="pause-status" class="pause-status" hidden></p>
+          <div class="pause-options">
+            <button type="button" class="pause-option" data-option="15 minutes">15 minutes</button>
+            <button type="button" class="pause-option" data-option="1 hour">1 hour</button>
+            <button type="button" class="pause-option" data-option="Until tomorrow">Until tomorrow</button>
+            <button id="resume" type="button" class="pause-resume" hidden>Resume</button>
+          </div>
+          <button id="open-settings" type="button" class="home-link">Open Settings</button>
+        </section>
         <form id="ask-form" class="ask" autocomplete="off">
           <button id="plus" type="button" class="ask-plus" aria-label="Attach (coming later)" disabled>+</button>
           <input id="ask-input" type="text" maxlength="8000" placeholder="Message Ultron" aria-label="Message Ultron" />

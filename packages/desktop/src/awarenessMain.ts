@@ -3,6 +3,7 @@ import { createClaudeProvider, fromSdkClient, getPricing, selectModel } from '@u
 import { powerMonitor } from 'electron'
 import { createAwarenessLoop, FRONT_POLL_MS, type JudgeSetup } from './awareness/loop'
 import { createCallLimiter, type CallLimiter } from './awareness/limits'
+import { createPauseControl, type PauseOption } from './awareness/pause'
 import { createPowerGate } from './awareness/power'
 import { createSuggestionStore, type SuggestionStore } from './awareness/store'
 import { buildAwarenessView, type AwarenessView } from './awareness/view'
@@ -31,6 +32,11 @@ export interface AwarenessMain {
   /** What the notch panel needs to turn suggestions into messages and answer them. */
   readonly suggestionStore: SuggestionStore
   readonly limiter: CallLimiter
+  /** The user's own pause (Home): not cancelled by locking or unlocking the screen. */
+  readonly pause: (option: PauseOption) => void
+  readonly resume: () => void
+  /** When the user's pause ends, or undefined if none is running. */
+  readonly userPausedUntil: () => number | undefined
   /** Development builds only: adds one sample suggestion so the pill can be seen without waiting. */
   readonly addSample: () => void
   readonly dispose: () => void
@@ -110,15 +116,11 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     notify()
   }
 
+  const pauseControl = createPauseControl({ loop, now: () => Date.now(), notify })
+  // locking the screen or sleeping pauses awareness, but never cancels a pause the user chose
   const power = createPowerGate({
-    pause: (until) => {
-      loop.pause(until)
-      notify()
-    },
-    resume: () => {
-      loop.resume()
-      notify()
-    },
+    pause: () => pauseControl.setPowerPaused(true),
+    resume: () => pauseControl.setPowerPaused(false),
   })
   const lock = (): void => power.lock()
   const unlock = (): void => power.unlock()
@@ -137,6 +139,9 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     },
     suggestionStore: store,
     limiter,
+    pause: pauseControl.pauseFor,
+    resume: pauseControl.resume,
+    userPausedUntil: pauseControl.userPausedUntil,
     notchSource: {
       on: () => isAwarenessOn(settings),
       paused: () => {

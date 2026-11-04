@@ -1,5 +1,7 @@
 import type { ApprovalEvent, ApprovalState } from '@ultron/core'
 import type { AwarenessView } from './awareness/view'
+import type { PauseOption } from './awareness/pause'
+import type { DaySummary } from './chat/daySummary'
 import type { ChipId, ThreadMessage } from './chat/thread'
 import type { NotchView } from './notch/view'
 import type { ReviseRequest } from './approval/input'
@@ -36,6 +38,10 @@ export const CHANNELS = {
   notchPin: 'notch:pin',
   notchApproval: 'notch:approval',
   notchRevise: 'notch:revise',
+  notchDay: 'notch:day',
+  notchPause: 'notch:pause',
+  notchResume: 'notch:resume',
+  notchSettings: 'notch:settings',
 } as const
 
 export type ReviseReply =
@@ -96,6 +102,16 @@ export interface NotchBridge {
   /** An answer to the approval card with this proposal id. The gate validates it again. */
   readonly approvalEvent: (id: string, event: ApprovalEvent) => void
   readonly revise: (request: ReviseRequest) => Promise<ReviseReply>
+  /** Home: what he did today, and until when the user's pause lasts. */
+  readonly getDay: () => Promise<DayReply>
+  readonly pause: (option: PauseOption) => void
+  readonly resume: () => void
+  readonly openSettings: () => void
+}
+
+/** The Home view's data. Kinds, outcomes, times and costs only. */
+export interface DayReply extends DaySummary {
+  readonly pausedUntil: number | null
 }
 
 /** Today's chat as the panel shows it. In memory only. */

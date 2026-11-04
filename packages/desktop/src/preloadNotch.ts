@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
 import type { ApprovalEvent } from '@ultron/core'
 import type { ReviseRequest } from './approval/input'
+import type { PauseOption } from './awareness/pause'
 import type { ChipId } from './chat/thread'
-import { CHANNELS, type NotchBridge, type NotchPointer, type ReviseReply, type ThreadView } from './ipc'
+import { CHANNELS, type NotchBridge, type DayReply, type NotchPointer, type ReviseReply, type ThreadView } from './ipc'
 import type { NotchView } from './notch/view'
 
 // The notch page can only receive its view, the pointer and today's thread, and report what the user did.
@@ -31,6 +32,10 @@ const bridge: NotchBridge = {
   togglePin: () => ipcRenderer.send(CHANNELS.notchPin),
   approvalEvent: (id: string, event: ApprovalEvent) => ipcRenderer.send(CHANNELS.notchApproval, { id, event }),
   revise: (request: ReviseRequest): Promise<ReviseReply> => ipcRenderer.invoke(CHANNELS.notchRevise, request),
+  getDay: (): Promise<DayReply> => ipcRenderer.invoke(CHANNELS.notchDay),
+  pause: (option: PauseOption) => ipcRenderer.send(CHANNELS.notchPause, { option }),
+  resume: () => ipcRenderer.send(CHANNELS.notchResume),
+  openSettings: () => ipcRenderer.send(CHANNELS.notchSettings),
 }
 
 contextBridge.exposeInMainWorld('notch', bridge)
