@@ -7,8 +7,10 @@ import {
   emptyThread,
   finishMessage,
   MAX_THREAD_MESSAGES,
+  removeChip,
   retireChips,
   rollDay,
+  setChips,
   type ThreadMessage,
 } from '../src/chat/thread'
 
@@ -57,6 +59,12 @@ describe('streaming', () => {
     const done = finishMessage(grown, 's')
     expect(done.messages[0]?.streaming).toBe(false)
     expect(appendText(done, 's', '!').messages[0]?.text).toBe('Hello')
+  })
+
+  test('finishMessage fills an empty message with the fallback, and leaves written text alone', () => {
+    expect(finishMessage(start, 's', 'Cancelled.').messages[0]?.text).toBe('Cancelled.')
+    const written = appendText(start, 's', 'Hi')
+    expect(finishMessage(written, 's', 'Cancelled.').messages[0]?.text).toBe('Hi')
   })
 
   test('appendText on an unknown id changes nothing', () => {
@@ -128,5 +136,24 @@ describe('createThreadStore', () => {
     store.apply((t) => t)
     store.apply((t) => addMessage(t, message('a'), at(4, 9)))
     expect(listener).not.toHaveBeenCalled()
+  })
+})
+
+describe('chips', () => {
+  const why = { id: 'why' as const, label: 'Why?', primary: false }
+  const action = { id: 'action' as const, label: 'Summarise', primary: true }
+  const withChips = addMessage(emptyThread(at(4, 9)), message('a', { chips: [action, why] }), at(4, 9))
+
+  test('removeChip drops one chip and keeps the others', () => {
+    expect(removeChip(withChips, 'a', 'why').messages[0]?.chips).toEqual([action])
+  })
+
+  test('setChips replaces them', () => {
+    expect(setChips(withChips, 'a', []).messages[0]?.chips).toEqual([])
+  })
+
+  test('both leave an unknown id alone', () => {
+    expect(removeChip(withChips, 'zzz', 'why')).toBe(withChips)
+    expect(setChips(withChips, 'zzz', [])).toBe(withChips)
   })
 })

@@ -59,11 +59,22 @@ export function addMessage(thread: Thread, message: ThreadMessage, now: number):
 export const appendText = (thread: Thread, id: string, text: string): Thread =>
   mapMessage(thread, id, (message) => (message.streaming ? { ...message, text: message.text + text } : message))
 
-export const finishMessage = (thread: Thread, id: string): Thread =>
-  mapMessage(thread, id, (message) => ({ ...message, streaming: false }))
+/** Ends a streaming message. `fallback` fills it in only if nothing arrived (an error before the first word). */
+export const finishMessage = (thread: Thread, id: string, fallback?: string): Thread =>
+  mapMessage(thread, id, (message) => ({
+    ...message,
+    streaming: false,
+    text: message.text === '' && fallback !== undefined ? fallback : message.text,
+  }))
 
 export const retireChips = (thread: Thread, id: string, note: string): Thread =>
   mapMessage(thread, id, (message) => ({ ...message, chips: [], note }))
+
+export const removeChip = (thread: Thread, id: string, chip: ChipId): Thread =>
+  mapMessage(thread, id, (message) => ({ ...message, chips: message.chips.filter((item) => item.id !== chip) }))
+
+export const setChips = (thread: Thread, id: string, chips: readonly Chip[]): Thread =>
+  mapMessage(thread, id, (message) => ({ ...message, chips }))
 
 export interface ThreadStore {
   get(): Thread

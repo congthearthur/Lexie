@@ -62,3 +62,14 @@ describe('createCallLimiter', () => {
 test('awareness stops at 80% of the monthly cap', () => {
   expect(AWARENESS_CAP_FRACTION).toBe(0.8)
 })
+
+describe('coolDown', () => {
+  test('starts a cooldown for one key without counting as a model call', () => {
+    const limiter = createCallLimiter()
+    limiter.coolDown('a', 0)
+    expect(limiter.isCoolingDown('a', 1)).toBe(true)
+    expect(limiter.isCoolingDown('b', 1)).toBe(false)
+    expect(limiter.isCoolingDown('a', COOLDOWN_MS)).toBe(false)
+    expect(limiter.canCallNow(1)).toBe('ok')
+  })
+})

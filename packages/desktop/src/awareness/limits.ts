@@ -11,6 +11,8 @@ export interface CallLimiter {
   isCoolingDown(key: string, now: number): boolean
   /** Records one model call and starts a cooldown for each key. */
   record(keys: readonly string[], now: number): void
+  /** Starts a cooldown for one key without counting a model call (the user said "Not now"). */
+  coolDown(key: string, now: number): void
 }
 
 /** Bounds how often the model is asked. Checking never records; only `record` does. */
@@ -40,6 +42,11 @@ export function createCallLimiter(): CallLimiter {
       prune(now)
       calls = [...calls, now]
       for (const key of keys) coolUntil.set(key, now + COOLDOWN_MS)
+    },
+
+    coolDown(key, now) {
+      prune(now)
+      coolUntil.set(key, now + COOLDOWN_MS)
     },
   }
 }
