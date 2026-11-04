@@ -643,3 +643,101 @@ meter {
   font-size: 11.5px;
   color: var(--color-muted);
 }
+
+/* ---------- Notch home (Stage 3a) ---------- */
+
+body.notch {
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  cursor: default;
+}
+
+.shape {
+  position: fixed;
+  inset: 0;
+  background: #000;
+}
+
+.shape[hidden] {
+  display: none;
+}
+
+.shape.mode-ember,
+.shape.mode-paused {
+  border-radius: 0 0 10px 0;
+}
+
+.shape.mode-pill {
+  border-radius: 0 0 16px 16px;
+}
+
+.notch-ember {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #fff0d0 0 18%, #ff7a62 45%, #c4301f 100%);
+  box-shadow: 0 0 6px 1px #ff4d3e99;
+}
+
+.shape.mode-pill .notch-ember,
+.shape.mode-hidden .notch-ember {
+  display: none;
+}
+
+.shape.mode-paused .notch-ember {
+  opacity: 0.4;
+  box-shadow: none;
+}
+
+.notch-ember.pulse {
+  animation: ember-pulse 1s ease-in-out 1;
+}
+
+@keyframes ember-pulse {
+  50% {
+    box-shadow: 0 0 12px 4px #ff4d3ecc;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notch-ember.pulse {
+    animation: none;
+  }
+}
+
+.notch-face {
+  position: absolute;
+  overflow: visible;
+  display: none;
+}
+
+.shape.mode-pill .notch-face {
+  display: block;
+}
+
+.notch-count {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #e0553f;
+  color: #fff;
+  font: 700 11px/18px 'Inter', -apple-system, system-ui, sans-serif;
+  text-align: center;
+}
+
+.notch-count:empty {
+  display: none;
+}
+
+/* The mascot sheet carries the approval card's idle animations; they must never run on the notch page. */
+body.notch .core,
+body.notch .tilt {
+  animation: none;
+}

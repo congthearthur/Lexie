@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultron's face</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap');
+:root { --cream:#f4ecdc; --ink:#2a1714; --muted:#8a6f63; --red-1:#e0553f; --red-2:#a8261a; --red-3:#5e120c; }
+* { box-sizing:border-box; }
+body { margin:0; padding:28px 24px 60px; background:#f4f1ea; color:var(--ink); font-family:'Inter',system-ui,sans-serif; }
+main { max-width:860px; margin:0 auto; }
+h1 { font-family:'Fraunces',serif; font-size:30px; margin:0 0 6px; }
+.sub { color:var(--muted); margin:0 0 18px; line-height:1.5; }
+.learned { background:#fffaf0; border:1px solid #a8261a26; border-radius:14px; padding:12px 16px 12px 34px; margin:0 0 20px; font-size:13.5px; line-height:1.55; }
+.stage { position:relative; background:radial-gradient(ellipse at 50% 55%,#2a0f0d 0,#0b0b0c 62%); border-radius:20px; padding:26px 0 14px; display:flex; flex-direction:column; align-items:center; box-shadow:0 20px 40px -22px #000; }
+.stage svg.uh { width:380px; height:216px; overflow:visible; display:block; }
+.label { color:#d9cdbd; font-size:12px; letter-spacing:.16em; text-transform:uppercase; margin-top:6px; min-height:16px; }
+.controls { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:16px 0 4px; }
+.chip { font:600 13px 'Inter',sans-serif; border:0; border-radius:10px; padding:9px 15px; cursor:pointer; color:var(--ink); background:linear-gradient(180deg,#fbf6ea,#e2d7c0); box-shadow:0 1px 0 #fff inset,0 0 0 1px #2a171422; }
+.chip.on { color:#fff3ec; background:linear-gradient(180deg,#e0553f,#a8261a 55%,#7d1a11); box-shadow:0 1px 0 #ffd2c4aa inset,0 -2px 0 #4a0d08aa inset; }
+.toggles { display:flex; gap:20px; justify-content:center; margin:8px 0 22px; font-size:13px; color:var(--muted); }
+.toggles label { display:flex; gap:6px; align-items:center; cursor:pointer; }
+h2 { font-family:'Fraunces',serif; font-size:19px; margin:26px 0 8px; }
+.real { display:flex; gap:28px; align-items:center; flex-wrap:wrap; background:linear-gradient(170deg,#cfe3f2,#b9d4ea); border-radius:16px; padding:0 0 26px; position:relative; overflow:hidden; min-height:150px; }
+.bar { position:absolute; top:0; left:0; right:0; height:38px; background:#ffffffb0; }
+.pill { position:relative; margin:0 auto; width:340px; height:38px; background:#000; border-radius:0 0 22px 22px; z-index:2; align-self:flex-start; }
+.pill svg { position:absolute; left:16px; top:3px; width:54px; height:31px; overflow:visible; }
+.count { position:absolute; right:18px; top:9px; min-width:20px; height:20px; border-radius:10px; background:#e0553f; color:#fff; font:700 11px 'Inter'; display:flex; align-items:center; justify-content:center; padding:0 6px; }
+.avatar { position:relative; width:84px; height:84px; border-radius:50%; background:radial-gradient(circle at 50% 40%,#2a1512,#0a0a0b 70%); border:1px solid #ffffff1f; display:grid; place-items:center; box-shadow:0 0 22px #ff4d3e33; margin-top:54px; }
+.avatar svg { width:68px; height:39px; overflow:visible; }
+.note { font-size:12.5px; color:var(--muted); margin:8px 2px 0; line-height:1.5; }
+.picks { display:grid; gap:10px; margin-top:22px; }
+.pick { text-align:left; border:2px solid #a8261a26; border-radius:14px; background:#fffaf0; padding:12px 16px; cursor:pointer; font:inherit; color:inherit; }
+.pick.selected, .pick:hover { border-color:#e0553f; }
+.pick b { display:block; font-size:14px; margin-bottom:2px; }
+.pick span { font-size:12.5px; color:var(--muted); }
+@media (prefers-reduced-motion: reduce) { .stage svg.uh { transition:none } }
+</style>
+</head>
+<body>
+<svg class="mascot-sheet" width="0" height="0" aria-hidden="true">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eceef3"/><stop offset=".4" stop-color="#a3a5b2"/><stop offset="1" stop-color="#585a6e"/>
+    </linearGradient>
+    <linearGradient id="metalV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dbe2"/><stop offset=".5" stop-color="#8d8fa0"/><stop offset="1" stop-color="#4a4b5c"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d7e8c"/><stop offset="1" stop-color="#2f303b"/>
+    </linearGradient>
+    <linearGradient id="recess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#40202c"/><stop offset="1" stop-color="#170b13"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- swept blade-ear (left); right is mirrored -->
+    <g id="p-ear" stroke="#1d1a26" stroke-width="1.5" stroke-linejoin="miter" stroke-miterlimit="8" stroke-linecap="round">
+      <path d="M20 20 C2 18 -14 28 -16 44 C-17 56 -6 64 22 67 C8 58 3 52 3 44 C3 37 9 33 20 33 Z" fill="url(#metalV)"/>
+      <path d="M19 24 C5 23 -9 31 -11 44 C-12 54 -3 60 14 63" fill="none" stroke="#1d1a26" stroke-width="1.1"/>
+      <path d="M18 21 C4 20 -11 29 -14 43" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M17 37 C10 38 6 41 6 45" fill="none" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M20 65 C8 58 3 52 3 44" fill="none" stroke="#ff5a5a" stroke-width="1.3" filter="url(#glow)"/>
+    </g>
+
+    <!-- legs: thigh, knee, shin and boot -->
+    <g id="p-leg" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M31 132 L49 132 L48 145 L30 145 Z" fill="url(#metal)"/>
+      <path d="M33 135 L44 135" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>
+      <path d="M46 136 L46.5 143" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+      <path d="M29 144 L49 144 L47 152 L32 152 Z" fill="url(#dark)"/>
+      <circle cx="39" cy="148" r="2.2" fill="#9b9ca8"/>
+      <path d="M32 152 L47 152 L49 158 L55 164 L23 164 L28 158 Z" fill="url(#metalV)"/>
+      <path d="M26 164 H54" stroke="#1d1a26" stroke-width="2"/>
+      <path d="M38 155 L40 161" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+    </g>
+
+    <!-- torso, belt, hips, legs -->
+    <g id="p-body" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#p-leg"/>
+      <use href="#p-leg" transform="translate(100 0) scale(-1 1)"/>
+      <path d="M31 120 L69 120 L71 134 L29 134 Z" fill="url(#metal)"/>
+      <path d="M34 108 L66 108 L64 114 L36 114 Z" fill="url(#dark)"/>
+      <path d="M36 114 L64 114 L62 120 L38 120 Z" fill="url(#dark)"/>
+      <path d="M40 111 H60 M41 117 H59" stroke="#9b9ca8" stroke-width="1"/>
+      <path d="M44 119 L56 119 L54 129 L46 129 Z" fill="url(#metalV)"/>
+      <path d="M50 121 V127" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+      <rect x="42" y="66" width="16" height="10" rx="2" fill="url(#dark)"/>
+      <path d="M46 67 V75 M50 67 V75 M54 67 V75" stroke="#1d1a26" stroke-width=".8"/>
+      <path d="M26 78 Q50 70 74 78 L79 100 L66 110 L34 110 L21 100 Z" fill="url(#metalV)"/>
+      <path d="M27 79 L48 80 L47 97 L33 99 L25 90 Z" fill="url(#metal)"/>
+      <path d="M73 79 L52 80 L53 97 L67 99 L75 90 Z" fill="url(#metal)"/>
+      <path d="M29 81 Q38 79 46 81" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>
+      <path d="M71 81 Q62 79 54 81" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>
+      <path d="M44 82 L56 82 L58 103 L50 112 L42 103 Z" fill="url(#recess)"/>
+      <path d="M47 84 L53 84 L52.5 92 L47.5 92 Z" class="core" fill="#ff5a5a" stroke="none" filter="url(#glow)"/>
+      <path d="M43.5 93 L50 97 L56.5 93 M43.5 98 L50 102 L56.5 98 M45 103 L50 107 L55 103" fill="none" stroke="#f1b8a8" stroke-width="1.3"/>
+      <path d="M30 85 L41 89" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+      <path d="M70 85 L59 89" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+    </g>
+
+    <!-- one arm incl. layered shoulder pad, pivot (20,82) -->
+    <g id="p-arm" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M6 96 L4 109 L23 111 L25 96 Z" fill="url(#dark)"/>
+      <path d="M6 101 L24 102" stroke="#ff5a5a" stroke-width="1.6" filter="url(#glow)"/>
+      <circle cx="13" cy="109" r="4.4" fill="url(#metal)"/>
+      <path d="M13 105 V109" stroke="#1d1a26" stroke-width="1.2"/>
+      <path d="M2 110 L-3 129 L7 138 L25 133 L26 112 Z" fill="url(#metalV)"/>
+      <path d="M4 114 L1 126" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+      <path d="M8 113 L22 115" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>
+      <path d="M-3 129 L-5 141 Q8 150 25 141 L25 133 Z" fill="url(#dark)"/>
+      <path d="M4 136 V143 M11 138 V146 M18 137 V144" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M26 78 L10 74 L-2 84 L-1 98 L25 97 Z" fill="url(#metalV)"/>
+      <path d="M24 79 L11 76 L2 85 L24 86 Z" fill="url(#metal)"/>
+      <path d="M4 84 Q2 90 3 95" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3"/>
+      <circle cx="9" cy="91" r="2.8" fill="#ff5a5a" filter="url(#glow)" stroke="none"/>
+    </g>
+
+    <!-- head -->
+    <g id="p-head" stroke="#1d1a26" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#p-ear"/>
+      <use href="#p-ear" transform="translate(100 0) scale(-1 1)"/>
+      <path d="M50 0 C74 0 88 14 88 34 L88 46 C88 60 72 71 50 71 C28 71 12 60 12 46 L12 34 C12 14 26 0 50 0 Z" fill="url(#metal)"/>
+      <ellipse cx="33" cy="12" rx="11" ry="5.5" transform="rotate(-28 33 12)" fill="#fff" fill-opacity=".6" stroke="none"/>
+      <path d="M40 2 C34 14 37 25 47 33" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M60 2 C66 14 63 25 53 33" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M44 3 C40 13 42 22 50 28 C58 22 60 13 56 3" fill="none" stroke="#ff5a5a" stroke-width="1.2" filter="url(#glow)"/>
+      <path d="M14 30 C18 20 24 12 33 6 M86 30 C82 20 76 12 67 6" fill="none" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M13 38 L46 28 L50 34 L54 28 L87 38 L85 45 L50 40 L15 45 Z" fill="url(#dark)"/>
+      <path d="M18 42 L46 38 L50 42 L54 38 L82 42 L80 56 L66 67 L50 63 L34 67 L20 56 Z" fill="url(#recess)"/>
+      <path d="M22 54 L36 60 L33 49 Z" fill="#ff5a5a" opacity=".9" filter="url(#glow)" stroke="none"/>
+      <path d="M78 54 L64 60 L67 49 Z" fill="#ff5a5a" opacity=".9" filter="url(#glow)" stroke="none"/>
+      <path d="M34 64 L50 72 L66 64 L62 59 L50 66 L38 59 Z" fill="#8e1a22"/>
+      <path d="M41 62 L59 62 L57 78 L43 78 Z" fill="url(#metalV)"/>
+      <path d="M43 67 H57 M44 72 H56" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M42 63 H58" stroke="#fff" stroke-opacity=".8" stroke-width="1"/>
+    </g>
+  </defs>
+</svg>
+<svg class="mascot-sheet" width="0" height="0" aria-hidden="true">
+  <defs>
+    <!-- moods: body + arms (pose) + head + eyes. Eyes sit in the recess at (35,48) and (65,48) -->
+    <symbol id="m-ask" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(4 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(40 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)">
+        <g transform="rotate(10 35 49)"><ellipse cx="35" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="35" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="35" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+        <g transform="rotate(-10 65 49)"><ellipse cx="65" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="65" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="65" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+      </g>
+      <path d="M22 43 L46 46.5 M78 43 L54 46.5" stroke="#1d1a26" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="32" cy="46.8" r="1.5" fill="#fff"/><circle cx="62" cy="46.8" r="1.5" fill="#fff"/>
+    </symbol>
+
+    <symbol id="m-worried" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(14 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(14 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)">
+        <g transform="rotate(-14 35 50)"><ellipse cx="35" cy="50" rx="7.2" ry="5" fill="#5a2410"/><ellipse cx="35" cy="50" rx="7.2" ry="5" fill="none" stroke="#ff9a5e" stroke-width="2"/><ellipse cx="35" cy="50" rx="3.4" ry="2.6" fill="#ffd0a0"/></g>
+        <g transform="rotate(14 65 50)"><ellipse cx="65" cy="50" rx="7.2" ry="5" fill="#5a2410"/><ellipse cx="65" cy="50" rx="7.2" ry="5" fill="none" stroke="#ff9a5e" stroke-width="2"/><ellipse cx="65" cy="50" rx="3.4" ry="2.6" fill="#ffd0a0"/></g>
+      </g>
+      <path d="M22 47 L46 42 M78 47 L54 42" stroke="#1d1a26" stroke-width="3.2" stroke-linecap="round"/>
+    </symbol>
+
+    <symbol id="m-work" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(-6 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(-6 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)" stroke="#ff6b78" stroke-width="3.6" stroke-linecap="round">
+        <path d="M26 49 H44"/><path d="M56 49 H74"/>
+      </g>
+      <path d="M30 54 H40 M60 54 H70" stroke="#ff5a5a" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>
+    </symbol>
+
+    <symbol id="m-happy" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(50 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(50 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)" fill="none" stroke="#ff7b86" stroke-width="3.8" stroke-linecap="round">
+        <path d="M27 54 Q35 41 43 54"/><path d="M57 54 Q65 41 73 54"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <h1>Ultron's face</h1>
+  <p class="sub">The eyes lead, the head follows a moment later, the timing is random. Click an expression, or leave it on Auto. Move your pointer over the page and he looks at it.</p>
+
+  <ul class="learned">
+    <li><b>Eyes first.</b> Eyes slide toward what he looks at, then the head turns after them. Not one thing gliding.</li>
+    <li><b>Never the same twice.</b> Random blinks (sometimes double), quick glances, long stillness.</li>
+    <li><b>Squash and stretch.</b> Blinks and big glances squash the head a little, then it settles with a small overshoot.</li>
+    <li><b>Thinking gets rings.</b> Thin red and amber rings orbit him, like in your recording.</li>
+  </ul>
+
+  <div class="stage" id="stage">
+    <svg class="uh" data-big="1" aria-label="Ultron"></svg>
+    <div class="label" id="label">Auto</div>
+  </div>
+
+  <div class="controls" id="controls">
+    <button class="chip on" data-ex="idle">Idle</button>
+    <button class="chip" data-ex="thinking">Thinking</button>
+    <button class="chip" data-ex="happy">Happy</button>
+    <button class="chip" data-ex="annoyed">Annoyed</button>
+    <button class="chip" data-ex="angry">Angry</button>
+    <button class="chip" id="startle">Poke him</button>
+  </div>
+  <div class="toggles">
+    <label><input type="checkbox" id="auto" checked> Auto (cycles through)</label>
+    <label><input type="checkbox" id="follow" checked> Looks at my pointer</label>
+  </div>
+
+  <h2>At real size, in the notch</h2>
+  <div class="real">
+    <div class="bar"></div>
+    <div class="pill"><svg class="uh" aria-label="Ultron"></svg><span class="count">1</span></div>
+    <div class="avatar"><svg class="uh" aria-label="Ultron"></svg></div>
+  </div>
+  <p class="note">Same animation, the sizes he will actually have: in the widened notch (left) and on the opened panel (right). The eyes have to read even this small, so they are big and bright.</p>
+
+  <div class="picks">
+    <button class="pick" data-choice="faces-good" onclick="toggleSelect(this)"><b>This is the life I wanted</b><span>Build the real animated head like this.</span></button>
+    <button class="pick" data-choice="faces-tweak" onclick="toggleSelect(this)"><b>Close, but tune it</b><span>Tell me in the terminal what feels off: too fast, too twitchy, an expression that does not read.</span></button>
+  </div>
+</main>
+
+<script>
+(() => {
+  const NS = 'http://www.w3.org/2000/svg'
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+  const rand = (a, b) => a + Math.random() * (b - a)
+  const RECESS = 'M18 42 L46 38 L50 42 L54 38 L82 42 L80 56 L66 67 L50 63 L34 67 L20 56 Z'
+
+  /* ---------- springs: every moving part settles with a little overshoot ---------- */
+  const P = {}
+  const spring = (name, value, k, d) => { P[name] = { x: value, v: 0, t: value, k, d } }
+  spring('gx', 0, 520, 30); spring('gy', 0, 520, 30)           // eyes: fast
+  spring('hx', 0, 70, 11); spring('hy', 0, 70, 11); spring('hr', 0, 60, 10)   // head: slower, follows the eyes
+  spring('hs', 1, 120, 14); spring('sx', 1, 260, 18); spring('sy', 1, 260, 18)
+  spring('openL', 1, 900, 48); spring('openR', 1, 900, 48)
+  spring('tiltL', 0, 260, 22); spring('tiltR', 0, 260, 22); spring('es', 1, 260, 20)
+  spring('slantL', 4, 220, 20); spring('slantR', 4, 220, 20)
+  spring('browYL', 0, 300, 24); spring('browYR', 0, 300, 24)
+  spring('happy', 0, 200, 18); spring('rings', 0, 60, 10); spring('shake', 0, 120, 14)
+  spring('cr', 255, 90, 14); spring('cg', 90, 90, 14); spring('cb', 90, 90, 14); spring('glow', 1, 90, 14)
+
+  const EX = {
+    idle:     { openL: 1,   openR: 1,   tiltL: 0,   tiltR: 0,   es: 1,    slantL: 4,  slantR: 4,  browYL: 0,    browYR: 0,    happy: 0, rings: 0, shake: 0,   c: [255, 90, 90],  glow: 1,   hs: 1,    hr0: 0,  hy0: 0,    bx: 0, by: 0,    amp: 1 },
+    annoyed:  { openL: 0.5, openR: 0.5, tiltL: -3,  tiltR: -3,  es: 0.95, slantL: -3, slantR: -3, browYL: 1.6,  browYR: 1.6,  happy: 0, rings: 0, shake: 0,   c: [255, 128, 72], glow: 0.7, hs: 0.98, hr0: -3, hy0: 1.5,  bx: 0, by: 0.8,  amp: 0.5 },
+    angry:    { openL: 0.78, openR: 0.78, tiltL: 13, tiltR: 13,  es: 1.06, slantL: 26, slantR: 26, browYL: 2.2,  browYR: 2.2,  happy: 0, rings: 0, shake: 1,   c: [255, 40, 25],  glow: 2,   hs: 1.05, hr0: 0,  hy0: 1.2,  bx: 0, by: 0,    amp: 0.1 },
+    happy:    { openL: 1,   openR: 1,   tiltL: 0,   tiltR: 0,   es: 1,    slantL: -5, slantR: -5, browYL: -2.5, browYR: -2.5, happy: 1, rings: 0, shake: 0,   c: [255, 150, 122], glow: 1.3, hs: 1.02, hr0: 0,  hy0: -1,   bx: 0, by: -0.5, amp: 0.5 },
+    thinking: { openL: 0.88, openR: 0.58, tiltL: 0,  tiltR: 0,   es: 1,    slantL: 10, slantR: -8, browYL: 1.2,  browYR: -3.8, happy: 0, rings: 1, shake: 0,   c: [255, 176, 88], glow: 1.15, hs: 1,   hr0: 7,  hy0: -0.5, bx: 4, by: -3,   amp: 0.6 },
+  }
+  const TARGET_KEYS = ['openL', 'openR', 'tiltL', 'tiltR', 'es', 'slantL', 'slantR', 'browYL', 'browYR', 'happy', 'rings', 'shake', 'glow', 'hs']
+  let cur = 'idle'
+
+  /* ---------- building one head (called for the big stage and the two small ones) ---------- */
+  const heads = []
+  let uid = 0
+  const el = (name, attrs = {}, parent) => {
+    const node = document.createElementNS(NS, name)
+    for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v)
+    if (parent) parent.appendChild(node)
+    return node
+  }
+
+  function buildHead(svg) {
+    const id = ++uid
+    svg.setAttribute('viewBox', '-22 -2 144 82')
+    const defs = el('defs', {}, svg)
+    const rc = el('clipPath', { id: `rc${id}` }, defs); el('path', { d: RECESS }, rc)
+    const ec = el('clipPath', { id: `ec${id}` }, defs); el('ellipse', { rx: 9.8, ry: 6.9 }, ec)
+
+    const rings = el('g', { opacity: 0 }, svg)
+    const ringEls = [['#ff7a62', 0], ['#ffd27a', 2.1], ['#ffffff', 4.2]].map(([stroke, phase]) =>
+      ({ node: el('ellipse', { cx: 50, cy: 38, rx: 62, ry: 14, fill: 'none', stroke, 'stroke-width': 1, 'stroke-linecap': 'round', 'stroke-dasharray': '90 14' }, rings), phase }))
+
+    const head = el('g', {}, svg)
+    el('use', { href: '#p-head' }, head)
+    const recessGroup = el('g', { 'clip-path': `url(#rc${id})` }, head)
+    const gaze = el('g', {}, recessGroup)
+
+    const eyes = [['L', 35], ['R', 65]].map(([side, cx]) => {
+      const halo = el('ellipse', { cx, cy: 49, rx: 12, ry: 9, filter: 'url(#glow)' }, gaze)
+      const outer = el('g', {}, gaze)
+      const open = el('g', {}, outer)
+      const clip = el('g', { 'clip-path': `url(#ec${id})` }, open)
+      const ball = el('ellipse', { rx: 9, ry: 6, fill: '#5a1220' }, clip)
+      const ring = el('ellipse', { rx: 9, ry: 6, fill: 'none', 'stroke-width': 2.2, filter: 'url(#glow)' }, clip)
+      const iris = el('ellipse', { rx: 4.6, ry: 3.4 }, clip)
+      el('circle', { cx: -3, cy: -1.6, r: 1.4, fill: '#fff' }, clip)
+      const lid = el('polygon', { fill: 'url(#dark)', stroke: '#1d1a26', 'stroke-width': 1 }, clip)
+      const arc = el('path', { d: 'M-8.5 3.5 Q0 -9 8.5 3.5', fill: 'none', 'stroke-width': 3.8, 'stroke-linecap': 'round', filter: 'url(#glow)' }, outer)
+      return { side, cx, halo, outer, open, ring, iris, lid, arc, ball }
+    })
+    const brows = [['L', 34], ['R', 66]].map(([side, cx]) => {
+      const g = el('g', {}, head)
+      el('path', { d: 'M-12 0 L12 0', stroke: '#1d1a26', 'stroke-width': 3.4, 'stroke-linecap': 'round' }, g)
+      return { side, cx, g }
+    })
+    heads.push({ svg, head, gaze, eyes, brows, rings, ringEls })
+  }
+
+  document.querySelectorAll('svg.uh').forEach(buildHead)
+
+  /* ---------- drawing one frame ---------- */
+  function draw(time) {
+    const rgb = `rgb(${P.cr.x | 0},${P.cg.x | 0},${P.cb.x | 0})`
+    const light = `rgb(${Math.min(255, P.cr.x + 0) | 0},${Math.min(255, P.cg.x + 70) | 0},${Math.min(255, P.cb.x + 70) | 0})`
+    const jitterX = P.shake.x * (Math.sin(time * 61) + Math.sin(time * 97)) * 0.35
+    const jitterY = P.shake.x * (Math.sin(time * 73) + Math.sin(time * 113)) * 0.25
+    const breathe = Math.sin(time * 1.7) * 0.35
+    for (const h of heads) {
+      const hx = P.hx.x + jitterX, hy = P.hy.x + jitterY + breathe
+      h.head.setAttribute('transform',
+        `translate(${hx.toFixed(2)} ${hy.toFixed(2)}) translate(50 70) rotate(${P.hr.x.toFixed(2)}) scale(${(P.hs.x * P.sx.x).toFixed(3)} ${(P.hs.x * P.sy.x).toFixed(3)}) translate(-50 -70)`)
+      h.gaze.setAttribute('transform', `translate(${P.gx.x.toFixed(2)} ${P.gy.x.toFixed(2)})`)
+      for (const e of h.eyes) {
+        const left = e.side === 'L'
+        const tilt = left ? P.tiltL.x : -P.tiltR.x
+        e.outer.setAttribute('transform', `translate(${e.cx} 49) rotate(${tilt.toFixed(2)}) scale(${P.es.x.toFixed(3)})`)
+        e.halo.setAttribute('fill', rgb); e.halo.setAttribute('opacity', (0.16 * P.glow.x * (1 - P.happy.x)).toFixed(3))
+        e.ring.setAttribute('stroke', rgb); e.iris.setAttribute('fill', light)
+        e.arc.setAttribute('stroke', rgb); e.arc.setAttribute('opacity', P.happy.x.toFixed(3))
+        e.open.setAttribute('opacity', (1 - P.happy.x).toFixed(3))
+        const open = clamp(left ? P.openL.x : P.openR.x, 0, 1.15)
+        const edge = -7.4 + (1 - open) * 14.8
+        const slope = Math.tan(((left ? P.slantL.x : P.slantR.x) * 0.6) * Math.PI / 180) * 10
+        const yInner = edge + slope, yOuter = edge - slope
+        const [yl, yr] = left ? [yOuter, yInner] : [yInner, yOuter]
+        e.lid.setAttribute('points', `-12,-13 12,-13 12,${yr.toFixed(2)} -12,${yl.toFixed(2)}`)
+      }
+      for (const b of h.brows) {
+        const left = b.side === 'L'
+        const slant = left ? P.slantL.x : -P.slantR.x
+        b.g.setAttribute('transform', `translate(${b.cx} ${(43 + (left ? P.browYL.x : P.browYR.x)).toFixed(2)}) rotate(${slant.toFixed(2)})`)
+      }
+      h.rings.setAttribute('opacity', (P.rings.x * 0.9).toFixed(3))
+      if (P.rings.x > 0.02) h.ringEls.forEach(({ node, phase }, i) => {
+        const spin = time * (46 + i * 17) + phase * 57
+        node.setAttribute('ry', (6 + 17 * Math.abs(Math.sin(time * (0.9 + i * 0.35) + phase))).toFixed(2))
+        node.setAttribute('transform', `rotate(${(spin % 360).toFixed(1)} 50 38)`)
+      })
+    }
+  }
+
+  /* ---------- behaviour: random, never on a loop ---------- */
+  let time = 0, lastMove = -99, nextBlink = 2, nextGlance = 1.5, nextRoll = 8, nextAuto = 6, followOn = true, autoOn = true
+  let wander = { x: 0, y: 0 }, pointer = null
+  const later = (ms, fn) => setTimeout(fn, ms)
+
+  function aimEyes(x, y) {
+    const e = EX[cur]
+    const gx = clamp(x + e.bx, -6.2, 6.2), gy = clamp(y + e.by, -3.6, 3.6)
+    const jump = Math.abs(gx - P.gx.t) + Math.abs(gy - P.gy.t)
+    P.gx.t = gx; P.gy.t = gy
+    later(130, () => {                    // the head follows a moment after the eyes
+      P.hx.t = gx * 0.42; P.hy.t = e.hy0 + gy * 0.35; P.hr.t = e.hr0 + gx * 0.95
+    })
+    if (jump > 5) { P.sx.x = 1.045; P.sy.x = 0.965 }     // a quick glance squashes him a little
+  }
+
+  function blink(long) {
+    const e = EX[cur]
+    if (cur === 'happy' || (cur === 'angry' && Math.random() < 0.7)) return
+    P.openL.t = 0; P.openR.t = 0; P.sy.t = 0.96
+    later(long ? 270 : 95, () => { P.openL.t = EX[cur].openL; P.openR.t = EX[cur].openR; P.sy.t = 1 })
+  }
+
+  function eyeRoll() {
+    const path = [[5, -3], [0, -3.4], [-5.5, -2], [-5, 1.5], [0, 2.4]]
+    path.forEach(([x, y], i) => later(i * 150, () => cur === 'annoyed' && aimEyes(x, y)))
+    later(path.length * 150 + 120, () => cur === 'annoyed' && aimEyes(0, 0))
+  }
+
+  function setExpression(name, fromUser) {
+    if (!EX[name]) return
+    cur = name
+    const e = EX[name]
+    for (const k of TARGET_KEYS) P[k].t = e[k]
+    P.cr.t = e.c[0]; P.cg.t = e.c[1]; P.cb.t = e.c[2]
+    P.hr.t = e.hr0; P.hy.t = e.hy0
+    aimEyes(0, 0)
+    document.querySelectorAll('[data-ex]').forEach((b) => b.classList.toggle('on', b.dataset.ex === name))
+    document.getElementById('label').textContent = (autoOn && !fromUser ? 'Auto · ' : '') + name
+    if (name === 'annoyed') nextRoll = time + 1.2
+  }
+
+  function startle() {
+    const e = EX[cur]
+    P.es.t = 1.28; P.hs.t = e.hs * 1.09; P.openL.t = 1.1; P.openR.t = 1.1; aimEyes(0, 0)
+    later(260, () => { P.es.t = EX[cur].es; P.hs.t = EX[cur].hs; P.openL.t = EX[cur].openL; P.openR.t = EX[cur].openR })
+  }
+
+  function scheduler() {
+    if (time > nextBlink) {
+      const long = cur === 'annoyed'
+      blink(long)
+      if (!long && Math.random() < 0.16) later(260, () => blink(false))       // sometimes a double blink
+      nextBlink = time + (cur === 'thinking' ? rand(3.5, 8) : long ? rand(3, 6.5) : rand(1.4, 5.2))
+    }
+    const pointerActive = followOn && pointer && time - lastMove < 2.4
+    if (!pointerActive && time > nextGlance) {
+      const roll = Math.random(), amp = EX[cur].amp
+      const [rx, ry] = roll < 0.55 ? [2.4, 1.4] : roll < 0.85 ? [5, 2.6] : [6.2, 3.6]
+      aimEyes((Math.random() * 2 - 1) * rx * amp, (Math.random() * 2 - 1) * ry * amp)
+      nextGlance = time + (roll > 0.85 ? rand(1.6, 3) : rand(0.9, 3.8))
+    }
+    if (cur === 'annoyed' && time > nextRoll) { eyeRoll(); nextRoll = time + rand(6, 11) }
+    if (autoOn && time > nextAuto) {
+      const order = ['idle', 'thinking', 'happy', 'idle', 'annoyed', 'angry', 'idle']
+      const next = order[(order.indexOf(cur) + 1 + order.length) % order.length]
+      setExpression(next, false)
+      nextAuto = time + (next === 'idle' ? rand(2.5, 4) : rand(4.2, 6.5))
+    }
+  }
+
+  document.addEventListener('mousemove', (event) => {
+    if (!followOn) return
+    const box = document.querySelector('.stage svg.uh').getBoundingClientRect()
+    const dx = (event.clientX - (box.left + box.width / 2)) / 260
+    const dy = (event.clientY - (box.top + box.height * 0.45)) / 200
+    pointer = { dx, dy }; lastMove = time
+    aimEyes(clamp(dx, -1, 1) * 6.2, clamp(dy, -1, 1) * 3.6)
+  })
+
+  document.getElementById('controls').addEventListener('click', (event) => {
+    const button = event.target.closest('button')
+    if (!button) return
+    if (button.id === 'startle') return startle()
+    autoOn = false; document.getElementById('auto').checked = false
+    setExpression(button.dataset.ex, true)
+  })
+  document.getElementById('auto').addEventListener('change', (event) => {
+    autoOn = event.target.checked; nextAuto = time + 2
+    document.getElementById('label').textContent = autoOn ? `Auto · ${cur}` : cur
+  })
+  document.getElementById('follow').addEventListener('change', (event) => { followOn = event.target.checked })
+  document.querySelectorAll('svg.uh').forEach((svg) => svg.addEventListener('click', startle))
+
+  /* ---------- the loop ---------- */
+  let last = performance.now()
+  function frame(now) {
+    const dt = Math.min(0.033, (now - last) / 1000); last = now; time += dt
+    scheduler()
+    for (let i = 0; i < 3; i++) for (const s of Object.values(P)) {
+      const h = dt / 3
+      s.v += (-s.k * (s.x - s.t) - s.d * s.v) * h
+      s.x += s.v * h
+    }
+    draw(time)
+    requestAnimationFrame(frame)
+  }
+  setExpression('idle', false)
+  requestAnimationFrame(frame)
+  window.__ultron = { setExpression: (name) => { autoOn = false; setExpression(name, true) }, startle }
+})()
+</script>
+</body>
+</html>

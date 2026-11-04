@@ -6,6 +6,7 @@ import { createCallLimiter } from './awareness/limits'
 import { createPowerGate } from './awareness/power'
 import { createSuggestionStore } from './awareness/store'
 import { buildAwarenessView, type AwarenessView } from './awareness/view'
+import type { NotchSource } from './notch/controller'
 import { AWARENESS_TIER, MODEL_ROUTES } from './ask/config'
 import type { ScreenReader } from './screen/readerProcess'
 import type { Services } from './services'
@@ -25,13 +26,32 @@ export interface AwarenessMainDeps {
 export interface AwarenessMain {
   readonly onSettingsChanged: (settings: Settings) => void
   readonly view: () => AwarenessView
+  /** What the notch needs: state only, never suggestion text. */
+  readonly notchSource: NotchSource
+  /** Development builds only: adds one sample suggestion so the pill can be seen without waiting. */
+  readonly addSample: () => void
   readonly dispose: () => void
 }
+
+/** While awareness is on, the notch is told this often (catches expiry, judging and pause ends). */
+export const NOTCH_TICK_MS = 1000
 
 export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
   let settings = deps.services().getSettings()
   let timer: ReturnType<typeof setInterval> | undefined
+  let notchTimer: ReturnType<typeof setInterval> | undefined
+  const notchListeners = new Set<() => void>()
+  const notify = (): void => {
+    for (const listener of notchListeners) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('[ultron] Notch listener failed', error instanceof Error ? error.name : 'unknown')
+      }
+    }
+  }
   const store = createSuggestionStore()
+  store.subscribe(notify)
 
   // Each call builds its own client from the current key, so a changed or removed key applies at once.
   const judgeSetup = (): JudgeSetup => {
@@ -75,14 +95,27 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
           console.error('[ultron] Awareness tick failed', error instanceof Error ? error.name : 'unknown')
         })
       }, FRONT_POLL_MS)
+      notchTimer = setInterval(notify, NOTCH_TICK_MS)
     } else if (!on && timer !== undefined) {
       clearInterval(timer)
+      clearInterval(notchTimer)
       timer = undefined
+      notchTimer = undefined
       loop.stop()
     }
+    notify()
   }
 
-  const power = createPowerGate({ pause: (until) => loop.pause(until), resume: () => loop.resume() })
+  const power = createPowerGate({
+    pause: (until) => {
+      loop.pause(until)
+      notify()
+    },
+    resume: () => {
+      loop.resume()
+      notify()
+    },
+  })
   const lock = (): void => power.lock()
   const unlock = (): void => power.unlock()
   const suspend = (): void => power.suspend()
@@ -98,6 +131,33 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
       settings = next
       sync()
     },
+    notchSource: {
+      on: () => isAwarenessOn(settings),
+      paused: () => {
+        const until = loop.stats().pausedUntil
+        return until !== undefined && Date.now() < until
+      },
+      count: () => store.list(Date.now()).length,
+      judging: () => loop.stats().judging,
+      cappedSince: () => loop.stats().cappedSince,
+      subscribe(listener) {
+        notchListeners.add(listener)
+        return () => notchListeners.delete(listener)
+      },
+    },
+    addSample() {
+      if (!deps.debug) return
+      store.add({
+        id: crypto.randomUUID(),
+        itemKey: `sample-${Date.now()}`,
+        kind: 'summary',
+        title: 'Summarise this document',
+        reason: 'A long PDF is open',
+        app: 'Preview',
+        windowTitle: 'Sample',
+        createdAt: Date.now(),
+      })
+    },
     view: () => {
       const now = Date.now()
       return buildAwarenessView({
@@ -110,7 +170,10 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     },
     dispose() {
       if (timer !== undefined) clearInterval(timer)
+      if (notchTimer !== undefined) clearInterval(notchTimer)
       timer = undefined
+      notchTimer = undefined
+      notchListeners.clear()
       loop.stop()
       powerMonitor.off('lock-screen', lock)
       powerMonitor.off('unlock-screen', unlock)

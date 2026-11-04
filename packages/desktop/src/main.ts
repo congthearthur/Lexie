@@ -10,6 +10,8 @@ import {
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
+import { registerNotch, type NotchMain } from './notchMain'
+import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
 import { runAsk, type AskMessage } from './ask/controller'
@@ -65,6 +67,7 @@ let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
 let approvalMain: ApprovalMain | null = null
 let awareness: AwarenessMain | null = null
+let notch: NotchMain | null = null
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -171,6 +174,7 @@ const menuActions = (): MenuActions => ({
   quickAsk: () => dispatchOverlay(quickAskEvent()),
   openUltron: openMainWindow,
   previewApproval: () => previewApproval(),
+  previewSuggestion: () => awareness?.addSample(),
 })
 
 /** Right-clicking the Dock icon shows the same actions; unlike the menu bar, the notch cannot hide it. */
@@ -192,6 +196,7 @@ function createTray(): Tray {
 
 const PREVIEW_ACTION_MS = 1500
 const PREVIEW_HOTKEY = 'CommandOrControl+Alt+Shift+A'
+const PREVIEW_SUGGESTION_HOTKEY = 'CommandOrControl+Alt+Shift+S'
 
 function previewApproval(): void {
   const sample = createSampleProposal(crypto.randomUUID())
@@ -392,6 +397,9 @@ app.whenReady().then(async () => {
   if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
     console.error(`[ultron] Could not register preview hotkey ${PREVIEW_HOTKEY}`)
   }
+  if (!app.isPackaged && !globalShortcut.register(PREVIEW_SUGGESTION_HOTKEY, () => awareness?.addSample())) {
+    console.error(`[ultron] Could not register preview hotkey ${PREVIEW_SUGGESTION_HOTKEY}`)
+  }
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)
   }
@@ -402,6 +410,14 @@ app.whenReady().then(async () => {
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
+  if (platform.id === 'macos') {
+    notch = registerNotch({
+      source: awarenessMain.notchSource,
+      displays: createDisplayReader(runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'))),
+      openUltron: openMainWindow,
+      rendererFile,
+    })
+  }
   registerAppIpc({
     services,
     platformId: platform.id,
@@ -457,6 +473,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  notch?.dispose()
   awareness?.dispose()
   cancelCurrentAsk()
   globalShortcut.unregisterAll()

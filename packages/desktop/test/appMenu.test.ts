@@ -1,8 +1,8 @@
 import { describe, expect, test, vi } from 'vitest'
-import { buildMenuEntries, PREVIEW_MENU_LABEL } from '../src/tray/menu'
+import { buildMenuEntries, PREVIEW_MENU_LABEL, PREVIEW_SUGGESTION_LABEL } from '../src/tray/menu'
 
 function setup(options: { isDev: boolean; includeQuit: boolean }) {
-  const actions = { quickAsk: vi.fn(), openUltron: vi.fn(), previewApproval: vi.fn() }
+  const actions = { quickAsk: vi.fn(), openUltron: vi.fn(), previewApproval: vi.fn(), previewSuggestion: vi.fn() }
   return { actions, entries: buildMenuEntries(actions, options) }
 }
 
@@ -25,8 +25,11 @@ describe('buildMenuEntries', () => {
       'Quick ask',
       'Open Ultron',
       PREVIEW_MENU_LABEL,
+      PREVIEW_SUGGESTION_LABEL,
     ])
-    expect(labels(setup({ isDev: false, includeQuit: true }).entries)).not.toContain(PREVIEW_MENU_LABEL)
+    const packaged = labels(setup({ isDev: false, includeQuit: true }).entries)
+    expect(packaged).not.toContain(PREVIEW_MENU_LABEL)
+    expect(packaged).not.toContain(PREVIEW_SUGGESTION_LABEL)
   })
 
   test('each entry runs the matching action', () => {
@@ -35,6 +38,8 @@ describe('buildMenuEntries', () => {
     byLabel('Quick ask')?.click?.()
     byLabel('Open Ultron')?.click?.()
     byLabel(PREVIEW_MENU_LABEL)?.click?.()
+    byLabel(PREVIEW_SUGGESTION_LABEL)?.click?.()
+    expect(actions.previewSuggestion).toHaveBeenCalledTimes(1)
     expect(actions.quickAsk).toHaveBeenCalledTimes(1)
     expect(actions.openUltron).toHaveBeenCalledTimes(1)
     expect(actions.previewApproval).toHaveBeenCalledTimes(1)
@@ -43,5 +48,14 @@ describe('buildMenuEntries', () => {
   test('quit uses the standard role instead of a custom handler', () => {
     const quit = setup({ isDev: false, includeQuit: true }).entries.at(-1)
     expect(quit).toEqual({ label: 'Quit', role: 'quit' })
+  })
+
+  test('labels are unique in every menu', () => {
+    for (const isDev of [true, false]) {
+      for (const includeQuit of [true, false]) {
+        const all = labels(setup({ isDev, includeQuit }).entries).filter((l) => l !== 'separator')
+        expect(new Set(all).size).toBe(all.length)
+      }
+    }
   })
 })

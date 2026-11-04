@@ -43,7 +43,7 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
 
 const saved = (page: Page) => page.evaluate(() => (window as unknown as { __saved: unknown[] }).__saved)
 
-const stats = { lastReadAt: undefined, modelCalls: 0, spentUsd: 0, pausedUntil: undefined }
+const stats = { lastReadAt: undefined, modelCalls: 0, spentUsd: 0, pausedUntil: undefined, judging: false, cappedSince: undefined }
 
 test('shows awareness off by default and says so', async ({ page }) => {
   await openSettings(page, { on: false, paused: false, debug: false, stats })
