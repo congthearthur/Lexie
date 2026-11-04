@@ -84,11 +84,11 @@ function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { 
 }
 
 describe('the indicator tells the truth', () => {
-  test('awareness off: the window stays hidden and nothing is sent', () => {
+  test('awareness off: the bar stays and he is asleep: a calm, sleepy face', () => {
     const { controller, window } = setup({ on: false })
     controller.update()
-    expect(window.showInactive).not.toHaveBeenCalled()
-    expect(window.sent).toHaveLength(0)
+    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', calm: true, expression: 'sleepy', surface: 'rest', count: 0 })
   })
 
   test('awareness on: the ember shows without ever activating the app', () => {
@@ -98,23 +98,24 @@ describe('the indicator tells the truth', () => {
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
-  test('turning awareness off tells the page first, then hides the window', () => {
+  test('turning awareness off keeps the window and puts him to sleep, without hiding anything', () => {
     const { controller, window, state } = setup()
     controller.update()
     state.on = false
     controller.update()
-    expect(window.calls.at(-1)).toBe('hide')
-    expect(window.sent.at(-1)?.mode).toBe('hidden')
+    expect(window.calls).not.toContain('hide')
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', expression: 'sleepy' })
   })
 
-  test('coming back after being hidden sends a fresh view', () => {
+  test('turning awareness back on wakes him', () => {
     const { controller, window, state } = setup()
     controller.update()
     state.on = false
     controller.update()
     state.on = true
     controller.update()
-    expect(window.sent.at(-1)?.mode).toBe('ember')
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', calm: false })
+    expect(window.sent.at(-1)?.expression).not.toBe('sleepy')
   })
 
   test('paused shows the dim ember', () => {
@@ -293,7 +294,7 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, calm: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
+  const base = { mode: 'pill' as const, count: 1, judging: false, calm: false, asleep: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
   test('careful (a risky approval waiting) sits between angry and happy', () => {
     expect(buildNotchView({ ...base, careful: true }).expression).toBe('annoyed')
     expect(buildNotchView({ ...base, careful: true, msSinceNewSuggestion: 0 }).expression).toBe('annoyed')
@@ -417,15 +418,17 @@ describe('the open panel', () => {
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
-  test('the hotkey opens it while awareness is off, and closing hides the window again', () => {
+  test('the hotkey opens it while awareness is off, he is awake while it is open, and closing lets him sleep again with the bar still there', () => {
     const { controller, window } = setup({ on: false })
     controller.update()
     controller.surfaceEvent({ type: 'hotkey' })
-    expect(window.calls).toEqual(['bounds 520,432', 'showInactive', 'focusable true', 'focus'])
-    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'open' })
+    expect(window.calls).toEqual(['bounds 555,361', 'showInactive', 'bounds 520,432', 'focusable true', 'focus'])
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'open' })
+    expect(window.sent.at(-1)?.expression).not.toBe('sleepy') // awake while the chat is open
     controller.surfaceEvent({ type: 'hotkey' })
-    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'rest' })
-    expect(window.calls.slice(-2)).toEqual(['focusable false', 'hide'])
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'rest', expression: 'sleepy' })
+    expect(window.calls.slice(-2)).toEqual(['bounds 555,361', 'focusable false'])
+    expect(window.calls).not.toContain('hide')
   })
 
   test('the hotkey raises focusInput by one each time it opens', () => {
@@ -460,15 +463,17 @@ describe('the open panel', () => {
     expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 520,432')
   })
 
-  test('awareness turning off while peeking folds the peek back', () => {
+  test('awareness turning off while peeking keeps the peek; he is only asleep once the pointer has gone', () => {
     const { controller, window, state, moveCursor, advance } = setup()
     controller.update()
     moveCursor(840, 10)
     advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
     state.on = false
     controller.update()
-    expect(window.calls.at(-1)).toBe('hide')
-    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'rest' })
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'peek' })
+    moveCursor(700, 400)
+    advance(PEEK_GRACE_MS + HOVER_SAMPLE_MS * 3)
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'rest', expression: 'sleepy' })
   })
 })
 
@@ -636,5 +641,59 @@ describe('calm: nothing is being read yet (the first hello is pending) or he is 
     advance(POINTER_SAMPLE_MS)
     expect(window.sent.at(-1)).toMatchObject({ calm: false, expression: 'auto' })
     expect(window.pointers.length).toBeGreaterThan(0)
+  })
+})
+
+describe('asleep', () => {
+  test('he does not follow the pointer or count while asleep at rest', () => {
+    const { controller, window, advance, moveCursor } = setup({ on: false })
+    controller.update()
+    moveCursor(1200, 300)
+    advance(2000)
+    expect(window.pointers).toHaveLength(0)
+  })
+
+  test('hovering wakes him (a normal face that follows the pointer) and moving away lets him sleep', () => {
+    const { controller, window, advance, moveCursor } = setup({ on: false })
+    controller.update()
+    moveCursor(840, 10)
+    advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'peek' })
+    expect(window.sent.at(-1)?.expression).not.toBe('sleepy')
+    moveCursor(850, 14)
+    advance(POINTER_SAMPLE_MS * 3)
+    expect(window.pointers.length).toBeGreaterThan(0)
+    moveCursor(700, 400)
+    advance(PEEK_GRACE_MS + HOVER_SAMPLE_MS * 3)
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'rest', expression: 'sleepy' })
+  })
+
+  test('a poke at rest does nothing to a sleeping him', () => {
+    const { controller, window } = setup({ on: false })
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('sleepy')
+  })
+
+  test('the first hello pending is not sleep: he is calm but awake-looking and counts one', () => {
+    const { controller, window, state } = setup({ on: true })
+    state.calm = true
+    state.count = 1
+    controller.update()
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'pill', calm: true, count: 1 })
+    expect(window.sent.at(-1)?.expression).not.toBe('sleepy')
+  })
+
+  test('thinking and a waiting approval still win over sleep', () => {
+    const { controller, window, state } = setup({ on: false })
+    state.judging = true
+    controller.update()
+    expect(window.sent.at(-1)?.expression).toBe('thinking')
+  })
+
+  test('sleeping costs no pointer sampling beyond the hover check', () => {
+    const { controller, pendingTimers } = setup({ on: false })
+    controller.update()
+    expect(pendingTimers()).toBeLessThanOrEqual(1)
   })
 })

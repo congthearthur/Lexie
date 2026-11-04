@@ -2,9 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { notchMode } from '../src/notch/mode'
 
 describe('notchMode', () => {
-  test('hides everything when awareness is off, whatever else is true', () => {
-    expect(notchMode({ awarenessOn: false, paused: false, suggestionCount: 0 })).toBe('hidden')
-    expect(notchMode({ awarenessOn: false, paused: true, suggestionCount: 3 })).toBe('hidden')
+  test('keeps the bar and puts him to sleep when awareness is off, whatever else is true', () => {
+    expect(notchMode({ awarenessOn: false, paused: false, suggestionCount: 0 })).toBe('asleep')
+    expect(notchMode({ awarenessOn: false, paused: true, suggestionCount: 3 })).toBe('asleep')
   })
 
   test('shows the pill when a suggestion is waiting', () => {

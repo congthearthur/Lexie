@@ -77,6 +77,8 @@ export interface ViewInput {
   readonly count: number
   readonly judging: boolean
   readonly calm: boolean
+  /** Awareness is off: he sleeps (at rest; peeking or the open panel wakes him). */
+  readonly asleep: boolean
   /** A risky approval is waiting for the user: the careful look. */
   readonly careful: boolean
   readonly msSincePoked: number | undefined
@@ -100,11 +102,13 @@ export function buildNotchView(input: ViewInput): NotchView {
       ? 'angry'
       : input.careful
         ? 'annoyed'
-        : input.calm
-          ? 'idle'
-          : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
-            ? 'happy'
-            : 'auto'
+        : input.asleep && input.surface === 'rest'
+          ? 'sleepy'
+          : input.calm
+            ? 'idle'
+            : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
+              ? 'happy'
+              : 'auto'
   return {
     mode: input.mode,
     count: input.count,
@@ -297,7 +301,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       return
     }
     // an open panel can stay on screen while awareness is off (the hotkey); it lays out as the ear
-    calm = next === 'paused' || deps.source.calm()
+    calm = next === 'paused' || next === 'asleep' || deps.source.calm()
     show(next === 'hidden' ? 'ember' : next)
     syncFocus()
     mode = next
@@ -306,6 +310,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       count,
       judging: deps.source.judging(),
       calm,
+      asleep: next === 'asleep',
       msSincePoked: msSincePoked(now),
       careful: deps.source.approval()?.phase === 'review' && deps.source.approval()?.risky === true,
       msSinceApprovalDone: msSinceApprovalDone(now),

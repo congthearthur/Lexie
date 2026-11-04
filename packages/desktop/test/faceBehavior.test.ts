@@ -184,3 +184,24 @@ test('the same seed always gives the same face', () => {
   const b = run(createBehavior({ random: seeded(41), reducedMotion: false }), 0, 30, 1 / 30)
   expect(a).toEqual(b)
 })
+
+describe('asleep', () => {
+  test('driven to sleepy he never blinks, glances or changes mood', () => {
+    const b = createBehavior({ random: seeded(11), reducedMotion: false })
+    b.drive('sleepy', 0)
+    const events = run(b, 0, 40)
+    expect(of(events, 'blinkClose')).toHaveLength(0)
+    expect(of(events, 'blinkOpen')).toHaveLength(0)
+    expect(of(events, 'expression').map((e) => e.name)).toEqual(['sleepy'])
+    // the only gaze he makes is the one that settles his eyes straight ahead when he falls asleep
+    for (const gaze of of(events, 'gaze')) expect(Math.abs(gaze.x) + Math.abs(gaze.y)).toBeLessThan(1)
+  })
+
+  test('waking up (driven back to auto) brings the blinks back', () => {
+    const b = createBehavior({ random: seeded(11), reducedMotion: false })
+    b.drive('sleepy', 0)
+    run(b, 0, 5)
+    b.drive('auto', 5)
+    expect(of(run(b, 5, 30), 'blinkClose').length).toBeGreaterThan(0)
+  })
+})

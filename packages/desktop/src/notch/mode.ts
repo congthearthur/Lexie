@@ -5,7 +5,8 @@ export function notchMode(input: {
   readonly paused: boolean
   readonly suggestionCount: number
 }): NotchMode {
-  if (!input.awarenessOn) return 'hidden'
+  // awareness off no longer hides the notch: the bar stays and he sleeps
+  if (!input.awarenessOn) return 'asleep'
   if (input.suggestionCount > 0) return 'pill'
   return input.paused ? 'paused' : 'ember'
 }
