@@ -6,7 +6,8 @@ import { createThreadExposure } from './chat/exposure'
 import { streamIntoMessage } from './chat/streaming'
 import type { SuggestionChat } from './chat/suggestions'
 import { addMessage, type ThreadStore } from './chat/thread'
-import { CHANNELS } from './ipc'
+import type { ApprovalMain } from './approvalMain'
+import { CHANNELS, type ReviseReply } from './ipc'
 import { createNotchController, type NotchSource } from './notch/controller'
 import { geometryFor } from './notch/geometry'
 import type { DisplayGeometry, Notch } from './notch/layout'
@@ -21,6 +22,7 @@ export interface NotchMainDeps {
   /** Today's chat, the suggestion chips, and asking. */
   readonly thread: ThreadStore
   readonly chat: SuggestionChat
+  readonly approvals: Pick<ApprovalMain, 'handleEvent' | 'revise'>
   readonly ask: AskService
   readonly newId: () => string
 }
@@ -164,6 +166,11 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       .start(parsed.value, streamIntoMessage(deps.thread, answerId))
       .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
   }
+  const onApproval = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    if (fromNotch(event)) deps.approvals.handleEvent(payload)
+  }
+  const onRevise = (event: Electron.IpcMainInvokeEvent, payload: unknown): Promise<ReviseReply> | ReviseReply =>
+    event.sender.id === window.webContents.id ? deps.approvals.revise(payload) : { ok: false, reason: 'Not allowed.' }
   const onCancel = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.ask.cancel()
   }
@@ -177,6 +184,8 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   ipcMain.on(CHANNELS.notchChip, onChip)
   ipcMain.on(CHANNELS.notchAsk, onAsk)
   ipcMain.on(CHANNELS.notchCancel, onCancel)
+  ipcMain.on(CHANNELS.notchApproval, onApproval)
+  ipcMain.handle(CHANNELS.notchRevise, onRevise)
   window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
@@ -208,6 +217,8 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       ipcMain.off(CHANNELS.notchChip, onChip)
       ipcMain.off(CHANNELS.notchAsk, onAsk)
       ipcMain.off(CHANNELS.notchCancel, onCancel)
+      ipcMain.off(CHANNELS.notchApproval, onApproval)
+      ipcMain.removeHandler(CHANNELS.notchRevise)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

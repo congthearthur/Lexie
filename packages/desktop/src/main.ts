@@ -12,6 +12,7 @@ import type { AskMessage } from './ask/controller'
 import { parseAskInput } from './ask/input'
 import { createAskService } from './ask/service'
 import { createSuggestionChat } from './chat/suggestions'
+import { createApprovalThread } from './chat/approvalThread'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
@@ -19,7 +20,7 @@ import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
-import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
+import { initialOverlayState, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
@@ -135,12 +136,10 @@ function dispatchOverlay(event: OverlayEvent): void {
   applyOverlayState()
 }
 
-const quickAskEvent = (): OverlayEvent => quickAskHotkeyEvent(approvalMain?.hasPending() ?? false)
-
-/** On a Mac with the notch home the hotkey opens the notch panel, except while an approval waits in the old card. */
+/** With the notch home the hotkey opens the notch panel; the old bar is only used where there is no notch yet. */
 function quickAsk(): void {
-  if (notch && !approvalMain?.hasPending()) return notch.onHotkey()
-  dispatchOverlay(quickAskEvent())
+  if (notch) return notch.onHotkey()
+  dispatchOverlay({ type: 'toggle' })
 }
 
 function bindHotkey(hotkey: string): boolean {
@@ -237,7 +236,6 @@ app.whenReady().then(async () => {
   activeHotkey = services.getSettings().hotkey
   mainWindow = createMainWindow()
   overlayWindow = createOverlayWindow()
-  overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
   createDockMenu()
   if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
@@ -256,8 +254,14 @@ app.whenReady().then(async () => {
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
+  const thread = createThreadStore({ now: () => Date.now() })
+  const approvals = registerApproval({
+    publish: createApprovalThread({ thread, newId: () => crypto.randomUUID(), now: () => Date.now() }).publish,
+    services: requireServices,
+    getProvider: askService.provider,
+  })
+  approvalMain = approvals
   if (platform.id === 'macos') {
-    const thread = createThreadStore({ now: () => Date.now() })
     const chat = createSuggestionChat({
       thread,
       store: awarenessMain.suggestionStore,
@@ -278,6 +282,7 @@ app.whenReady().then(async () => {
       rendererFile,
       thread,
       chat,
+      approvals,
       ask: askService,
       newId: () => crypto.randomUUID(),
     })
@@ -294,20 +299,8 @@ app.whenReady().then(async () => {
     getAwareness: awarenessMain.view,
   })
 
-  approvalMain = registerApproval({
-    isFromOverlay,
-    sendToOverlay: (channel, payload) => {
-      if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send(channel, payload)
-    },
-    dispatchOverlay,
-    getOverlayState: () => overlayState,
-    services: requireServices,
-    getProvider: askService.provider,
-  })
-
   ipcMain.on(CHANNELS.overlayEscape, (event) => {
     if (!isFromOverlay(event.sender.id)) return
-    if (approvalMain?.handleEscape()) return
     askService.cancel()
     dispatchOverlay({ type: 'escape' })
   })
