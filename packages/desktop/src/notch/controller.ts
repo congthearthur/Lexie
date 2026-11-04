@@ -28,7 +28,7 @@ export interface NotchSource {
   /** The newest waiting suggestion's title, for the peek line. */
   readonly peekTitle: () => string | undefined
   /** The approval on screen, if any: waiting for the user, or being carried out. */
-  readonly approval: () => { readonly phase: 'review' | 'working'; readonly risky: boolean } | undefined
+  readonly approval: () => { readonly phase: 'review' | 'working'; readonly risky: boolean; readonly editing: boolean } | undefined
   /** When an approval last finished successfully, so he can look happy for a moment. */
   readonly approvalDoneAt: () => number | undefined
   /** Store changes, settings changes, and a slow tick while awareness is on. */
@@ -316,6 +316,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   }
 
   function surfaceEvent(event: SurfaceEvent): void {
+    // clicking elsewhere must not throw away a draft the user is in the middle of editing
+    if (event.type === 'blur' && deps.source.approval()?.editing === true) return
     const next = reduceSurface(surfaceState, event, { visible: isVisible() })
     if (next === surfaceState) return
     if (event.type === 'hotkey' && next.surface === 'open') focusInput += 1

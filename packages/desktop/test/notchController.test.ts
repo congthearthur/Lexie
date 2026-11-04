@@ -16,7 +16,7 @@ const external: DisplayGeometry = {
 }
 
 function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { count?: number; reduced?: boolean; title?: string } = {}) {
-  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, approval: undefined as { phase: 'review' | 'working'; risky: boolean } | undefined, approvalDoneAt: undefined as number | undefined, ...start }
+  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, approval: undefined as { phase: 'review' | 'working'; risky: boolean; editing: boolean } | undefined, approvalDoneAt: undefined as number | undefined, ...start }
   let clock = 0
   let display = macbook
   let cursor = { x: 700, y: 400 }
@@ -474,11 +474,11 @@ describe('the open panel', () => {
 describe('approvals on the notch', () => {
   test('a waiting risky approval looks careful, a safe one does not', () => {
     const risky = setup()
-    risky.state.approval = { phase: 'review', risky: true }
+    risky.state.approval = { phase: 'review', risky: true, editing: false }
     risky.controller.update()
     expect(risky.window.sent.at(-1)?.expression).toBe('annoyed')
     const safe = setup()
-    safe.state.approval = { phase: 'review', risky: false }
+    safe.state.approval = { phase: 'review', risky: false, editing: false }
     safe.controller.update()
     expect(safe.window.sent.at(-1)?.expression).toBe('auto')
   })
@@ -487,7 +487,7 @@ describe('approvals on the notch', () => {
     const { controller, window, state } = setup()
     controller.update()
     state.count = 1
-    state.approval = { phase: 'review', risky: true }
+    state.approval = { phase: 'review', risky: true, editing: false }
     controller.update()
     expect(window.sent.at(-1)).toMatchObject({ surface: 'rest', mode: 'pill', count: 1 })
     expect(window.calls.some((c) => c.startsWith('focus'))).toBe(false)
@@ -543,5 +543,37 @@ describe('poking him', () => {
     expect(window.sent.at(-1)?.expression).toBe('angry')
     advance(600)
     expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+})
+
+describe('editing a draft', () => {
+  test('a click outside does not close the panel while a draft is being edited, so typing is not lost', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: true }
+    controller.update()
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)?.surface).toBe('open')
+  })
+
+  test('once the editing is over a click outside closes it again', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: false }
+    controller.update()
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('Esc and a second click on the notch still close it while editing', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: true }
+    controller.update()
+    controller.surfaceEvent({ type: 'escape' })
+    expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 })

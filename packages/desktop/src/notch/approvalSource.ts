@@ -61,7 +61,7 @@ export function withApprovals(awareness: AwarenessSource, approvals: ApprovalSig
     approval() {
       const state = approvals.current()
       const current = phase()
-      return state && current ? { phase: current, risky: proposalMood(state.proposal) === 'careful' } : undefined
+      return state && current ? { phase: current, risky: proposalMood(state.proposal) === 'careful', editing: state.phase === 'editing' } : undefined
     },
     approvalDoneAt: approvals.doneAt,
     subscribe(listener) {

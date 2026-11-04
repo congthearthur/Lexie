@@ -168,3 +168,28 @@ describe('setNote', () => {
     expect(setNote(thread, 'zzz', 'x')).toBe(thread)
   })
 })
+
+describe('a waiting approval is never dropped', () => {
+  const card = (phase: 'proposed' | 'editing' | 'working' | 'done' | 'denied'): ThreadMessage =>
+    message(`ap-${phase}`, { text: '', approval: { proposalId: phase, version: 1, phase, mode: 'review', eyebrow: '', title: '', fields: [], primaryLabel: null, canEdit: false, canDeny: false, mood: 'careful', failed: false } })
+
+  test('rollDay keeps an approval that is waiting, being edited or working, and drops a finished one', () => {
+    let thread = emptyThread(at(4, 23))
+    for (const phase of ['proposed', 'editing', 'working', 'done', 'denied'] as const) thread = addMessage(thread, card(phase), at(4, 23))
+    expect(rollDay(thread, at(5, 0, 5)).messages.map((m) => m.id)).toEqual(['ap-proposed', 'ap-editing', 'ap-working'])
+  })
+
+  test('the 200 message limit never drops a waiting approval, however old', () => {
+    let thread = addMessage(emptyThread(at(4, 9)), card('proposed'), at(4, 9))
+    for (let i = 0; i < MAX_THREAD_MESSAGES + 20; i += 1) thread = addMessage(thread, message(`m${i}`), at(4, 9))
+    expect(thread.messages).toHaveLength(MAX_THREAD_MESSAGES)
+    expect(thread.messages[0]?.id).toBe('ap-proposed')
+    expect(thread.messages.at(-1)?.id).toBe(`m${MAX_THREAD_MESSAGES + 19}`)
+  })
+
+  test('a finished approval is trimmed like any other message', () => {
+    let thread = addMessage(emptyThread(at(4, 9)), card('done'), at(4, 9))
+    for (let i = 0; i < MAX_THREAD_MESSAGES; i += 1) thread = addMessage(thread, message(`m${i}`), at(4, 9))
+    expect(thread.messages.some((m) => m.id === 'ap-done')).toBe(false)
+  })
+})

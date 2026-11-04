@@ -54,14 +54,14 @@ describe('withApprovals', () => {
   })
 
   test('review and editing are waiting; a risky one is flagged, a safe one is not', () => {
-    expect(withApprovals(base(), signals(proposed).s).approval()).toEqual({ phase: 'review', risky: true })
-    expect(withApprovals(base(), signals(reduceApproval(proposed, { type: 'startEdit' })).s).approval()).toEqual({ phase: 'review', risky: true })
-    expect(withApprovals(base(), signals(safe).s).approval()).toEqual({ phase: 'review', risky: false })
+    expect(withApprovals(base(), signals(proposed).s).approval()).toEqual({ phase: 'review', risky: true, editing: false })
+    expect(withApprovals(base(), signals(reduceApproval(proposed, { type: 'startEdit' })).s).approval()).toEqual({ phase: 'review', risky: true, editing: true })
+    expect(withApprovals(base(), signals(safe).s).approval()).toEqual({ phase: 'review', risky: false, editing: false })
   })
 
   test('working makes him look busy (judging) and no longer counts as waiting', () => {
     const source = withApprovals(base(), signals(working).s)
-    expect(source.approval()).toEqual({ phase: 'working', risky: true })
+    expect(source.approval()).toEqual({ phase: 'working', risky: true, editing: false })
     expect(source.judging()).toBe(true)
     expect(source.count()).toBe(0)
   })
