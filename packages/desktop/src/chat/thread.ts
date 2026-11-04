@@ -1,3 +1,5 @@
+import type { ApprovalCard } from './approvalCard'
+
 export type ChipId = 'action' | 'notNow' | 'why' | 'copy'
 
 export interface Chip {
@@ -19,6 +21,8 @@ export interface ThreadMessage {
   /** Replaces the chips once they are used up, e.g. "No longer available". */
   readonly note?: string
   readonly suggestionId?: string
+  /** An approval request shown as a card; such a message has no text. */
+  readonly approval?: ApprovalCard
   readonly streaming: boolean
 }
 
@@ -72,6 +76,10 @@ export const retireChips = (thread: Thread, id: string, note: string): Thread =>
 
 export const setNote = (thread: Thread, id: string, note: string | undefined): Thread =>
   mapMessage(thread, id, ({ note: _previous, ...rest }) => (note === undefined ? rest : { ...rest, note }))
+
+/** Swaps one message for another with the same position; unknown ids change nothing. */
+export const replaceMessage = (thread: Thread, id: string, next: ThreadMessage): Thread =>
+  mapMessage(thread, id, () => next)
 
 export const removeChip = (thread: Thread, id: string, chip: ChipId): Thread =>
   mapMessage(thread, id, (message) => ({ ...message, chips: message.chips.filter((item) => item.id !== chip) }))
