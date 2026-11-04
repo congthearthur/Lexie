@@ -59,11 +59,11 @@ const box = (page: Page, selector: string) =>
     return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
   }, selector)
 
-/** The drawn part of the head (not the svg box), in window coordinates. */
-const inkBox = (page: Page) =>
-  page.evaluate(() => {
+/** The drawn part of the head, or of another part such as the rings, in window coordinates. */
+const inkBox = (page: Page, part = 'head') =>
+  page.evaluate((name) => {
     const svg = document.querySelector<SVGSVGElement>('#face')!
-    const head = svg.querySelector<SVGGraphicsElement>('[data-part="head"]')!
+    const head = svg.querySelector<SVGGraphicsElement>(`[data-part="${name}"]`)!
     const b = head.getBBox()
     const m = head.getScreenCTM()!
     const corners = [
@@ -78,7 +78,7 @@ const inkBox = (page: Page) =>
       top: Math.min(...corners.map((c) => c.y)),
       bottom: Math.max(...corners.map((c) => c.y)),
     }
-  })
+  }, part)
 
 test('tells the app it is ready once', async ({ page }) => {
   await openNotch(page, EMBER)
@@ -136,7 +136,7 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
   await page.clock.runFor(1000)
   const ran = (await frames(page)) - before
   expect(ran).toBeGreaterThan(10)
-  expect(ran).toBeLessThanOrEqual(62) // requestAnimationFrame fires at 60 Hz; drawing is capped at 30 fps
+  expect(ran).toBeLessThanOrEqual(64) // requestAnimationFrame fires at 60 Hz (60-63 per second depending on alignment); drawing is capped at 30 fps
 })
 
 test('leaving the pill stops every frame', async ({ page }) => {
@@ -222,3 +222,30 @@ test('one click is one click', async ({ page }) => {
   await page.locator('#shape').click()
   expect((await calls(page)).click).toBe(1)
 })
+
+test('the thinking rings stay inside the pill as they spin, never cut by its edges', async ({ page }) => {
+  await openNotch(page, PILL)
+  await emit(page, 'pill', { count: 1, cutout: PILL.cutout, expression: 'thinking' })
+  await page.clock.runFor(1500)
+  for (let i = 0; i < 40; i++) {
+    await page.clock.runFor(130)
+    // each ring is checked on its own, as it is drawn (rotated) at this moment
+    const rings = await page.evaluate(() =>
+      [...document.querySelectorAll<SVGGraphicsElement>('[data-part="rings"] ellipse')].map((ring) => {
+        const b = ring.getBBox()
+        const m = ring.getScreenCTM()!
+        const pts = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) =>
+          new DOMPoint(x, y).matrixTransform(m),
+        )
+        return { top: Math.min(...pts.map((p) => p.y)), bottom: Math.max(...pts.map((p) => p.y)), left: Math.min(...pts.map((p) => p.x)), right: Math.max(...pts.map((p) => p.x)) }
+      }),
+    )
+    for (const ring of rings) {
+      expect(ring.top).toBeGreaterThanOrEqual(-0.5)
+      expect(ring.bottom).toBeLessThanOrEqual(PILL.height + 0.5)
+      expect(ring.left).toBeGreaterThanOrEqual(-0.5)
+      expect(ring.right).toBeLessThanOrEqual(PILL.cutout.left + 0.5)
+    }
+  }
+})
+

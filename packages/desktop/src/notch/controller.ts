@@ -87,6 +87,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let newSuggestionAt: number | undefined
   let lastPointer: string | undefined
   let lastReload = -Infinity
+  let reloadPending = false
   let sampler: unknown
   const expiryTimers = new Set<unknown>()
 
@@ -150,13 +151,22 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     }
   }
 
+  function reload(): void {
+    lastReload = deps.now()
+    deps.window.reload()
+  }
+
   function update(): void {
     const now = deps.now()
     const count = deps.source.count()
     const next = notchMode({ awarenessOn: deps.source.on(), paused: deps.source.paused(), suggestionCount: count })
     trackCount(count, now)
     if (next === 'hidden') {
-      if (shown) deps.window.hide()
+      if (shown) {
+        // tell the page first, so it stops animating and never flashes a stale frame when shown again
+        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null })
+        deps.window.hide()
+      }
       shown = false
       mode = next
       lastView = undefined
@@ -186,10 +196,18 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       if (shown && lastView) deps.window.send(lastView)
     },
     pageGone() {
-      const now = deps.now()
-      if (now - lastReload < RELOAD_GAP_MS) return
-      lastReload = now
-      deps.window.reload()
+      lastPointer = undefined // the new page needs the pointer again
+      if (reloadPending) return
+      const wait = lastReload + RELOAD_GAP_MS - deps.now()
+      if (wait <= 0) return reload()
+      // never drop a crash: reload as soon as the gap allows
+      reloadPending = true
+      const handle = deps.setTimer(() => {
+        expiryTimers.delete(handle)
+        reloadPending = false
+        reload()
+      }, wait)
+      expiryTimers.add(handle)
     },
     displaysChanged() {
       layoutDirty = true

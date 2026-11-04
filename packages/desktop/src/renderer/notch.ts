@@ -10,6 +10,8 @@ const PULSE_MS = 1000
 const PULSE_MIN_GAP_MS = 10_000
 const PULSE_MAX_GAP_MS = 20_000
 const EDGE_GAP = 8
+/** The rings' orbit at pill size, so they stay inside the 32 pt pill as they spin. */
+const RING_SCALE = 0.72
 
 interface TestHooks {
   random?: () => number
@@ -33,6 +35,7 @@ const count = element<HTMLElement>('#count')
 const face = createFace(faceSvg, {
   reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   random,
+  ringScale: RING_SCALE,
 })
 
 let mode: NotchView['mode'] = 'hidden'

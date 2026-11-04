@@ -19,6 +19,8 @@ export interface FaceOptions {
   readonly now?: () => number
   readonly raf?: (cb: FrameRequestCallback) => number
   readonly caf?: (id: number) => void
+  /** Shrinks the thinking rings' orbit at small sizes; 1 = the full mockup size. */
+  readonly ringScale?: number
 }
 
 const FRAME_S = 1 / 30
@@ -40,7 +42,7 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
   const now = options.now ?? (() => performance.now())
   const raf = options.raf ?? ((cb) => requestAnimationFrame(cb))
   const caf = options.caf ?? ((id) => cancelAnimationFrame(id))
-  const parts = buildHead(svg)
+  const parts = buildHead(svg, options.ringScale ?? 1)
   const behavior = createBehavior({ random: options.random ?? Math.random, reducedMotion: options.reducedMotion })
   let springs: Record<string, Spring> = Object.fromEntries(Object.entries(SPRINGS).map(([k, [v, s, d]]) => [k, createSpring(v, s, d)]))
   let expression: Expression = 'idle'

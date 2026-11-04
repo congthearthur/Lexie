@@ -51,8 +51,11 @@ function buildEye(side: 'L' | 'R', cx: number, gaze: SVGGElement, clipId: string
   return { side, cx, halo, outer, open, ring, iris, lid, arc }
 }
 
-/** Builds the head inside `svg` (viewBox -22 -2 144 82) using `#p-head` from the inlined symbol sheet. */
-export function buildHead(svg: SVGSVGElement): HeadParts {
+/**
+ * Builds the head inside `svg` (viewBox -22 -2 144 82) using `#p-head` from the inlined symbol sheet.
+ * `ringScale` shrinks the thinking rings' orbit for small sizes (the notch pill) so they are never cut off.
+ */
+export function buildHead(svg: SVGSVGElement, ringScale = 1): HeadParts {
   const id = ++uid
   svg.setAttribute('viewBox', '-22 -2 144 82')
   const defs = el('defs', {}, svg)
@@ -60,8 +63,9 @@ export function buildHead(svg: SVGSVGElement): HeadParts {
   el('ellipse', { rx: 9.8, ry: 6.9 }, el('clipPath', { id: `ec${id}` }, defs))
 
   const rings = el('g', { opacity: 0, 'data-part': 'rings' }, svg)
+  const orbit = el('g', { transform: `translate(50 38) scale(${ringScale}) translate(-50 -38)` }, rings)
   const ringEls = RING_COLOURS.map(([stroke, phase]) => ({
-    node: el('ellipse', { cx: 50, cy: 38, rx: 62, ry: 14, fill: 'none', stroke, 'stroke-width': 1, 'stroke-linecap': 'round', 'stroke-dasharray': '90 14' }, rings),
+    node: el('ellipse', { cx: 50, cy: 38, rx: 62, ry: 14, fill: 'none', stroke, 'stroke-width': 1, 'stroke-linecap': 'round', 'stroke-dasharray': '90 14' }, orbit),
     phase,
   }))
 

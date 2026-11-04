@@ -2,6 +2,7 @@ import path from 'node:path'
 import { BrowserWindow, ipcMain, screen, systemPreferences } from 'electron'
 import { CHANNELS } from './ipc'
 import { createNotchController, type NotchSource } from './notch/controller'
+import { geometryFor } from './notch/geometry'
 import type { DisplayGeometry, Notch } from './notch/layout'
 import type { DisplayReader } from './screen/displays'
 import { hardenWindow } from './security'
@@ -53,19 +54,30 @@ function createNotchWindow(): BrowserWindow {
   return window
 }
 
+/** After a failed notch read, try again this long later (until one succeeds). */
+const NOTCH_RETRY_MS = 30_000
+
 export function registerNotch(deps: NotchMainDeps): NotchMain {
   const window = createNotchWindow()
-  let notches = new Map<number, Notch | undefined>()
+  let disposed = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  // undefined until macOS has answered: "unknown" gets a safe fallback, never "no notch"
+  let notches: ReadonlyMap<number, Notch | undefined> | undefined
 
-  const refreshNotches = async (): Promise<void> => {
+  const refreshNotches = async (): Promise<boolean> => {
     const result = await deps.displays.displays()
-    if (result.ok) notches = new Map(result.displays.map((d) => [d.id, d.notch]))
+    if (disposed) return false
+    if (result.ok) {
+      notches = new Map(result.displays.map((d) => [d.id, d.notch]))
+      return true
+    }
+    clearTimeout(retry)
+    retry = setTimeout(() => void refreshNotches().then((ok) => ok && controller.displaysChanged()), NOTCH_RETRY_MS)
+    return true
   }
 
-  const displayAtPointer = (): DisplayGeometry => {
-    const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    return { bounds: display.bounds, workArea: display.workArea, notch: notches.get(display.id) ?? null }
-  }
+  const displayAtPointer = (): DisplayGeometry =>
+    geometryFor(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), notches)
 
   const controller = createNotchController({
     source: deps.source,
@@ -93,7 +105,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     if (fromNotch(event)) deps.openUltron()
   }
   const onDisplays = (): void => {
-    void refreshNotches().then(() => controller.displaysChanged())
+    void refreshNotches().then((alive) => alive && controller.displaysChanged())
   }
   ipcMain.on(CHANNELS.notchReady, onReady)
   ipcMain.on(CHANNELS.notchClick, onClick)
@@ -104,10 +116,12 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const unsubscribe = deps.source.subscribe(() => controller.update())
 
   void window.loadFile(deps.rendererFile('notch.html'))
-  void refreshNotches().then(() => controller.update())
+  void refreshNotches().then((alive) => alive && controller.update())
 
   return {
     dispose() {
+      disposed = true
+      clearTimeout(retry)
       unsubscribe()
       controller.dispose()
       ipcMain.off(CHANNELS.notchReady, onReady)

@@ -92,12 +92,23 @@ describe('the indicator tells the truth', () => {
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
-  test('turning awareness off hides the window', () => {
+  test('turning awareness off tells the page first, then hides the window', () => {
     const { controller, window, state } = setup()
     controller.update()
     state.on = false
     controller.update()
     expect(window.calls.at(-1)).toBe('hide')
+    expect(window.sent.at(-1)?.mode).toBe('hidden')
+  })
+
+  test('coming back after being hidden sends a fresh view', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    state.on = false
+    controller.update()
+    state.on = true
+    controller.update()
+    expect(window.sent.at(-1)?.mode).toBe('ember')
   })
 
   test('paused shows the dim ember', () => {
@@ -163,14 +174,32 @@ describe('the page', () => {
   })
 
   test('is reloaded after a crash, at most once every 10 seconds', () => {
-    const { controller, window, advance } = setup()
+    const { controller, window } = setup()
     controller.update()
     controller.pageGone()
     controller.pageGone()
     expect(window.calls.filter((c) => c === 'reload')).toHaveLength(1)
-    advance(10_000)
+  })
+
+  test('a second crash soon after is not dropped: the reload waits, then happens', () => {
+    const { controller, window, advance } = setup()
+    controller.update()
     controller.pageGone()
+    advance(3000)
+    controller.pageGone()
+    expect(window.calls.filter((c) => c === 'reload')).toHaveLength(1)
+    advance(7000)
     expect(window.calls.filter((c) => c === 'reload')).toHaveLength(2)
+  })
+
+  test('after a reload the pointer is sent again even if it did not move', () => {
+    const { controller, window, advance } = setup({ count: 1 })
+    controller.update()
+    advance(POINTER_SAMPLE_MS)
+    const before = window.pointers.length
+    controller.pageGone()
+    advance(POINTER_SAMPLE_MS)
+    expect(window.pointers.length).toBe(before + 1)
   })
 })
 
