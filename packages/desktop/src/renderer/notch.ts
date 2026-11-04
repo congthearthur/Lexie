@@ -154,8 +154,8 @@ function schedulePulse(): void {
 }
 
 const systemReducedMotion = (): boolean => reducedMotion.matches
-/** Only paused is calm; every other state he is fully alive (blinks, glances, moods, following the pointer). */
-const isCalm = (view: NotchView): boolean => view.mode === 'paused' && view.surface === 'rest'
+/** At rest he is calm (blinking only) when nothing is being read yet or he is paused; otherwise he is fully alive. */
+const isCalm = (view: NotchView): boolean => view.calm && view.surface === 'rest'
 
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'

@@ -12,6 +12,7 @@ function base(extra: Partial<{ on: boolean; paused: boolean; count: number; titl
     judging: () => false,
     cappedSince: () => undefined,
     peekTitle: () => state.title,
+    calm: () => false,
     subscribe: () => () => {},
   }
 }
@@ -28,6 +29,11 @@ describe('withNotice', () => {
   test('the peek line says Ultron has a quick hello', () => {
     expect(withNotice(base({ title: 'Summarise this' }), notice(true)).peekTitle()).toBe(NOTICE_PEEK)
     expect(NOTICE_PEEK).toBe('Ultron has a quick hello')
+  })
+
+  test('while the hello is pending he is calm: nothing is being read yet', () => {
+    expect(withNotice(base(), notice(true)).calm()).toBe(true)
+    expect(withNotice(base(), notice(false)).calm()).toBe(false)
   })
 
   test('with nothing pending it is the plain awareness source', () => {

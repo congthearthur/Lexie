@@ -16,7 +16,7 @@ const external: DisplayGeometry = {
 }
 
 function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { count?: number; reduced?: boolean; title?: string } = {}) {
-  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, approval: undefined as { phase: 'review' | 'working'; risky: boolean; editing: boolean } | undefined, approvalDoneAt: undefined as number | undefined, ...start }
+  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, approval: undefined as { phase: 'review' | 'working'; risky: boolean; editing: boolean } | undefined, approvalDoneAt: undefined as number | undefined, calm: false, ...start }
   let clock = 0
   let display = macbook
   let cursor = { x: 700, y: 400 }
@@ -44,6 +44,7 @@ function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { 
     peekTitle: () => state.title,
     approval: () => state.approval,
     approvalDoneAt: () => state.approvalDoneAt,
+    calm: () => state.calm,
     subscribe: () => () => {},
   }
   const controller = createNotchController({
@@ -292,7 +293,7 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
+  const base = { mode: 'pill' as const, count: 1, judging: false, calm: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
   test('careful (a risky approval waiting) sits between angry and happy', () => {
     expect(buildNotchView({ ...base, careful: true }).expression).toBe('annoyed')
     expect(buildNotchView({ ...base, careful: true, msSinceNewSuggestion: 0 }).expression).toBe('annoyed')
@@ -321,7 +322,7 @@ describe('buildNotchView', () => {
   })
 
   test('carries only mode, count, expression, cutout and the surface state, never suggestion text beyond the peek line', () => {
-    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['count', 'cutout', 'expression', 'focusInput', 'mode', 'peekText', 'pinned', 'shoulders', 'surface'])
+    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['calm', 'count', 'cutout', 'expression', 'focusInput', 'mode', 'peekText', 'pinned', 'shoulders', 'surface'])
   })
 })
 
@@ -539,7 +540,7 @@ describe('poking him', () => {
     controller.update()
     controller.surfaceEvent({ type: 'click' })
     controller.poke()
-    expect(window.sent.at(-1)?.expression).toBe('auto')
+    expect(window.sent.at(-1)?.expression).toBe('idle') // calm and neutral while paused, not angry
   })
 
   test('poking twice restarts the 2.5 seconds', () => {
@@ -586,5 +587,54 @@ describe('editing a draft', () => {
     controller.update()
     controller.surfaceEvent({ type: 'escape' })
     expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+})
+
+describe('calm: nothing is being read yet (the first hello is pending) or he is paused', () => {
+  test('a calm notch shows a fixed neutral face, and says calm to the page', () => {
+    const { controller, window, state, advance } = setup({ count: 1 })
+    state.calm = true
+    advance(10_000) // past the "new suggestion" happy moment
+    controller.update()
+    expect(window.sent.at(-1)).toMatchObject({ calm: true, expression: 'idle', surface: 'rest' })
+  })
+
+  test('a calm notch does not follow the pointer at rest, but does once he is peeked at or opened', () => {
+    const { controller, window, state, advance, moveCursor } = setup({ count: 1 })
+    state.calm = true
+    controller.update()
+    moveCursor(1200, 300)
+    advance(1000)
+    expect(window.pointers).toHaveLength(0)
+    controller.surfaceEvent({ type: 'click' })
+    moveCursor(1000, 200)
+    advance(POINTER_SAMPLE_MS * 2)
+    expect(window.pointers.length).toBeGreaterThan(0)
+  })
+
+  test('paused is calm too', () => {
+    const { controller, window } = setup({ paused: true })
+    controller.update()
+    expect(window.sent.at(-1)).toMatchObject({ calm: true, expression: 'idle' })
+  })
+
+  test('thinking, angry and careful still win over calm', () => {
+    const { controller, window, state } = setup()
+    state.calm = true
+    state.judging = true
+    controller.update()
+    expect(window.sent.at(-1)?.expression).toBe('thinking')
+    state.judging = false
+    state.approval = { phase: 'review', risky: true, editing: false }
+    controller.update()
+    expect(window.sent.at(-1)?.expression).toBe('annoyed')
+  })
+
+  test('not calm is unchanged: alive and following the pointer', () => {
+    const { controller, window, advance } = setup()
+    controller.update()
+    advance(POINTER_SAMPLE_MS)
+    expect(window.sent.at(-1)).toMatchObject({ calm: false, expression: 'auto' })
+    expect(window.pointers.length).toBeGreaterThan(0)
   })
 })

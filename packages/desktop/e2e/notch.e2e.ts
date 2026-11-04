@@ -78,7 +78,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
 
 const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
   page.evaluate(
-    ([m, x]) => (window as unknown as { __emit: (v: unknown) => void }).__emit({ mode: m, count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput: 0, ...x }),
+    ([m, x]) => (window as unknown as { __emit: (v: unknown) => void }).__emit({ mode: m, count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput: 0, calm: false, ...x }),
     [mode, extra] as const,
   )
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
@@ -214,7 +214,7 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
 
 test('paused: he is calm, blinking only', async ({ page }) => {
   await openNotch(page, EMBER)
-  await emit(page, 'paused', { cutout: EMBER.cutout })
+  await emit(page, 'paused', { cutout: EMBER.cutout, calm: true }) // the app always sends paused as calm
   const before = await frames(page)
   await page.clock.runFor(3000)
   expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
@@ -1029,4 +1029,22 @@ test('hello: it only counts while it is actually in view in the thread', async (
   await page.evaluate(() => ((document.querySelector('#thread') as HTMLElement).scrollTop = 0))
   await page.clock.runFor(READ_MS + 200)
   expect((await calls(page)).notices).toBe(1)
+})
+
+
+test('calm: the page shows him blinking only, a neutral face, not dimmed', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'pill', { count: 1, cutout: EMBER.cutout, calm: true, expression: 'idle' })
+  const before = await frames(page)
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two; alive would be about 180
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#face')!).opacity))).toBe(1)
+})
+
+test('calm: once the panel is open he comes alive again', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH, calm: true, expression: 'idle' })
+  const before = await frames(page)
+  await page.clock.runFor(1000)
+  expect((await frames(page)) - before).toBeGreaterThan(10)
 })

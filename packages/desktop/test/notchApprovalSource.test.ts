@@ -19,6 +19,7 @@ function base(extra: Partial<{ on: boolean; paused: boolean; count: number; judg
     judging: () => state.judging,
     cappedSince: () => undefined,
     peekTitle: () => state.title,
+    calm: () => false,
     subscribe: () => () => {},
   }
 }
@@ -89,6 +90,12 @@ describe('withApprovals', () => {
     stop()
     s.onPublish(done)
     expect(calls).toBe(2)
+  })
+
+  test('calm passes through, except that a waiting approval wakes him up', () => {
+    const calmBase: Base = { ...base(), calm: () => true }
+    expect(withApprovals(calmBase, signals(undefined).s).calm()).toBe(true)
+    expect(withApprovals(calmBase, signals(proposed).s).calm()).toBe(false)
   })
 
   test('it keeps hearing the awareness source too', () => {

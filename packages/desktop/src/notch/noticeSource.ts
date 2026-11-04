@@ -17,6 +17,8 @@ export function withNotice(
     paused: () => awareness.paused() && !notice.pending(),
     count: () => awareness.count() + (notice.pending() ? 1 : 0),
     judging: awareness.judging,
+    // nothing is being read yet, so he should look calm rather than awake
+    calm: () => awareness.calm() || notice.pending(),
     cappedSince: awareness.cappedSince,
     peekTitle: () => (notice.pending() ? NOTICE_PEEK : awareness.peekTitle()),
     subscribe(listener) {

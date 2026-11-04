@@ -19,6 +19,8 @@ export interface NotchView {
   /** Where nothing may be drawn (no pixels there); null on displays without a notch. */
   readonly cutout: Cutout | null
   readonly surface: Surface
+  /** At rest he is calm (a fixed neutral face, only blinking): nothing is being read yet, or he is paused. */
+  readonly calm: boolean
   /** Which sides flare into the top edge of the screen with the inward curve. */
   readonly shoulders: { readonly left: boolean; readonly right: boolean }
   readonly pinned: boolean
