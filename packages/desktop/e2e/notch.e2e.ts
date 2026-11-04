@@ -1083,6 +1083,15 @@ test('asleep: his eyes are half closed under heavy lids', async ({ page }) => {
   expect(yRight).toBeGreaterThan(1)
 })
 
+test('asleep: his head droops and tilts, the "nodding off" pose', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.clock.runFor(1200)
+  const head = await page.evaluate(() => document.querySelector('#face [data-part="head"]')!.getAttribute('transform'))
+  expect(head).toContain('rotate(-6.00)')
+  expect(head).toMatch(/translate\(0\.00 3\.\d\d\)/)
+})
+
 test('asleep: he only breathes slowly (a compositor animation), draws no frames and does not blink', async ({ page }) => {
   await openNotch(page, EMBER)
   await emit(page, 'asleep', sleeping())
@@ -1101,6 +1110,13 @@ test('asleep: one "z" floats up now and then, near his head', async ({ page }) =
   const face = await box(page, '#face')
   expect(Math.abs(z.left - face.right)).toBeLessThan(40)
   expect(z.right).toBeLessThanOrEqual(EMBER.cutout.left) // never over the camera
+  // ...and not at the far end of its drift either
+  await page.evaluate(() => {
+    const animation = document.querySelector('#zzz')!.getAnimations()[0]!
+    animation.pause()
+    animation.currentTime = 7900
+  })
+  expect((await box(page, '#zzz')).right).toBeLessThanOrEqual(EMBER.cutout.left)
 })
 
 test('asleep: under reduced motion there is no breathing and no z', async ({ page }) => {

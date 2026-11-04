@@ -185,7 +185,7 @@ function render(view: NotchView): void {
     face.drive(view.expression)
   }
   face.setReducedMotion(systemReducedMotion() || isCalm(view))
-  if (mode !== 'hidden' || isOpen) face.start() // (asleep: blink-free and snapped, so no frames are drawn)
+  if (mode !== 'hidden' || isOpen) face.start() // (asleep: no blinks and a snapped pose, so the slow tick draws nothing)
   else face.stop()
   panel.setPinned(view.pinned)
   syncNoticeTimer()

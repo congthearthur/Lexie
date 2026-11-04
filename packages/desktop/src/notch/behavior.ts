@@ -87,7 +87,8 @@ export function createBehavior(deps: BehaviorDeps): Behavior {
     current = name
     if (name === 'annoyed') nextRoll = now + FIRST_ROLL
     const events: BehaviorEvent[] = [{ type: 'expression', name }]
-    if (!deps.reducedMotion && !pointerActive(now)) events.push(aim(0, 0, now))
+    // calm (reduced motion) keeps the expression's resting pose too: the page snaps it in, nothing glides
+    if (deps.reducedMotion || !pointerActive(now)) events.push(aim(0, 0, now))
     return events
   }
 

@@ -168,14 +168,18 @@ describe('the personality cycle', () => {
 })
 
 describe('reduced motion', () => {
-  test('only blinks and expression changes, no glances, rolls, head moves or cycling', () => {
+  test('only blinks and expression changes: no glances, rolls, pointer following or cycling, just the one resting pose', () => {
     const b = createBehavior({ random: seeded(31), reducedMotion: true })
     b.pointer({ dx: 1, dy: 1 }, 0)
     b.drive('annoyed', 0)
     const events = run(b, 0, 40, 1 / 30)
     const types = new Set(events.map((e) => e.type))
-    expect([...types].sort()).toEqual(['blinkClose', 'blinkOpen', 'expression'])
+    expect([...types].sort()).toEqual(['blinkClose', 'blinkOpen', 'expression', 'gaze', 'head'])
     expect(of(events, 'expression')).toHaveLength(1)
+    // the pointer is ignored and nothing wanders: the single gaze and head move are the expression's resting pose
+    expect(of(events, 'gaze')).toHaveLength(1)
+    expect(of(events, 'head')).toHaveLength(1)
+    expect(of(events, 'gaze')[0]).toMatchObject({ x: 0, y: 0.8 })
   })
 })
 
@@ -203,5 +207,27 @@ describe('asleep', () => {
     run(b, 0, 5)
     b.drive('auto', 5)
     expect(of(run(b, 5, 30), 'blinkClose').length).toBeGreaterThan(0)
+  })
+})
+
+describe('an expression keeps its resting pose even when he is calm (reduced motion)', () => {
+  test('sleepy: the droop and the tilt are sent, and the eyes settle downwards', () => {
+    const b = createBehavior({ random: seeded(3), reducedMotion: true })
+    b.drive('sleepy', 0)
+    const events = run(b, 0, 1)
+    const head = of(events, 'head').at(-1)!
+    expect(head.roll).toBeCloseTo(-6, 6)
+    expect(head.y).toBeCloseTo(3 + 0.8 * 0.35, 6)
+    expect(of(events, 'gaze').at(-1)).toMatchObject({ x: 0, y: 0.8 })
+  })
+
+  test('but calm still means nothing wanders: no glances, no mood cycle, no pointer following', () => {
+    const b = createBehavior({ random: seeded(3), reducedMotion: true })
+    b.drive('idle', 0)
+    b.pointer({ dx: 1, dy: 1 }, 0.1)
+    const events = run(b, 0, 30)
+    expect(of(events, 'expression').map((e) => e.name)).toEqual(['idle'])
+    for (const gaze of of(events, 'gaze')) expect(gaze).toMatchObject({ x: 0, y: 0 }) // only the settling one
+    expect(of(events, 'gaze').length).toBeLessThanOrEqual(1)
   })
 })

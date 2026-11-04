@@ -300,8 +300,11 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       syncSampling()
       return
     }
-    // an open panel can stay on screen while awareness is off (the hotkey); it lays out as the ear
-    calm = next === 'paused' || next === 'asleep' || deps.source.calm()
+    // `hidden` is only the page's state before it has been told anything: with awareness off the bar stays
+    // and he sleeps (mode `asleep`), so the hide branch above is a fallback that no longer runs. The layout
+    // is the same shape in every mode.
+    // asleep he is only calm at rest: peeking or opening the panel wakes him
+    calm = next === 'paused' || deps.source.calm() || (next === 'asleep' && surfaceState.surface === 'rest')
     show(next === 'hidden' ? 'ember' : next)
     syncFocus()
     mode = next

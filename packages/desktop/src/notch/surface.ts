@@ -21,7 +21,8 @@ const OPEN: SurfaceState = { surface: 'open', pinned: false }
 
 /**
  * How far the notch has grown. Returns the same object when nothing changes.
- * `visible` is whether the notch is showing at all (awareness on); only the hotkey may open it when it is not.
+ * `visible` is whether the notch is on screen at all. With awareness off he still is (asleep), so it is only false
+ * before the first view; only the hotkey may open it then.
  */
 export function reduceSurface(state: SurfaceState, event: SurfaceEvent, context: { readonly visible: boolean }): SurfaceState {
   const isOpen = state.surface === 'open'

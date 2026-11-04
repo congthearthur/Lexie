@@ -423,8 +423,7 @@ describe('the open panel', () => {
     controller.update()
     controller.surfaceEvent({ type: 'hotkey' })
     expect(window.calls).toEqual(['bounds 555,361', 'showInactive', 'bounds 520,432', 'focusable true', 'focus'])
-    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'open' })
-    expect(window.sent.at(-1)?.expression).not.toBe('sleepy') // awake while the chat is open
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'open', calm: false, expression: 'auto' }) // awake while the chat is open
     controller.surfaceEvent({ type: 'hotkey' })
     expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'rest', expression: 'sleepy' })
     expect(window.calls.slice(-2)).toEqual(['bounds 555,361', 'focusable false'])
@@ -658,8 +657,7 @@ describe('asleep', () => {
     controller.update()
     moveCursor(840, 10)
     advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
-    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'peek' })
-    expect(window.sent.at(-1)?.expression).not.toBe('sleepy')
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'peek', calm: false, expression: 'auto' })
     moveCursor(850, 14)
     advance(POINTER_SAMPLE_MS * 3)
     expect(window.pointers.length).toBeGreaterThan(0)
