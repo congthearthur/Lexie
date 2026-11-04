@@ -11,6 +11,8 @@ export interface AskAuditEntry {
   readonly usedScreen?: boolean
   /** Whether the screen went to the model as read text or as a picture. */
   readonly screenSource?: 'text' | 'image'
+  /** Set when the model call only rewrote a draft (Revise), so "what I did today" does not call it a question. */
+  readonly purpose?: 'revise'
 }
 
 export interface ApprovalAuditEntry {
@@ -63,6 +65,7 @@ function askRecord(entry: AskAuditEntry) {
     ...(entry.errorKind === undefined ? {} : { errorKind: entry.errorKind }),
     ...(entry.usedScreen === undefined ? {} : { usedScreen: entry.usedScreen }),
     ...(entry.screenSource === undefined ? {} : { screenSource: entry.screenSource }),
+    ...(entry.purpose === undefined ? {} : { purpose: entry.purpose }),
   }
 }
 

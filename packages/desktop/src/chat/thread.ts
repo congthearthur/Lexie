@@ -1,3 +1,5 @@
+import type { ApprovalCard } from './approvalCard'
+
 export type ChipId = 'action' | 'notNow' | 'why' | 'copy'
 
 export interface Chip {
@@ -19,6 +21,8 @@ export interface ThreadMessage {
   /** Replaces the chips once they are used up, e.g. "No longer available". */
   readonly note?: string
   readonly suggestionId?: string
+  /** An approval request shown as a card; such a message has no text. */
+  readonly approval?: ApprovalCard
   readonly streaming: boolean
 }
 
@@ -39,11 +43,26 @@ export function dayKey(now: number): string {
 
 export const emptyThread = (now: number): Thread => ({ day: dayKey(now), messages: [] })
 
-/** A new local day starts empty, except for an answer that is still streaming in. */
+const WAITING_PHASES: ReadonlySet<string> = new Set(['proposed', 'editing', 'approved', 'working'])
+
+/** An approval the user still has to answer (or that is being carried out) must never leave the chat. */
+const isLiveApproval = (message: ThreadMessage): boolean => message.approval !== undefined && WAITING_PHASES.has(message.approval.phase)
+
+/** A new local day starts empty, except for an answer still streaming in and an approval still waiting. */
 export function rollDay(thread: Thread, now: number): Thread {
   const day = dayKey(now)
   if (thread.day === day) return thread
-  return { day, messages: thread.messages.filter((message) => message.streaming) }
+  return { day, messages: thread.messages.filter((message) => message.streaming || isLiveApproval(message)) }
+}
+
+/** The newest MAX_THREAD_MESSAGES, plus any approval that is still live however old. */
+function trim(messages: readonly ThreadMessage[]): readonly ThreadMessage[] {
+  if (messages.length <= MAX_THREAD_MESSAGES) return messages
+  const live = messages.filter(isLiveApproval)
+  const room = Math.max(0, MAX_THREAD_MESSAGES - live.length)
+  const others = messages.filter((message) => !isLiveApproval(message))
+  const newest = new Set(room === 0 ? [] : others.slice(-room))
+  return messages.filter((message) => isLiveApproval(message) || newest.has(message))
 }
 
 const mapMessage = (thread: Thread, id: string, change: (message: ThreadMessage) => ThreadMessage): Thread => {
@@ -53,7 +72,7 @@ const mapMessage = (thread: Thread, id: string, change: (message: ThreadMessage)
 
 export function addMessage(thread: Thread, message: ThreadMessage, now: number): Thread {
   const rolled = rollDay(thread, now)
-  return { ...rolled, messages: [...rolled.messages, message].slice(-MAX_THREAD_MESSAGES) }
+  return { ...rolled, messages: trim([...rolled.messages, message]) }
 }
 
 export const appendText = (thread: Thread, id: string, text: string): Thread =>
@@ -72,6 +91,10 @@ export const retireChips = (thread: Thread, id: string, note: string): Thread =>
 
 export const setNote = (thread: Thread, id: string, note: string | undefined): Thread =>
   mapMessage(thread, id, ({ note: _previous, ...rest }) => (note === undefined ? rest : { ...rest, note }))
+
+/** Swaps one message for another with the same position; unknown ids change nothing. */
+export const replaceMessage = (thread: Thread, id: string, next: ThreadMessage): Thread =>
+  mapMessage(thread, id, () => next)
 
 export const removeChip = (thread: Thread, id: string, chip: ChipId): Thread =>
   mapMessage(thread, id, (message) => ({ ...message, chips: message.chips.filter((item) => item.id !== chip) }))

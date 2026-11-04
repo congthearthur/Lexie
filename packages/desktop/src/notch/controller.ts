@@ -27,6 +27,10 @@ export interface NotchSource {
   readonly cappedSince: () => number | undefined
   /** The newest waiting suggestion's title, for the peek line. */
   readonly peekTitle: () => string | undefined
+  /** The approval on screen, if any: waiting for the user, or being carried out. */
+  readonly approval: () => { readonly phase: 'review' | 'working'; readonly risky: boolean; readonly editing: boolean } | undefined
+  /** When an approval last finished successfully, so he can look happy for a moment. */
+  readonly approvalDoneAt: () => number | undefined
   /** Store changes, settings changes, and a slow tick while awareness is on. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -61,6 +65,8 @@ export interface NotchController {
   pageGone(): void
   displaysChanged(): void
   surfaceEvent(event: SurfaceEvent): void
+  /** The user poked his head three times: he is angry for a moment (the one angry reaction besides the spending cap). */
+  poke(): void
   dispose(): void
 }
 
@@ -68,7 +74,11 @@ export interface ViewInput {
   readonly mode: NotchMode
   readonly count: number
   readonly judging: boolean
+  /** A risky approval is waiting for the user: the careful look. */
+  readonly careful: boolean
+  readonly msSincePoked: number | undefined
   readonly msSinceNewSuggestion: number | undefined
+  readonly msSinceApprovalDone: number | undefined
   readonly msSinceCapped: number | undefined
   readonly cutout: Cutout | null
   readonly surface: Surface
@@ -83,11 +93,13 @@ export function buildNotchView(input: ViewInput): NotchView {
   const recent = (ms: number | undefined, limit: number): boolean => ms !== undefined && ms < limit
   const expression = input.judging
     ? 'thinking'
-    : recent(input.msSinceCapped, CAPPED_ANGRY_MS)
+    : recent(input.msSinceCapped, CAPPED_ANGRY_MS) || recent(input.msSincePoked, CAPPED_ANGRY_MS)
       ? 'angry'
-      : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS)
-        ? 'happy'
-        : 'auto'
+      : input.careful
+        ? 'annoyed'
+        : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
+          ? 'happy'
+          : 'auto'
   return {
     mode: input.mode,
     count: input.count,
@@ -121,6 +133,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let lastCount = 0
   let newSuggestionAt: number | undefined
   let lastPointer: string | undefined
+  let pokedAt: number | undefined
   let lastReload = -Infinity
   let reloadPending = false
   let sampler: unknown
@@ -138,8 +151,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   }
 
   const isVisible = (): boolean => mode !== 'hidden'
-  /** The head follows the pointer whenever it is on screen as the pill, the peek or the panel. */
-  const tracksFace = (): boolean => mode === 'pill' || surfaceState.surface !== 'rest'
+  /** The head follows the pointer whenever he is alive on screen: resting, peeking or open. Paused he is calm. */
+  const tracksFace = (): boolean => mode === 'pill' || mode === 'ember' || surfaceState.surface !== 'rest'
 
   function sendPointer(at: { readonly x: number; readonly y: number }): void {
     if (!layout || !tracksFace() || deps.reducedMotion()) return
@@ -211,6 +224,18 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     return elapsed
   }
 
+  function msSincePoked(now: number): number | undefined {
+    return pokedAt === undefined ? undefined : now - pokedAt
+  }
+
+  function msSinceApprovalDone(now: number): number | undefined {
+    const at = deps.source.approvalDoneAt()
+    if (at === undefined) return undefined
+    const elapsed = now - at
+    if (elapsed < JUST_SUGGESTED_MS && lastView?.expression !== 'happy') later(JUST_SUGGESTED_MS - elapsed)
+    return elapsed
+  }
+
   /** The panel looks the same in every mode, so a mode change must not move it. */
   const keyFor = (next: Exclude<NotchMode, 'hidden'>): string =>
     surfaceState.surface === 'open' ? 'open' : `${next}/${surfaceState.surface}`
@@ -271,6 +296,9 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       mode,
       count,
       judging: deps.source.judging(),
+      msSincePoked: msSincePoked(now),
+      careful: deps.source.approval()?.phase === 'review' && deps.source.approval()?.risky === true,
+      msSinceApprovalDone: msSinceApprovalDone(now),
       msSinceNewSuggestion: newSuggestionAt === undefined ? undefined : now - newSuggestionAt,
       msSinceCapped: msSinceCapped(now),
       cutout: layout?.cutout ?? null,
@@ -288,6 +316,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   }
 
   function surfaceEvent(event: SurfaceEvent): void {
+    // clicking elsewhere must not throw away a draft the user is in the middle of editing
+    if (event.type === 'blur' && deps.source.approval()?.editing === true) return
     const next = reduceSurface(surfaceState, event, { visible: isVisible() })
     if (next === surfaceState) return
     if (event.type === 'hotkey' && next.surface === 'open') focusInput += 1
@@ -299,6 +329,12 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   return {
     update,
     surfaceEvent,
+    poke() {
+      if (mode === 'paused' || surfaceState.surface !== 'open') return // only the open panel can poke him
+      pokedAt = deps.now()
+      later(CAPPED_ANGRY_MS)
+      update()
+    },
     pageReady() {
       if (shown && lastView) deps.window.send(lastView)
     },

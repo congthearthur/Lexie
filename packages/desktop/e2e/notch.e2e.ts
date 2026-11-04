@@ -6,12 +6,12 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const notchUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'notch.html')).href
 const shotDir = path.join(here, 'screenshots')
 
-// The owner's real notch: the window is 38 x 32 for the ember (12 over the camera) and 329 x 32 for the pill.
-const EMBER = { width: 38, height: 32, cutout: { left: 0, width: 12, height: 32 } }
+// The owner's real notch (without shoulders): at rest the window is the same 329 x 32 two-wing shape, with the dot or the count in the right wing.
+const EMBER = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 const PILL = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 // With shoulders (16 each side): the peek is 411 x 58, the open panel 432 x 430, both over the same 179-wide camera.
 const PEEK = { width: 411, height: 58, cutout: { left: 116, width: 179, height: 32 } }
-const OPEN = { width: 432, height: 430, cutout: { left: 126, width: 179, height: 32 } }
+const OPEN = { width: 432, height: 470, cutout: { left: 126, width: 179, height: 32 } }
 const BOTH = { left: true, right: true }
 
 type Mode = 'hidden' | 'ember' | 'paused' | 'pill'
@@ -33,7 +33,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -49,6 +49,21 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) =>
         (w.__calls as { asks: unknown[] }).asks.push({ text, includeScreen, forcePicture }),
       cancelAsk: () => ((w.__calls as { cancels: number }).cancels += 1),
+      approvalEvent: (id: string, event: unknown) => (w.__calls as { approvals: unknown[] }).approvals.push([id, event]),
+      getDay: async () => {
+        ;(w.__calls as { days: number }).days += 1
+        if (w.__dayFails) throw new Error('read failed')
+        return (w.__day as unknown) ?? { entries: [], spentUsd: 0, pausedUntil: null }
+      },
+      poke: () => ((w.__calls as { pokes: number }).pokes += 1),
+      pause: (option: string) => (w.__calls as { pauses: unknown[] }).pauses.push(option),
+      resume: () => ((w.__calls as { resumes: number }).resumes += 1),
+      openSettings: () => ((w.__calls as { settings: number }).settings += 1),
+      revise: async (request: unknown) => {
+        ;(w.__calls as { revises: unknown[] }).revises.push(request)
+        if (w.__reviseGate) await (w.__reviseGate as Promise<void>)
+        return (w.__reviseReply as unknown) ?? { ok: true, text: 'Revised text' }
+      },
       escape: () => ((w.__calls as { escapes: number }).escapes += 1),
       togglePin: () => ((w.__calls as { pins: number }).pins += 1),
     }
@@ -67,9 +82,10 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number } }).__calls,
   )
-type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean }
+type Card = Record<string, unknown>
+type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
 const thread = (page: Page, messages: Msg[]) =>
   page.evaluate((m) => (window as unknown as { __emitThread: (t: unknown) => void }).__emitThread({ messages: m }), messages)
 const msg = (id: string, from: Msg['from'], text: string, extra: Partial<Msg> = {}): Msg => ({ id, from, text, at: 1_000_000, chips: [], streaming: false, ...extra })
@@ -107,18 +123,51 @@ test('tells the app it is ready once', async ({ page }) => {
   expect((await calls(page)).ready).toBe(1)
 })
 
-test('ember: the dot sits in the ear, outside the camera, and nothing animates', async ({ page }) => {
+test('ember: his head on the left, the dot on the right, both outside the camera, and he is alive', async ({ page }) => {
   await openNotch(page, EMBER)
   await emit(page, 'ember', { cutout: EMBER.cutout })
   await expect(page.locator('#ember')).toBeVisible()
-  await expect(page.locator('#face')).toBeHidden()
+  await expect(page.locator('#face')).toBeVisible()
+  await expect(page.locator('#count')).toBeHidden()
   const dot = await box(page, '#ember')
-  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.width)
+  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.left + EMBER.cutout.width)
   expect(dot.right).toBeLessThanOrEqual(EMBER.width)
+  expect((await box(page, '#face')).right).toBeLessThanOrEqual(EMBER.cutout.left)
   const before = await frames(page)
-  await page.clock.runFor(3000)
-  expect((await frames(page)) - before).toBe(0)
+  await page.clock.runFor(1000)
+  const ran = (await frames(page)) - before
+  expect(ran).toBeGreaterThan(10) // he moves continuously, capped at 30 drawings a second
+  expect(ran).toBeLessThanOrEqual(64)
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+})
+
+test('ember: his eyes follow the pointer too', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'ember', { cutout: EMBER.cutout })
+  await page.evaluate(() => (window as unknown as { __emitPointer: (o: unknown) => void }).__emitPointer({ dx: 1, dy: 0 }))
+  await page.clock.runFor(600)
+  const gaze = await page.evaluate(() => document.querySelector('#face [data-part="gaze"]')!.getAttribute('transform'))
+  expect(gaze).not.toBe('translate(0.00 0.00)')
+})
+
+test('every resting shape has a round bottom-left and bottom-right corner, like the real notch', async ({ page }) => {
+  await openNotch(page, EMBER)
+  for (const mode of ['ember', 'paused', 'pill'] as const) {
+    await emit(page, mode, { cutout: EMBER.cutout, count: mode === 'pill' ? 2 : 0 })
+    const radii = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('#shape')!)
+      return [style.borderBottomLeftRadius, style.borderBottomRightRadius]
+    })
+    expect(radii[0], mode).toBe(radii[1])
+    expect(parseFloat(radii[0]!), mode).toBeGreaterThanOrEqual(14)
+  }
+})
+
+test('paused: the head and the dot are dim', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#face')!).opacity))).toBeLessThan(0.6)
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#ember')!).opacity))).toBeLessThan(0.6)
 })
 
 test('ember: a short pulse comes now and then and goes away again', async ({ page }) => {
@@ -161,15 +210,12 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
   expect(ran).toBeLessThanOrEqual(64) // requestAnimationFrame fires at 60 Hz (60-63 per second depending on alignment); drawing is capped at 30 fps
 })
 
-test('leaving the pill stops every frame', async ({ page }) => {
-  await openNotch(page, PILL)
-  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
-  await page.clock.runFor(500)
-  await emit(page, 'ember', { cutout: EMBER.cutout })
-  await page.clock.runFor(100)
+test('paused: he is calm, blinking only', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
   const before = await frames(page)
-  await page.clock.runFor(2000)
-  expect((await frames(page)) - before).toBe(0)
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
 })
 
 test('the head never leaves the window or crosses the camera, in any expression', async ({ page }) => {
@@ -360,18 +406,18 @@ test('peek: with nothing waiting it says Click to talk and shows no count', asyn
   await expect(page.locator('#face')).toBeVisible()
 })
 
-test('open: header icons, the head with his name under the camera, the thread and the Message box', async ({ page }) => {
+test('open: header icons, the head under the camera, the thread and the Message box', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await expect(page.locator('#panel')).toBeVisible()
   for (const id of ['#home', '#suggestions', '#voice', '#pin']) await expect(page.locator(id)).toBeVisible()
   await expect(page.locator('#voice')).toBeDisabled()
-  await expect(page.locator('#tag')).toHaveText('Ultron')
+  await expect(page.locator('#tag')).toHaveCount(0) // no name label under the head
   await expect(page.locator('#ask-input')).toHaveAttribute('placeholder', 'Message Ultron')
   const face = await box(page, '#face')
   expect(face.top).toBeGreaterThanOrEqual(OPEN.cutout.height)
   expect(Math.abs((face.left + face.right) / 2 - OPEN.width / 2)).toBeLessThan(3)
-  expect(await overlapsCutout(page, '#face, #tag, #home, #suggestions, #voice, #pin, #thread, #ask', OPEN.cutout)).toBe(false)
+  expect(await overlapsCutout(page, '#face, #home, #suggestions, #voice, #pin, #thread, #ask-form', OPEN.cutout)).toBe(false)
 })
 
 test('open: both shoulders are drawn, and only the sides that have one', async ({ page }) => {
@@ -499,11 +545,15 @@ test('open: screenshot of the panel', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await thread(page, [
-    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview', chips: SUGGESTION_CHIPS }),
+    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview' }),
+    msg('b', 'me', 'Summarise', { at: 1_000_500 }),
+    msg('c', 'ultron', "Here's the short version:\n• Revenue up 12% on the quarter\n• Two hires delayed to January\n• Decision needed on the new office by Friday\nWant me to keep an eye on that Friday decision?", {
+      at: 1_001_000,
+      chips: [{ id: 'action', label: 'Yes, remind me', primary: true }, { id: 'notNow', label: 'Not now', primary: false }],
+    }),
   ])
   await page.screenshot({ path: path.join(shotDir, 'notch-open.png') })
 })
-
 
 test('open: a Stop button shows only while an answer is streaming, and cancels it', async ({ page }) => {
   await openNotch(page, OPEN)
@@ -536,4 +586,337 @@ test('peek: the line sits below the camera, wherever the camera ends', async ({ 
   await openNotch(page, PEEK)
   await emit(page, 'pill', { count: 1, cutout: { left: 116, width: 179, height: 44 }, surface: 'peek', shoulders: BOTH, peekText: 'Summarise this document' })
   expect((await box(page, '#peek-line')).top).toBeGreaterThanOrEqual(44)
+})
+
+
+// ---------- approvals in the chat ----------
+
+const DRAFT_FIELDS = [
+  { key: 'to', label: 'To', value: 'marie@acme.com', editable: 'addresses' },
+  { key: 'subject', label: 'Subject', value: 'Re: Contract renewal', editable: 'text' },
+  { key: 'message', label: 'Message', value: "Hi Marie, happy to confirm the new terms.", editable: 'multiline' },
+]
+const card = (extra: Card = {}): Card => ({
+  proposalId: 'p1',
+  version: 1,
+  phase: 'proposed',
+  mode: 'review',
+  eyebrow: 'Needs your care',
+  title: 'May I send this for you?',
+  fields: DRAFT_FIELDS,
+  primaryLabel: 'Send it',
+  canEdit: true,
+  canDeny: true,
+  mood: 'careful',
+  failed: false,
+  ...extra,
+})
+const approvalMsg = (extra: Card = {}, id = 'ap1'): Msg => msg(id, 'ultron', '', { approval: card(extra) })
+
+async function openWithApproval(page: Page, extra: Card = {}) {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg(extra)])
+  await page.clock.runFor(400) // long enough after the page "gained focus" for a click to count
+}
+const approvals = async (page: Page) => (await calls(page)).approvals
+
+test('approval: a review card shows the question, the draft and the three buttons', async ({ page }) => {
+  await openWithApproval(page)
+  const item = page.locator('[data-id="ap1"]')
+  await expect(item.locator('.ac-eyebrow')).toHaveText('Needs your care')
+  await expect(item.locator('.ac-title')).toHaveText('May I send this for you?')
+  await expect(item.locator('.ac-draft dt')).toHaveText(['To', 'Subject', 'Message'])
+  await expect(item.locator('.ac-draft dd').first()).toHaveText('marie@acme.com')
+  await expect(item.locator('.ac-primary')).toHaveText('Send it')
+  await expect(item.locator('.ac-edit')).toBeVisible()
+  await expect(item.locator('.ac-secondary')).toHaveText('Not now')
+})
+
+test('approval: Send it reports approve with the version on the card; Not now reports deny', async ({ page }) => {
+  await openWithApproval(page, { version: 3 })
+  await page.locator('.ac-primary').click()
+  await page.locator('.ac-secondary').click()
+  expect(await approvals(page)).toEqual([
+    ['p1', { type: 'approve', version: 3 }],
+    ['p1', { type: 'deny' }],
+  ])
+})
+
+test('approval: a click on a panel that was not focused only focuses it', async ({ page }) => {
+  await openWithApproval(page)
+  await page.evaluate(() => (document.hasFocus = () => false))
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toEqual([])
+  await page.evaluate(() => delete (document as unknown as { hasFocus?: unknown }).hasFocus)
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toHaveLength(1)
+})
+
+test('approval: a click right after the panel gained focus does not count (a double click aimed at something else)', async ({ page }) => {
+  await openWithApproval(page)
+  await page.evaluate(() => {
+    ;(window as unknown as { __notchTest: { focusSettleMs: number } }).__notchTest.focusSettleMs = 5000
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toEqual([])
+  await page.clock.runFor(6000)
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toHaveLength(1)
+})
+
+test('approval: Edit shows the form; Review applies the values; Cancel goes back', async ({ page }) => {
+  await openWithApproval(page)
+  await page.locator('.ac-edit').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'startEdit' }])
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  const item = page.locator('[data-id="ap1"]')
+  await expect(item.locator('input[data-key="to"]')).toHaveValue('marie@acme.com')
+  await expect(item.locator('input[data-key="subject"]')).toHaveValue('Re: Contract renewal')
+  await expect(item.locator('textarea[data-key="message"]')).toBeVisible()
+  await expect(item.locator('.draft-chip')).toHaveCount(4)
+  await item.locator('input[data-key="subject"]').fill('Re: Renewal')
+  await item.locator('.ac-primary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'applyEdits', values: { to: 'marie@acme.com', subject: 'Re: Renewal', message: 'Hi Marie, happy to confirm the new terms.' } }])
+  await expect(item.locator('.ac-secondary')).toHaveText('Cancel')
+  await item.locator('.ac-secondary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'cancelEdit' }])
+})
+
+test('approval: Revise sends the draft with the chosen tone and fills in the reply, or shows why it failed', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  const item = page.locator('[data-id="ap1"]')
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('.ac-error')).toHaveText('Pick a tone or tell Ultron what to change.')
+  expect((await calls(page)).revises).toEqual([])
+  await item.locator('.draft-chip', { hasText: 'Shorter' }).click()
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('textarea[data-key="message"]')).toHaveValue('Revised text')
+  expect((await calls(page)).revises).toEqual([{ id: 'p1', message: 'Hi Marie, happy to confirm the new terms.', tone: 'shorter' }])
+  await page.evaluate(() => ((window as unknown as { __reviseReply: unknown }).__reviseReply = { ok: false, reason: 'Monthly spending cap reached.' }))
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('.ac-error')).toHaveText('Monthly spending cap reached.')
+})
+
+test('approval: a late Revise reply never lands in another proposal', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.evaluate(() => {
+    const w = window as unknown as { __reviseGate: Promise<void>; __release: () => void }
+    w.__reviseGate = new Promise<void>((resolve) => (w.__release = resolve))
+  })
+  const first = page.locator('[data-id="ap1"]')
+  await first.locator('.draft-chip', { hasText: 'Warmer' }).click()
+  await first.locator('.ac-revise-button').click()
+  // another proposal takes its place before the model answers
+  await thread(page, [approvalMsg({ proposalId: 'p2', phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false, fields: [{ key: 'message', label: 'Message', value: 'The second draft', editable: 'multiline' }] }, 'ap2')])
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await page.clock.runFor(100)
+  await expect(page.locator('[data-id="ap2"] textarea[data-key="message"]')).toHaveValue('The second draft')
+})
+
+test('approval: Esc in the edit view cancels the edit; Esc elsewhere still closes the panel', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.locator('input[data-key="subject"]').focus()
+  await page.keyboard.press('Escape')
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'cancelEdit' }])
+  expect((await calls(page)).escapes).toBe(0)
+  await page.locator('#ask-input').focus()
+  await page.keyboard.press('Escape')
+  expect((await calls(page)).escapes).toBe(1)
+})
+
+test('approval: Enter never approves, in the Message box or in a draft field', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.locator('input[data-key="subject"]').press('Enter')
+  await page.locator('#ask-input').press('Enter')
+  expect(await approvals(page)).toEqual([])
+})
+
+test('approval: Command+E starts editing a card that can be edited', async ({ page }) => {
+  await openWithApproval(page)
+  await page.keyboard.press('Meta+e')
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'startEdit' }])
+})
+
+test('approval: working, done and failed cards have no buttons', async ({ page }) => {
+  await openWithApproval(page, { phase: 'working', mode: 'status', eyebrow: 'Ultron is working', primaryLabel: null, canEdit: false, canDeny: false, mood: 'working' })
+  await expect(page.locator('.ac-actions button')).toHaveCount(0)
+  await thread(page, [approvalMsg({ phase: 'done', mode: 'status', eyebrow: 'All done', title: 'Email sent', primaryLabel: null, canEdit: false, canDeny: false, mood: 'done' })])
+  await expect(page.locator('[data-id="ap1"] .ac-title')).toHaveText('Email sent')
+  await thread(page, [approvalMsg({ phase: 'failed', mode: 'status', eyebrow: "That didn't go through", primaryLabel: null, canEdit: false, canDeny: false, failed: true })])
+  await expect(page.locator('[data-id="ap1"] .ac-eyebrow')).toHaveText("That didn't go through")
+  await expect(page.locator('.ac-actions button')).toHaveCount(0)
+})
+
+test('approval: the draft is shown as text, never as HTML', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg({ fields: [{ key: 'message', label: 'Message', value: '<img src=x onerror="window.__pwned=1">', editable: 'multiline' }] })])
+  await expect(page.locator('.ac-draft dd')).toHaveText('<img src=x onerror="window.__pwned=1">')
+  expect(await page.evaluate(() => document.querySelectorAll('.ac-draft img').length)).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('approval: two cards stay separate and each reports its own id', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg({ proposalId: 'p1' }, 'ap1'), approvalMsg({ proposalId: 'p2', title: 'May I delete this?' }, 'ap2')])
+  await page.clock.runFor(400)
+  await page.locator('[data-id="ap2"] .ac-secondary').click()
+  expect(await approvals(page)).toEqual([['p2', { type: 'deny' }]])
+})
+
+test('approval: an edit card opens with its first field in view', async ({ page }) => {
+  await openWithApproval(page)
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  const field = await box(page, '.ac-form input[data-key="to"]')
+  const list = await box(page, '#thread')
+  expect(field.top).toBeGreaterThanOrEqual(list.top + 90) // below the fade under his head
+  expect(field.bottom).toBeLessThanOrEqual(list.bottom)
+})
+
+test('approval: screenshot of a review card and an edit card', async ({ page }) => {
+  await openWithApproval(page)
+  await page.screenshot({ path: path.join(shotDir, 'notch-approval-review.png') })
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  await page.screenshot({ path: path.join(shotDir, 'notch-approval-edit.png') })
+})
+
+
+// ---------- Home ----------
+
+const DAY = {
+  entries: [
+    { at: 1_000_000_000_000, text: 'Sent something you approved' },
+    { at: 999_999_000_000, text: 'Suggested a summary' },
+  ],
+  spentUsd: 0.034,
+  pausedUntil: null,
+}
+
+async function openHome(page: Page, day: Record<string, unknown> = DAY) {
+  await openNotch(page, OPEN)
+  await page.evaluate((d) => ((window as unknown as { __day: unknown }).__day = d), day)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'a chat message')])
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeVisible()
+}
+
+test('home: shows what he did today, what it cost, the three pauses and a Settings link', async ({ page }) => {
+  await openHome(page)
+  await expect(page.locator('#thread')).toBeHidden()
+  await expect(page.locator('#ask-form')).toBeVisible() // the Message box stays
+  await expect(page.locator('.day-entry .day-text')).toHaveText(['Sent something you approved', 'Suggested a summary'])
+  await expect(page.locator('.day-entry .day-time').first()).not.toHaveText('')
+  await expect(page.locator('#day-spent')).toHaveText('Spent today: $0.03')
+  await expect(page.locator('.pause-option')).toHaveText(['15 minutes', '1 hour', 'Until tomorrow'])
+  await expect(page.locator('#open-settings')).toBeVisible()
+  expect(await overlapsCutout(page, '#home-view, #home-view *', OPEN.cutout)).toBe(false)
+})
+
+test('home: an empty day says so', async ({ page }) => {
+  await openHome(page, { entries: [], spentUsd: 0, pausedUntil: null })
+  await expect(page.locator('#day-empty')).toBeVisible()
+  await expect(page.locator('#day-spent')).toHaveText('Spent today: $0.00')
+})
+
+test('home: when today cannot be read it says so instead of staying silent or stale', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await page.evaluate(() => ((window as unknown as { __dayFails: boolean }).__dayFails = true))
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.locator('#home').click()
+  await expect(page.locator('#day-empty')).toHaveText("Couldn't read today's activity.")
+  expect(errors).toEqual([])
+  await page.evaluate(() => ((window as unknown as { __dayFails: boolean }).__dayFails = false))
+  await page.locator('.pause-option').first().click()
+  await expect(page.locator('#day-empty')).toHaveText('Nothing yet today.')
+})
+
+test('home: Home again goes back to the chat, and closing the panel does too', async ({ page }) => {
+  await openHome(page)
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeHidden()
+  await expect(page.locator('#thread')).toBeVisible()
+  await page.locator('#home').click()
+  await expect(page.locator('#home-view')).toBeVisible()
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'rest', shoulders: BOTH })
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await expect(page.locator('#home-view')).toBeHidden()
+  await expect(page.locator('#thread')).toBeVisible()
+})
+
+test('home: a pause option is reported and the day is read again', async ({ page }) => {
+  await openHome(page)
+  const before = (await calls(page)).days
+  await page.locator('.pause-option', { hasText: '1 hour' }).click()
+  expect((await calls(page)).pauses).toEqual(['1 hour'])
+  await expect.poll(async () => (await calls(page)).days).toBeGreaterThan(before)
+})
+
+test('home: while paused it says until when and offers Resume', async ({ page }) => {
+  await openHome(page, { ...DAY, pausedUntil: 1_000_000_900_000 })
+  await expect(page.locator('#pause-status')).toContainText('Paused until')
+  await page.locator('#resume').click()
+  expect((await calls(page)).resumes).toBe(1)
+})
+
+test('home: with no pause there is no Resume button', async ({ page }) => {
+  await openHome(page)
+  await expect(page.locator('#resume')).toBeHidden()
+  await expect(page.locator('#pause-status')).toBeHidden()
+})
+
+test('home: the Settings link is reported', async ({ page }) => {
+  await openHome(page)
+  await page.locator('#open-settings').click()
+  expect((await calls(page)).settings).toBe(1)
+})
+
+test('home: entries are shown as text, never as HTML', async ({ page }) => {
+  await openHome(page, { entries: [{ at: 1_000_000_000_000, text: '<img src=x onerror="window.__pwned=1">' }], spentUsd: 0, pausedUntil: null })
+  await expect(page.locator('.day-text')).toHaveText('<img src=x onerror="window.__pwned=1">')
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('home: screenshot', async ({ page }) => {
+  await openHome(page, { ...DAY, pausedUntil: 1_000_000_900_000 })
+  await page.screenshot({ path: path.join(shotDir, 'notch-home.png') })
+})
+
+
+// ---------- poking him ----------
+
+test('poke: three quick clicks on his head in the open panel report one poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await page.locator('#face').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(1)
+  expect((await calls(page)).click).toBe(0) // it must not also close the panel
+})
+
+test('poke: two clicks are not a poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await page.locator('#face').click({ clickCount: 2 })
+  expect((await calls(page)).pokes).toBe(0)
+})
+
+test('poke: clicks on his head while he is only resting open the panel and are no poke', async ({ page }) => {
+  await openNotch(page, PILL)
+  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
+  await page.locator('#face').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(0)
+  expect((await calls(page)).click).toBe(3)
+})
+
+test('poke: three clicks elsewhere in the panel are no poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'hello')])
+  await page.locator('[data-id="a"] .bubble').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(0)
 })

@@ -54,72 +54,6 @@ body.app {
   padding: 48px;
 }
 
-body.overlay {
-  background: transparent;
-  padding: 16px;
-}
-
-.overlay-card {
-  padding: 16px 20px;
-  border-radius: var(--radius-card);
-  background: var(--color-paper);
-  border: 1px solid color-mix(in oklch, var(--color-ink) 14%, transparent);
-  box-shadow: 0 3px 10px oklch(0% 0 0 / 0.22);
-}
-
-.overlay-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
-
-#ask {
-  width: 100%;
-  padding: 8px 0;
-  font: inherit;
-  font-size: 20px;
-  color: var(--color-ink);
-  background: transparent;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  outline: none;
-  transition: border-color var(--duration-fast) ease-out;
-}
-
-#ask:focus {
-  border-bottom-color: var(--color-accent);
-}
-
-.overlay-answer {
-  max-height: 340px;
-  margin-top: 12px;
-  overflow-y: auto;
-  font-size: 15px;
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.overlay-answer:empty {
-  display: none;
-}
-
-.overlay-hint {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 10px 0 0;
-  font-size: 12px;
-  color: var(--color-muted);
-}
-
-.overlay-status.is-error {
-  color: var(--color-accent);
-}
-
 kbd {
   font-family: inherit;
   padding: 1px 5px;
@@ -261,28 +195,7 @@ meter {
   border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent);
 }
 
-.overlay-option {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 8px;
-  font-size: 12px;
-  color: var(--color-muted);
-  cursor: pointer;
-}
-
-.overlay-option input {
-  accent-color: var(--color-accent);
-}
-
-/* ---------- Approval card (approved mockup, layout A) ---------- */
-
-@font-face {
-  font-family: 'Fraunces';
-  src: url('fonts/fraunces-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-}
+/* ---------- Shared: the font and the mascot symbol sheet ---------- */
 
 @font-face {
   font-family: 'Inter';
@@ -291,298 +204,11 @@ meter {
   font-display: swap;
 }
 
-:root {
-  --cream: #f4ecdc;
-  --cream-2: #ece1ca;
-  --approval-ink: #2a1714;
-  --approval-muted: #8a6f63;
-  --red-1: #e0553f;
-  --red-2: #a8261a;
-  --red-3: #5e120c;
-  --font-display: 'Fraunces', Georgia, serif;
-  --font-approval: 'Inter', -apple-system, system-ui, sans-serif;
-}
-
 .mascot-sheet {
   position: absolute;
   width: 0;
   height: 0;
   overflow: hidden;
-}
-
-.approval[hidden],
-.approval-form[hidden],
-.approval-error[hidden] {
-  display: none;
-}
-
-.approval {
-  position: relative;
-  display: grid;
-  grid-template-columns: 168px 1fr;
-  gap: 14px;
-  padding: 22px;
-  border-radius: 22px;
-  color: var(--approval-ink);
-  font-family: var(--font-approval);
-  background: linear-gradient(160deg, var(--cream) 0%, var(--cream-2) 100%);
-  box-shadow:
-    0 1px 0 #fff8 inset,
-    0 0 0 1px #a8261a22,
-    0 18px 40px -18px #5e120c66;
-}
-
-.approval-stage {
-  position: relative;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-}
-
-.approval-stage::after {
-  content: '';
-  position: absolute;
-  bottom: -2px;
-  left: 6%;
-  right: 6%;
-  height: 14px;
-  border-radius: 50%;
-  background: radial-gradient(ellipse at center, #3a1a1666, #0000 70%);
-}
-
-.mascot {
-  width: 165px;
-  height: 140px;
-  overflow: visible;
-  filter: drop-shadow(0 6px 5px #3a2a2a40);
-}
-
-.tilt {
-  transform-origin: 50% 100%;
-  animation: mascot-bob 4s ease-in-out infinite;
-}
-
-.core {
-  animation: core-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes mascot-bob {
-  0%, 100% { transform: translateY(0) rotate(-1deg); }
-  50% { transform: translateY(-3px) rotate(1deg); }
-}
-
-@keyframes core-pulse {
-  0%, 100% { opacity: 0.7; }
-  50% { opacity: 1; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .tilt,
-  .core {
-    animation: none;
-  }
-}
-
-.approval-eyebrow {
-  margin: 0;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--red-2);
-}
-
-.approval-title {
-  margin: 2px 0 0;
-  font-family: var(--font-display);
-  font-size: 22px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  background: linear-gradient(180deg, var(--red-1), var(--red-3));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-.approval-draft {
-  margin: 14px 0;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid #a8261a26;
-  background: #fffaf0;
-  box-shadow: 0 1px 0 #fff inset, 0 6px 14px -10px #5e120c55;
-}
-
-.approval-draft:empty {
-  display: none;
-}
-
-.approval-draft dt {
-  margin-top: 6px;
-  font-size: 11.5px;
-  color: var(--approval-muted);
-}
-
-.approval-draft dt:first-child {
-  margin-top: 0;
-}
-
-.approval-draft dd {
-  margin: 2px 0 0;
-  font-size: 13px;
-  line-height: 1.5;
-  color: #4a3029;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-.approval-form {
-  margin: 12px 0;
-}
-
-.approval-field {
-  display: block;
-  margin-bottom: 8px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid #a8261a33;
-  background: #fffaf0;
-  box-shadow: 0 1px 3px #5e120c18 inset;
-}
-
-.approval-field:focus-within {
-  border-color: var(--red-1);
-  box-shadow: 0 0 0 3px #e0553f2e;
-}
-
-.approval-field span {
-  display: block;
-  margin-bottom: 2px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--red-2);
-}
-
-.approval-field input,
-.approval-field textarea {
-  width: 100%;
-  padding: 0;
-  border: 0;
-  outline: none;
-  resize: vertical;
-  font: inherit;
-  font-size: 13px;
-  color: var(--approval-ink);
-  background: transparent;
-}
-
-.approval-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin: 2px 0 12px;
-}
-
-.approval-chip {
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid #a8261a40;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--red-2);
-  background: #fffaf0;
-  cursor: pointer;
-}
-
-.approval-chip[aria-pressed='true'] {
-  color: #fff3ec;
-  border-color: transparent;
-  background: linear-gradient(180deg, #e0553f, #8e1f14);
-}
-
-.approval-revise {
-  display: flex;
-  gap: 8px;
-  margin: 4px 0 12px;
-}
-
-.approval-revise input {
-  flex: 1;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 1px solid #a8261a33;
-  font: inherit;
-  font-size: 12.5px;
-  background: #fffaf0;
-  color: var(--approval-ink);
-}
-
-.approval-error {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--red-2);
-}
-
-.approval-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-}
-
-.btn {
-  padding: 9px 16px;
-  border: 0;
-  border-radius: 11px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: transform var(--duration-fast) ease-out, filter var(--duration-fast) ease-out;
-}
-
-.btn:hover {
-  filter: brightness(1.05);
-}
-
-.btn:active {
-  transform: translateY(1px);
-}
-
-.btn:focus-visible,
-.approval-chip:focus-visible {
-  outline: 3px solid #e0553f66;
-  outline-offset: 2px;
-}
-
-.btn[hidden] {
-  display: none;
-}
-
-.btn-go {
-  color: #fff3ec;
-  background: linear-gradient(180deg, #e0553f 0%, #a8261a 55%, #7d1a11 100%);
-  box-shadow: 0 1px 0 #ffd2c4aa inset, 0 -2px 0 #4a0d08aa inset, 0 8px 16px -8px #a8261a;
-}
-
-.btn-no {
-  color: var(--approval-ink);
-  background: linear-gradient(180deg, #fbf6ea, #e2d7c0);
-  box-shadow: 0 1px 0 #fff inset, 0 0 0 1px #2a171422;
-}
-
-.btn-ghost {
-  padding: 9px 8px;
-  color: var(--red-2);
-  background: none;
-}
-
-.approval:focus {
-  outline: none;
 }
 
 #exclusions-input {
@@ -691,10 +317,7 @@ body.notch {
 }
 
 .shape.mode-ember,
-.shape.mode-paused {
-  border-radius: 0 0 10px 0;
-}
-
+.shape.mode-paused,
 .shape.mode-pill {
   border-radius: 0 0 16px 16px;
 }
@@ -706,7 +329,7 @@ body.notch {
 /* The open panel: black at the top so the camera disappears into it, fading to dark grey. */
 .shape.surface-open {
   border-radius: 0 0 30px 30px;
-  background: linear-gradient(180deg, #000 0, #0b0b0b 80px, #2a2a2a 60%, #444 100%);
+  background: linear-gradient(180deg, #000 0, #060606 100px, #1d1d1f 45%, #2b2b2e 100%);
   box-shadow: 0 26px 50px -20px #000b;
 }
 
@@ -737,6 +360,12 @@ body.notch {
   box-shadow: none;
 }
 
+/* paused: he is still there, but dim */
+.shape.mode-paused.surface-rest .notch-face {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
 .notch-ember.pulse {
   animation: ember-pulse 1s ease-in-out 1;
 }
@@ -760,6 +389,8 @@ body.notch {
 }
 
 .shape.mode-pill .notch-face,
+.shape.mode-ember .notch-face,
+.shape.mode-paused .notch-face,
 .shape.surface-peek .notch-face,
 .shape.surface-open .notch-face {
   display: block;
@@ -817,7 +448,7 @@ body.notch .panel {
   position: absolute;
   inset: 0;
   color: #f2f2f2;
-  font: 400 13.5px/1.42 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font: 400 13px/1.4 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }
 
 body.notch .panel[hidden] {
@@ -857,8 +488,8 @@ body.notch .bar-button {
 }
 
 body.notch .bar-button svg {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: #e9e9e9;
   stroke-width: 1.9;
@@ -886,32 +517,28 @@ body.notch #pin[aria-pressed='true'] svg {
   fill: #ff7a6244;
 }
 
-body.notch .panel-tag {
-  position: absolute;
-  top: 94px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 2px 12px;
-  border: 1px solid #2d2d2d;
-  border-radius: 999px;
-  background: #1a1a1a;
-  font-size: 12.5px;
-}
-
 body.notch .thread {
   position: absolute;
-  top: 126px;
-  left: 10px;
-  right: 10px;
+  top: 70px;
+  left: 16px;
+  right: 16px;
   bottom: 70px;
   margin: 0;
-  padding: 0;
+  padding: 90px 0 0;
   list-style: none;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   scrollbar-width: none;
+  scroll-padding-top: 96px; /* scrolling to a card lands below the fade under his head */
+  /* older messages fade out under the head instead of being cut off */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
+}
+
+body.notch .thread[hidden] {
+  display: none;
 }
 
 body.notch .thread::-webkit-scrollbar {
@@ -925,8 +552,8 @@ body.notch .thread > li:first-child {
 body.notch .msg {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-width: 78%;
+  gap: 3px;
+  max-width: 80%;
 }
 
 body.notch .msg.from-ultron {
@@ -941,23 +568,23 @@ body.notch .msg.from-me {
 body.notch .msg .context {
   padding-left: 4px;
   color: #a5a5a5;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 body.notch .msg .bubble {
-  padding: 9px 13px;
-  border-radius: 18px;
+  padding: 7px 12px;
+  border-radius: 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
 body.notch .from-ultron .bubble {
-  background: #262626e6;
+  background: #2c2c2e;
 }
 
 body.notch .from-me .bubble {
-  padding: 7px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: #fff;
   color: #111;
@@ -971,11 +598,11 @@ body.notch .msg .chips {
 }
 
 body.notch .chip {
-  padding: 5px 12px;
-  border: 1px solid #4a4a4a;
+  padding: 4px 11px;
+  border: 1px solid #48484a;
   border-radius: 999px;
-  background: #1b1b1b;
-  font-size: 12.5px;
+  background: #1c1c1e;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1004,23 +631,23 @@ body.notch .msg .note:empty {
 
 body.notch .stamp {
   align-self: center;
-  color: #a5a5a5;
+  color: #a5a5a7;
   font-size: 11px;
 }
 
 body.notch .ask {
   position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: 14px;
-  height: 44px;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  height: 42px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 6px 0 12px;
-  border: 1px solid #2a2a2a;
+  gap: 8px;
+  padding: 0 6px 0 6px;
+  border: 1px solid #3a3a3c;
   border-radius: 999px;
-  background: #0d0d0d;
+  background: #0a0a0b;
 }
 
 body.notch .ask:focus-within {
@@ -1030,9 +657,11 @@ body.notch .ask:focus-within {
 body.notch .ask input {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: 13.5px;
   user-select: text;
 }
 
@@ -1045,13 +674,15 @@ body.notch .ask input:focus {
 }
 
 body.notch .ask-plus {
-  width: 22px;
-  height: 22px;
+  width: 30px;
+  height: 30px;
   padding: 0;
-  border: 1.6px solid #9a9a9a;
+  border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: #bbb;
+  background: #3a3a3c;
+  color: #d8d8da;
+  font-size: 20px;
+  font-weight: 300;
   line-height: 1;
 }
 
@@ -1092,8 +723,8 @@ body.notch .ask-stop[hidden] {
 }
 
 body.notch .ask-stop svg {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   fill: #f2f2f2;
 }
 
@@ -1103,13 +734,286 @@ body.notch .ask-stop:focus-visible {
   outline: none;
 }
 
-body.notch .ask-plus:disabled,
-body.notch .ask-mic:disabled {
-  opacity: 0.55;
+body.notch .ask-plus:disabled {
+  opacity: 0.9;
 }
 
-/* The mascot sheet carries the approval card's idle animations; they must never run on the notch page. */
-body.notch .core,
-body.notch .tilt {
-  animation: none;
+body.notch .ask-mic:disabled {
+  opacity: 1;
+}
+
+/* ---------- Home: what he did today, and Pause ---------- */
+
+body.notch .home-view {
+  position: absolute;
+  top: 70px;
+  left: 16px;
+  right: 16px;
+  bottom: 70px;
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding-top: 52px;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+body.notch .home-view[hidden] {
+  display: none;
+}
+
+body.notch .home-title,
+body.notch .home-sub {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+body.notch .home-sub {
+  margin-top: 8px;
+  color: #a5a5a7;
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+body.notch .day-list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+body.notch .day-entry {
+  display: flex;
+  gap: 10px;
+}
+
+body.notch .day-time {
+  min-width: 56px;
+  color: #a5a5a7;
+}
+
+body.notch .day-text {
+  overflow-wrap: anywhere;
+}
+
+body.notch .day-empty,
+body.notch .day-spent,
+body.notch .pause-status {
+  margin: 0;
+  color: #a5a5a7;
+  font-size: 12px;
+}
+
+body.notch .day-empty[hidden],
+body.notch .pause-status[hidden] {
+  display: none;
+}
+
+body.notch .pause-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.notch .pause-option,
+body.notch .pause-resume,
+body.notch .home-link {
+  padding: 4px 12px;
+  border: 1px solid #48484a;
+  border-radius: 999px;
+  background: #1c1c1e;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body.notch .pause-resume {
+  border-color: #e0553f;
+  background: #e0553f;
+  font-weight: 600;
+}
+
+body.notch .pause-resume[hidden] {
+  display: none;
+}
+
+body.notch .home-link {
+  justify-self: start;
+  margin-top: 6px;
+}
+
+body.notch .pause-option:hover,
+body.notch .pause-resume:hover,
+body.notch .home-link:hover,
+body.notch .home-view button:focus-visible {
+  border-color: #ff7a62;
+  outline: none;
+}
+
+#home[aria-pressed='true'] svg {
+  stroke: #ff7a62;
+}
+
+/* ---------- Approval cards in the chat ---------- */
+
+body.notch .msg.approval-msg {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+body.notch .ac {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #3a3a3d;
+  border-radius: 16px;
+  background: #242427;
+}
+
+body.notch .ac[data-mood='careful'] {
+  border-color: #7a3a30;
+}
+
+body.notch .ac-eyebrow {
+  color: #ff9f8e;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+body.notch .ac-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.notch .ac-draft {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+body.notch .ac-draft dt {
+  color: #a5a5a7;
+}
+
+body.notch .ac-draft dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+body.notch .ac-form {
+  display: grid;
+  gap: 8px;
+}
+
+body.notch .draft-field {
+  display: grid;
+  gap: 3px;
+  color: #a5a5a7;
+  font-size: 11px;
+}
+
+body.notch .draft-field input,
+body.notch .draft-field textarea,
+body.notch .ac-revise input {
+  padding: 6px 9px;
+  border: 1px solid #3a3a3c;
+  border-radius: 10px;
+  background: #121214;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12.5px;
+  user-select: text;
+}
+
+body.notch .draft-field textarea {
+  resize: none;
+}
+
+body.notch .draft-field input:focus,
+body.notch .draft-field textarea:focus,
+body.notch .ac-revise input:focus {
+  border-color: #6a6a6e;
+  outline: none;
+}
+
+body.notch .draft-chips,
+body.notch .ac-revise,
+body.notch .ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.notch .ac-revise input {
+  flex: 1;
+  min-width: 0;
+}
+
+body.notch .draft-chip,
+body.notch .ac-revise-button,
+body.notch .ac-edit,
+body.notch .ac-secondary {
+  padding: 4px 11px;
+  border: 1px solid #48484a;
+  border-radius: 999px;
+  background: #1c1c1e;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body.notch .draft-chip[aria-pressed='true'] {
+  border-color: #ff7a62;
+  background: #3a1d19;
+}
+
+body.notch .ac-primary {
+  padding: 4px 13px;
+  border: 1px solid #e0553f;
+  border-radius: 999px;
+  background: #e0553f;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.notch .ac-edit:hover,
+body.notch .ac-secondary:hover,
+body.notch .draft-chip:hover,
+body.notch .ac-revise-button:hover,
+body.notch .ac-primary:hover,
+body.notch .ac button:focus-visible {
+  border-color: #ff7a62;
+  outline: none;
+}
+
+body.notch .ac-error {
+  margin: 0;
+  color: #ff9f8e;
+  font-size: 11.5px;
+}
+
+body.notch .ac-error[hidden] {
+  display: none;
+}
+
+/* the head sits above the fading thread, not under it */
+.shape.surface-open .notch-face {
+  z-index: 3;
 }

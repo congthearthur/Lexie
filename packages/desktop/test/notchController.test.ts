@@ -16,7 +16,7 @@ const external: DisplayGeometry = {
 }
 
 function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { count?: number; reduced?: boolean; title?: string } = {}) {
-  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, ...start }
+  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, approval: undefined as { phase: 'review' | 'working'; risky: boolean; editing: boolean } | undefined, approvalDoneAt: undefined as number | undefined, ...start }
   let clock = 0
   let display = macbook
   let cursor = { x: 700, y: 400 }
@@ -42,6 +42,8 @@ function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { 
     judging: () => state.judging,
     cappedSince: () => state.cappedSince,
     peekTitle: () => state.title,
+    approval: () => state.approval,
+    approvalDoneAt: () => state.approvalDoneAt,
     subscribe: () => () => {},
   }
   const controller = createNotchController({
@@ -91,7 +93,7 @@ describe('the indicator tells the truth', () => {
   test('awareness on: the ember shows without ever activating the app', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.calls).toEqual(['bounds 813,54', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
@@ -207,12 +209,8 @@ describe('the page', () => {
 })
 
 describe('pointer following', () => {
-  test('samples the pointer only in pill mode and sends only changes', () => {
-    const { controller, window, state, advance, moveCursor } = setup()
-    controller.update()
-    advance(500)
-    expect(window.pointers).toHaveLength(0)
-    state.count = 1
+  test('follows the pointer whenever he is on screen, and sends only changes', () => {
+    const { controller, window, advance, moveCursor } = setup()
     controller.update()
     advance(POINTER_SAMPLE_MS)
     expect(window.pointers).toHaveLength(1)
@@ -226,11 +224,18 @@ describe('pointer following', () => {
     expect(Math.abs(last.dx)).toBeLessThanOrEqual(1)
   })
 
-  test('stops sampling when the pill goes away', () => {
+  test('does not follow the pointer while paused', () => {
+    const { controller, window, advance } = setup({ paused: true })
+    controller.update()
+    advance(2000)
+    expect(window.pointers).toHaveLength(0)
+  })
+
+  test('stops following when awareness turns off', () => {
     const { controller, window, state, advance, moveCursor } = setup({ count: 1 })
     controller.update()
     advance(POINTER_SAMPLE_MS)
-    state.count = 0
+    state.on = false
     controller.update()
     const count = window.pointers.length
     moveCursor(10, 10)
@@ -287,7 +292,26 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, msSinceNewSuggestion: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
+  const base = { mode: 'pill' as const, count: 1, judging: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
+  test('careful (a risky approval waiting) sits between angry and happy', () => {
+    expect(buildNotchView({ ...base, careful: true }).expression).toBe('annoyed')
+    expect(buildNotchView({ ...base, careful: true, msSinceNewSuggestion: 0 }).expression).toBe('annoyed')
+    expect(buildNotchView({ ...base, careful: true, msSinceCapped: 100 }).expression).toBe('angry')
+    expect(buildNotchView({ ...base, careful: true, judging: true }).expression).toBe('thinking')
+  })
+
+  test('a poke makes him angry for 2.5 seconds, and thinking still wins', () => {
+    expect(buildNotchView({ ...base, msSincePoked: 100 }).expression).toBe('angry')
+    expect(buildNotchView({ ...base, msSincePoked: 2500 }).expression).toBe('auto')
+    expect(buildNotchView({ ...base, msSincePoked: 100, judging: true }).expression).toBe('thinking')
+    expect(buildNotchView({ ...base, msSincePoked: 100, careful: true }).expression).toBe('angry')
+  })
+
+  test('a finished approval looks happy for 3 seconds', () => {
+    expect(buildNotchView({ ...base, msSinceApprovalDone: 2999 }).expression).toBe('happy')
+    expect(buildNotchView({ ...base, msSinceApprovalDone: 3000 }).expression).toBe('auto')
+  })
+
   test('thinking beats angry beats happy beats auto', () => {
     expect(buildNotchView({ ...base, judging: true, msSinceCapped: 0, msSinceNewSuggestion: 0 }).expression).toBe('thinking')
     expect(buildNotchView({ ...base, msSinceCapped: 100, msSinceNewSuggestion: 0 }).expression).toBe('angry')
@@ -359,7 +383,7 @@ describe('the peek', () => {
   test('the view says which shoulders to draw', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.sent.at(-1)?.shoulders).toEqual({ left: false, right: true })
+    expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
     controller.surfaceEvent({ type: 'click' })
     expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
@@ -388,7 +412,7 @@ describe('the open panel', () => {
     controller.surfaceEvent({ type: 'click' })
     controller.surfaceEvent({ type: 'escape' })
     expect(window.calls).toContain('focusable false')
-    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 813,54')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
@@ -444,5 +468,123 @@ describe('the open panel', () => {
     controller.update()
     expect(window.calls.at(-1)).toBe('hide')
     expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'rest' })
+  })
+})
+
+describe('approvals on the notch', () => {
+  test('a waiting risky approval looks careful, a safe one does not', () => {
+    const risky = setup()
+    risky.state.approval = { phase: 'review', risky: true, editing: false }
+    risky.controller.update()
+    expect(risky.window.sent.at(-1)?.expression).toBe('annoyed')
+    const safe = setup()
+    safe.state.approval = { phase: 'review', risky: false, editing: false }
+    safe.controller.update()
+    expect(safe.window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('a waiting approval never opens the panel by itself', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    state.count = 1
+    state.approval = { phase: 'review', risky: true, editing: false }
+    controller.update()
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'rest', mode: 'pill', count: 1 })
+    expect(window.calls.some((c) => c.startsWith('focus'))).toBe(false)
+  })
+
+  test('a finished approval looks happy for 3 seconds, then back to auto', () => {
+    const { controller, window, state, advance } = setup()
+    advance(10_000)
+    state.approvalDoneAt = 10_000
+    controller.update()
+    expect(window.sent.at(-1)?.expression).toBe('happy')
+    advance(3000)
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+})
+
+describe('poking him', () => {
+  test('makes him angry, then back to auto after 2.5 seconds', () => {
+    const { controller, window, advance } = setup()
+    advance(5000)
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(2499)
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(1)
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('a poke while he is thinking does not interrupt the thinking', () => {
+    const { controller, window, state } = setup()
+    state.judging = true
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('thinking')
+  })
+
+  test('a poke while he is only resting or peeking does nothing (only the open panel can poke him)', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('a poke while paused does nothing', () => {
+    const { controller, window } = setup({ paused: true })
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('poking twice restarts the 2.5 seconds', () => {
+    const { controller, window, advance } = setup()
+    advance(5000)
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.poke()
+    advance(2000)
+    controller.poke()
+    advance(2000)
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(600)
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+})
+
+describe('editing a draft', () => {
+  test('a click outside does not close the panel while a draft is being edited, so typing is not lost', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: true }
+    controller.update()
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)?.surface).toBe('open')
+  })
+
+  test('once the editing is over a click outside closes it again', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: false }
+    controller.update()
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('Esc and a second click on the notch still close it while editing', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.approval = { phase: 'review', risky: true, editing: true }
+    controller.update()
+    controller.surfaceEvent({ type: 'escape' })
+    expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 })

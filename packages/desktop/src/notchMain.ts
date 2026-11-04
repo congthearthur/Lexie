@@ -6,12 +6,14 @@ import { createThreadExposure } from './chat/exposure'
 import { streamIntoMessage } from './chat/streaming'
 import type { SuggestionChat } from './chat/suggestions'
 import { addMessage, type ThreadStore } from './chat/thread'
-import { CHANNELS } from './ipc'
+import type { ApprovalMain } from './approvalMain'
+import type { PauseOption } from './awareness/pause'
+import { CHANNELS, type DayReply, type ReviseReply } from './ipc'
 import { createNotchController, type NotchSource } from './notch/controller'
 import { geometryFor } from './notch/geometry'
 import type { DisplayGeometry, Notch } from './notch/layout'
 import type { DisplayReader } from './screen/displays'
-import { parseChipPayload } from './notchIpc'
+import { parseChipPayload, parsePausePayload } from './notchIpc'
 import { hardenWindow } from './security'
 
 export interface NotchMainDeps {
@@ -21,6 +23,14 @@ export interface NotchMainDeps {
   /** Today's chat, the suggestion chips, and asking. */
   readonly thread: ThreadStore
   readonly chat: SuggestionChat
+  readonly approvals: Pick<ApprovalMain, 'handleEvent' | 'revise'>
+  /** Home: today's activity and the user's pause. */
+  readonly home: {
+    readonly day: () => DayReply
+    readonly pause: (option: PauseOption) => void
+    readonly resume: () => void
+    readonly openSettings: () => void
+  }
   readonly ask: AskService
   readonly newId: () => string
 }
@@ -31,10 +41,13 @@ export interface NotchMain {
   readonly dispose: () => void
 }
 
+const IS_MAC = process.platform === 'darwin'
+
 /** A non-activating panel at the top of the screen: it never takes focus or activates Ultron. */
 function createNotchWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    type: 'panel',
+    // a non-activating panel is a macOS thing; elsewhere it is a plain frameless, non-focusable window
+    ...(IS_MAC ? { type: 'panel' as const } : {}),
     width: 38,
     height: 32,
     show: false,
@@ -62,8 +75,9 @@ function createNotchWindow(): BrowserWindow {
   })
   hardenWindow(window)
   window.setContentProtection(true) // stays out of screenshots and recordings
-  window.setAlwaysOnTop(true, 'pop-up-menu') // above the menu bar
-  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  window.setAlwaysOnTop(true, IS_MAC ? 'pop-up-menu' : 'screen-saver') // above the menu bar
+  if (IS_MAC) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  else window.setVisibleOnAllWorkspaces(true)
   return window
 }
 
@@ -164,6 +178,26 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       .start(parsed.value, streamIntoMessage(deps.thread, answerId))
       .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
   }
+  const onApproval = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    if (fromNotch(event)) deps.approvals.handleEvent(payload)
+  }
+  const onRevise = (event: Electron.IpcMainInvokeEvent, payload: unknown): Promise<ReviseReply> | ReviseReply =>
+    event.sender.id === window.webContents.id ? deps.approvals.revise(payload) : { ok: false, reason: 'Not allowed.' }
+  const onDay = (event: Electron.IpcMainInvokeEvent): DayReply =>
+    event.sender.id === window.webContents.id ? deps.home.day() : { entries: [], spentUsd: 0, pausedUntil: null }
+  const onPause = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    const option = parsePausePayload(payload)
+    if (fromNotch(event) && option !== undefined) deps.home.pause(option)
+  }
+  const onResume = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) deps.home.resume()
+  }
+  const onSettings = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) deps.home.openSettings()
+  }
+  const onPoke = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) controller.poke()
+  }
   const onCancel = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.ask.cancel()
   }
@@ -177,6 +211,13 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   ipcMain.on(CHANNELS.notchChip, onChip)
   ipcMain.on(CHANNELS.notchAsk, onAsk)
   ipcMain.on(CHANNELS.notchCancel, onCancel)
+  ipcMain.on(CHANNELS.notchApproval, onApproval)
+  ipcMain.handle(CHANNELS.notchRevise, onRevise)
+  ipcMain.handle(CHANNELS.notchDay, onDay)
+  ipcMain.on(CHANNELS.notchPause, onPause)
+  ipcMain.on(CHANNELS.notchResume, onResume)
+  ipcMain.on(CHANNELS.notchSettings, onSettings)
+  ipcMain.on(CHANNELS.notchPoke, onPoke)
   window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
@@ -208,6 +249,13 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       ipcMain.off(CHANNELS.notchChip, onChip)
       ipcMain.off(CHANNELS.notchAsk, onAsk)
       ipcMain.off(CHANNELS.notchCancel, onCancel)
+      ipcMain.off(CHANNELS.notchApproval, onApproval)
+      ipcMain.removeHandler(CHANNELS.notchRevise)
+      ipcMain.removeHandler(CHANNELS.notchDay)
+      ipcMain.off(CHANNELS.notchPause, onPause)
+      ipcMain.off(CHANNELS.notchResume, onResume)
+      ipcMain.off(CHANNELS.notchSettings, onSettings)
+      ipcMain.off(CHANNELS.notchPoke, onPoke)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

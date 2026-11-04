@@ -19,15 +19,6 @@ await Promise.all([
   }),
   build({
     ...shared,
-    entryPoints: ['src/preload.ts'],
-    outfile: `${outdir}/preload.cjs`,
-    platform: 'node',
-    format: 'cjs',
-    target: 'node22',
-    external: ['electron'],
-  }),
-  build({
-    ...shared,
     entryPoints: ['src/preloadNotch.ts'],
     outfile: `${outdir}/preloadNotch.cjs`,
     platform: 'node',
@@ -54,14 +45,6 @@ await Promise.all([
   }),
   build({
     ...shared,
-    entryPoints: ['src/renderer/overlay.ts'],
-    outfile: `${outdir}/renderer/overlay.js`,
-    platform: 'browser',
-    format: 'iife',
-    target: 'chrome140',
-  }),
-  build({
-    ...shared,
     entryPoints: ['src/renderer/notch.ts'],
     outfile: `${outdir}/renderer/notch.js`,
     platform: 'browser',
@@ -74,20 +57,19 @@ await Promise.all(
   ['index.html', 'ultron.css'].map((file) => cp(`src/renderer/${file}`, `${outdir}/renderer/${file}`)),
 )
 
-// The mascot sheet is inlined so the overlay needs no extra request under its strict CSP.
+// The mascot sheet is inlined so the notch page needs no extra request under its strict CSP.
 const MASCOT_MARKER = '<!-- MASCOT_SHEET -->'
 const mascotSheet = await readFile('src/renderer/mascot-sheet.html', 'utf8')
-for (const page of ['overlay.html', 'notch.html']) {
+for (const page of ['notch.html']) {
   const html = await readFile(`src/renderer/${page}`, 'utf8')
   if (!html.includes(MASCOT_MARKER)) throw new Error(`${page} is missing the mascot marker`)
   await writeFile(`${outdir}/renderer/${page}`, html.replace(MASCOT_MARKER, () => mascotSheet))
 }
 
-// Fonts are bundled locally: the overlay CSP allows no remote fonts.
+// Fonts are bundled locally: the notch CSP allows no remote fonts.
 await mkdir(`${outdir}/renderer/fonts`, { recursive: true })
 await Promise.all(
   [
-    ['fraunces', 'fraunces-latin-wght-normal.woff2'],
     ['inter', 'inter-latin-wght-normal.woff2'],
   ].map(([pkg, file]) =>
     cp(

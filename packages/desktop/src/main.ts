@@ -4,22 +4,21 @@ import { createClaudeProvider, fromSdkClient } from '@ultron/core'
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
+import { createApprovalSignals, withApprovals } from './notch/approvalSource'
 import { registerNotch, type NotchMain } from './notchMain'
 import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
-import type { AskMessage } from './ask/controller'
-import { parseAskInput } from './ask/input'
 import { createAskService } from './ask/service'
 import { createSuggestionChat } from './chat/suggestions'
+import { createApprovalThread } from './chat/approvalThread'
+import { buildDayReply } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
 import { createScreenReader } from './screen/readerProcess'
-import { appendLineTo, fsFileIo } from './fileIo'
+import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
 import { CHANNELS } from './ipc'
-import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
-import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay, type OverlayEvent, type OverlayState } from './overlay/state'
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
@@ -27,8 +26,10 @@ import { encodePng, renderRingIcon } from './tray/icon'
 import { buildMenuEntries, type MenuActions } from './tray/menu'
 
 const APP_NAME = 'Ultron'
+const AUDIT_FILE = 'audit.jsonl'
+/** Home reads only the end of the audit file: a day's lines fit well inside this. */
+const AUDIT_TAIL_BYTES = 512 * 1024
 const TRAY_ICON_SIZE = 22
-const OVERLAY_WIDTH = 672
 
 app.setName(APP_NAME)
 
@@ -40,10 +41,7 @@ const screenReader = createScreenReader(
 )
 
 let mainWindow: BrowserWindow | null = null
-let overlayWindow: BrowserWindow | null = null
 let tray: Tray | null = null
-let overlayState: OverlayState = initialOverlayState
-let overlayHeight = OVERLAY_MIN_HEIGHT
 let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
 let approvalMain: ApprovalMain | null = null
@@ -80,67 +78,9 @@ function createMainWindow(): BrowserWindow {
   return window
 }
 
-function createOverlayWindow(): BrowserWindow {
-  const window = new BrowserWindow({
-    width: OVERLAY_WIDTH,
-    height: OVERLAY_MIN_HEIGHT,
-    show: false,
-    frame: false,
-    transparent: true,
-    hasShadow: false,
-    backgroundColor: '#00000000',
-    resizable: false,
-    movable: false,
-    skipTaskbar: true,
-    alwaysOnTop: true,
-    fullscreenable: false,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-    },
-  })
-  hardenWindow(window)
-  window.setContentProtection(true) // keeps the overlay out of screenshots and recordings
-  window.setAlwaysOnTop(true, 'floating')
-  window.on('blur', () => dispatchOverlay({ type: 'blur' }))
-  void window.loadFile(rendererFile('overlay.html'))
-  return window
-}
-
-function placeOverlay(display: Electron.Display): void {
-  overlayWindow?.setBounds(
-    computeOverlayBounds(
-      display.workArea,
-      { width: OVERLAY_WIDTH, height: overlayHeight },
-      platform.overlayTopMargin,
-    ),
-  )
-}
-
-function applyOverlayState(): void {
-  if (!overlayWindow) return
-  if (!overlayState.visible) {
-    overlayWindow.hide()
-    return
-  }
-  placeOverlay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()))
-  overlayWindow.show()
-  overlayWindow.focus()
-}
-
-function dispatchOverlay(event: OverlayEvent): void {
-  overlayState = reduceOverlay(overlayState, event)
-  applyOverlayState()
-}
-
-const quickAskEvent = (): OverlayEvent => quickAskHotkeyEvent(approvalMain?.hasPending() ?? false)
-
-/** On a Mac with the notch home the hotkey opens the notch panel, except while an approval waits in the old card. */
+/** The quick-ask hotkey and the tray item open (or close) the notch panel, on every platform. */
 function quickAsk(): void {
-  if (notch && !approvalMain?.hasPending()) return notch.onHotkey()
-  dispatchOverlay(quickAskEvent())
+  notch?.onHotkey()
 }
 
 function bindHotkey(hotkey: string): boolean {
@@ -199,16 +139,6 @@ function previewApproval(): void {
     .catch((error: unknown) => console.error('[ultron] Approval preview failed', error))
 }
 
-function isFromOverlay(senderId: number): boolean {
-  return overlayWindow !== null && overlayWindow.webContents.id === senderId
-}
-
-function sendToOverlay(message: AskMessage): void {
-  if (overlayWindow && !overlayWindow.isDestroyed()) {
-    overlayWindow.webContents.send(CHANNELS.askEvent, message)
-  }
-}
-
 function requireServices(): Services {
   if (!services) throw new Error('Services are not ready')
   return services
@@ -225,7 +155,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     secretsIo: fsFileIo(path.join(dir, 'secrets.json')),
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
-    appendAudit: appendLineTo(path.join(dir, 'audit.jsonl')),
+    appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
     defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset' },
     env: process.env,
     now: () => new Date(),
@@ -236,8 +166,6 @@ app.whenReady().then(async () => {
   services = buildServices(await safeStorage.isAsyncEncryptionAvailable())
   activeHotkey = services.getSettings().hotkey
   mainWindow = createMainWindow()
-  overlayWindow = createOverlayWindow()
-  overlayWindow.webContents.on('did-finish-load', () => approvalMain?.resend())
   tray = createTray()
   createDockMenu()
   if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
@@ -256,8 +184,19 @@ app.whenReady().then(async () => {
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
-  if (platform.id === 'macos') {
-    const thread = createThreadStore({ now: () => Date.now() })
+  const thread = createThreadStore({ now: () => Date.now() })
+  const approvalThread = createApprovalThread({ thread, newId: () => crypto.randomUUID(), now: () => Date.now() })
+  const approvalSignals = createApprovalSignals({ current: () => approvalMain?.state(), now: () => Date.now() })
+  const approvals = registerApproval({
+    publish: (state) => {
+      approvalThread.publish(state)
+      approvalSignals.onPublish(state)
+    },
+    services: requireServices,
+    getProvider: askService.provider,
+  })
+  approvalMain = approvals
+  {
     const chat = createSuggestionChat({
       thread,
       store: awarenessMain.suggestionStore,
@@ -273,11 +212,24 @@ app.whenReady().then(async () => {
       newId: () => crypto.randomUUID(),
     })
     notch = registerNotch({
-      source: awarenessMain.notchSource,
-      displays: createDisplayReader(runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'))),
+      source: withApprovals(awarenessMain.notchSource, approvalSignals),
+      // only macOS can read the notch; elsewhere the notch window falls back to a plain shape under the menu bar
+      displays: createDisplayReader(platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined),
       rendererFile,
       thread,
       chat,
+      approvals,
+      home: {
+        day: () =>
+          buildDayReply(
+            () => readTailLines(path.join(app.getPath('userData'), AUDIT_FILE), AUDIT_TAIL_BYTES),
+            Date.now(),
+            awarenessMain.userPausedUntil(),
+          ),
+        pause: awarenessMain.pause,
+        resume: awarenessMain.resume,
+        openSettings: openMainWindow,
+      },
       ask: askService,
       newId: () => crypto.randomUUID(),
     })
@@ -292,43 +244,6 @@ app.whenReady().then(async () => {
     },
     onSettingsChanged: awarenessMain.onSettingsChanged,
     getAwareness: awarenessMain.view,
-  })
-
-  approvalMain = registerApproval({
-    isFromOverlay,
-    sendToOverlay: (channel, payload) => {
-      if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send(channel, payload)
-    },
-    dispatchOverlay,
-    getOverlayState: () => overlayState,
-    services: requireServices,
-    getProvider: askService.provider,
-  })
-
-  ipcMain.on(CHANNELS.overlayEscape, (event) => {
-    if (!isFromOverlay(event.sender.id)) return
-    if (approvalMain?.handleEscape()) return
-    askService.cancel()
-    dispatchOverlay({ type: 'escape' })
-  })
-  ipcMain.on(CHANNELS.askStart, (event, payload) => {
-    if (!isFromOverlay(event.sender.id)) return
-    const parsed = parseAskInput(payload)
-    if (!parsed.ok) {
-      console.error(`[ultron] Rejected ask payload: ${parsed.reason}`)
-      return
-    }
-    askService.start(parsed.value, sendToOverlay).catch((error: unknown) => console.error('[ultron] Ask failed', error))
-  })
-  ipcMain.on(CHANNELS.askCancel, (event) => {
-    if (isFromOverlay(event.sender.id)) askService.cancel()
-  })
-  ipcMain.on(CHANNELS.overlayResize, (event, height: unknown) => {
-    if (!isFromOverlay(event.sender.id) || typeof height !== 'number') return
-    overlayHeight = clampOverlayHeight(height)
-    if (overlayState.visible && overlayWindow) {
-      placeOverlay(screen.getDisplayMatching(overlayWindow.getBounds()))
-    }
   })
 
   app.on('activate', () => {

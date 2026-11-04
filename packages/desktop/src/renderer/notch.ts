@@ -1,11 +1,13 @@
 import type { NotchBridge } from '../ipc'
 import type { Expression, NotchView } from '../notch/view'
 import { createFace } from './face'
+import { mountHome } from './homeView'
 import { mountPanel } from './panel'
+import { createPokeCounter, POKE_CLICKS, POKE_WINDOW_MS } from './poke'
 
 const FACE_ASPECT = 144 / 82
 /** The head's height in the pill, the peek and the open panel. */
-const FACE_HEIGHTS = { rest: 25, peek: 33, open: 48 } as const
+const FACE_HEIGHTS = { rest: 25, peek: 33, open: 50 } as const
 const SHOULDER = 16
 /** The head sits this far below the camera cutout in the open panel, and this far above the bottom in the peek. */
 const HEAD_DROP = 4
@@ -24,6 +26,7 @@ const RING_SCALE = 0.72
 interface TestHooks {
   random?: () => number
   pulses?: number
+  focusSettleMs?: number
 }
 
 const bridge = (window as unknown as { notch: NotchBridge }).notch
@@ -53,7 +56,14 @@ let pulseTimer: ReturnType<typeof setTimeout> | undefined
 let lastView: NotchView | undefined
 let focusInputSeen = 0
 
-const panel = mountPanel(bridge)
+// An approval button only counts when the panel has had keyboard focus for a moment: the click that
+// merely focuses the panel, or one aimed at something that was just there, must never approve.
+const FOCUS_SETTLE_MS = hooks?.focusSettleMs ?? 150
+let focusedAt = -Infinity
+window.addEventListener('focus', () => (focusedAt = Date.now()))
+const canAct = (): boolean => document.hasFocus() && Date.now() - focusedAt >= (hooks?.focusSettleMs ?? FOCUS_SETTLE_MS)
+const panel = mountPanel(bridge, canAct)
+const home = mountHome(bridge)
 const peekLine = element<HTMLElement>('#peek-line')
 const panelSection = element<HTMLElement>('#panel')
 const shoulderLeft = element<HTMLElement>('#shoulder-l')
@@ -105,6 +115,10 @@ function schedulePulse(): void {
   }, PULSE_MIN_GAP_MS + random() * (PULSE_MAX_GAP_MS - PULSE_MIN_GAP_MS))
 }
 
+const systemReducedMotion = (): boolean => reducedMotion.matches
+/** Only paused is calm; every other state he is fully alive (blinks, glances, moods, following the pointer). */
+const isCalm = (view: NotchView): boolean => view.mode === 'paused' && view.surface === 'rest'
+
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
   lastView = view
@@ -116,6 +130,8 @@ function render(view: NotchView): void {
   applyShoulders(view)
   place(view)
   panelSection.hidden = !isOpen
+  if (!isOpen) home.close() // the panel always opens on the chat
+  else if (modeChanged && home.isOpen()) void home.refresh() // paused or running again
   peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera
   peekLine.textContent = view.surface === 'peek' ? (view.peekText ? `${view.peekText} · click` : PEEK_HINT) : ''
   const showCount = mode === 'pill' && !isOpen
@@ -124,7 +140,8 @@ function render(view: NotchView): void {
     driven = view.expression
     face.drive(view.expression)
   }
-  if (mode === 'pill' || view.surface !== 'rest') face.start()
+  face.setReducedMotion(systemReducedMotion() || isCalm(view))
+  if (mode !== 'hidden' || isOpen) face.start()
   else face.stop()
   panel.setPinned(view.pinned)
   if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
@@ -141,11 +158,18 @@ bridge.onView(render)
 window.addEventListener('resize', () => {
   if (lastView) place(lastView)
 })
-reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches))
+reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches || (lastView !== undefined && isCalm(lastView))))
 bridge.onPointer((offset) => face.pointer(offset))
 bridge.onThread((thread) => panel.renderThread(thread.messages))
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') bridge.escape()
+})
+// Three quick clicks on his head, in the open panel only, are a poke (he gets angry for a moment).
+const pokes = createPokeCounter({ clicks: POKE_CLICKS, windowMs: POKE_WINDOW_MS })
+faceSvg.addEventListener('click', (event) => {
+  if (lastView?.surface !== 'open') return
+  event.stopPropagation() // a click on his head is never "close the panel"
+  if (pokes.poke(Date.now())) bridge.poke()
 })
 // Resting or peeking, any click is "open". Open, only the strip around the camera is the notch itself.
 shape.addEventListener('click', (event) => {

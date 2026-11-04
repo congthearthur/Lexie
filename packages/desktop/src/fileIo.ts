@@ -35,3 +35,25 @@ export function appendLineTo(file: string): (line: string) => void {
     fs.appendFileSync(file, line, { mode: FILE_MODE })
   }
 }
+
+/** The last whole lines of a text file, reading at most `maxBytes` from its end. A missing file has none. */
+export function readTailLines(file: string, maxBytes: number): string[] {
+  let handle: number
+  try {
+    handle = fs.openSync(file, 'r')
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+  try {
+    const { size } = fs.fstatSync(handle)
+    const start = Math.max(0, size - maxBytes)
+    const buffer = Buffer.alloc(size - start)
+    fs.readSync(handle, buffer, 0, buffer.length, start)
+    const lines = buffer.toString('utf8').split('\n')
+    if (start > 0) lines.shift() // the first piece starts mid-line
+    return lines.filter((line) => line !== '')
+  } finally {
+    fs.closeSync(handle)
+  }
+}

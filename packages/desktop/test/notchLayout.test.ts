@@ -1,9 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   computeNotchLayout,
-  EAR_WIDTH,
   headCentre,
-  OFF_NOTCH_EMBER,
   OFF_NOTCH_PILL_WIDTH,
   PANEL_SIZE,
   PEEK_EXTRA_WING,
@@ -28,16 +26,14 @@ const external: DisplayGeometry = {
 const isInt = (n: number) => Number.isInteger(n)
 
 describe('computeNotchLayout on a notched MacBook', () => {
-  test('the ember is a small ear attached to the right of the notch', () => {
-    const { rect, cutout } = computeNotchLayout('ember', owner)
-    expect(rect).toEqual({ x: 818, y: 0, width: 38 + SHOULDER, height: 33 })
-    expect(cutout).toEqual({ left: 0, width: 12, height: 33 })
-    const visibleLeft = rect.x + (cutout?.width ?? 0)
-    expect(visibleLeft).toBe(owner.notch!.left + owner.notch!.width)
-    expect(rect.x + rect.width - SHOULDER - visibleLeft).toBe(EAR_WIDTH)
+  test('at rest he is the same two-wing shape whether or not a suggestion is waiting', () => {
+    const { rect, cutout, shoulders } = computeNotchLayout('ember', owner)
+    expect(computeNotchLayout('pill', owner)).toEqual({ surface: 'rest', rect, cutout, shoulders })
+    expect(rect).toEqual({ x: 565 - SHOULDER, y: 0, width: 340 + 2 * SHOULDER, height: 33 })
+    expect(shoulders).toEqual({ left: true, right: true })
   })
 
-  test('paused uses the same ear', () => {
+  test('paused uses the same shape', () => {
     expect(computeNotchLayout('paused', owner)).toEqual(computeNotchLayout('ember', owner))
   })
 
@@ -55,12 +51,11 @@ describe('computeNotchLayout on a notched MacBook', () => {
 })
 
 describe('computeNotchLayout without a notch', () => {
-  test('the ember is a small tab inside the menu bar, centred', () => {
+  test('the dot state is the same pill as with a suggestion, centred inside the menu bar', () => {
     const { rect, cutout } = computeNotchLayout('ember', external)
     expect(cutout).toBeNull()
-    expect(rect.width).toBe(OFF_NOTCH_EMBER.width)
+    expect(computeNotchLayout('pill', external).rect).toEqual(rect)
     expect(rect.x + rect.width / 2).toBe(1470 + 1920 / 2)
-    expect(rect.y).toBe(-200 + OFF_NOTCH_EMBER.inset)
     expect(rect.y + rect.height).toBeLessThanOrEqual(external.workArea.y)
   })
 
@@ -117,8 +112,8 @@ describe('headCentre', () => {
 
 
 describe('the peek and the open panel', () => {
-  test('the ember has a right shoulder only, the pill has both', () => {
-    expect(computeNotchLayout('ember', owner).shoulders).toEqual({ left: false, right: true })
+  test('every resting shape has both shoulders on a notched display', () => {
+    expect(computeNotchLayout('ember', owner).shoulders).toEqual({ left: true, right: true })
     expect(computeNotchLayout('pill', owner).shoulders).toEqual({ left: true, right: true })
   })
 
@@ -134,7 +129,7 @@ describe('the peek and the open panel', () => {
     expect(computeNotchLayout('ember', owner, 'peek')).toEqual(computeNotchLayout('pill', owner, 'peek'))
   })
 
-  test('the panel is 400 x 430, centred on the notch, with both shoulders', () => {
+  test('the panel is 400 x 470, centred on the notch, with both shoulders', () => {
     const { rect, cutout, shoulders } = computeNotchLayout('pill', owner, 'open')
     const x = Math.round(640 + 190 / 2 - PANEL_SIZE.width / 2) - SHOULDER
     expect(rect).toEqual({ x, y: 0, width: PANEL_SIZE.width + 2 * SHOULDER, height: PANEL_SIZE.height })
