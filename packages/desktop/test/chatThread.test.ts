@@ -1,0 +1,132 @@
+import { describe, expect, test, vi } from 'vitest'
+import {
+  addMessage,
+  appendText,
+  createThreadStore,
+  dayKey,
+  emptyThread,
+  finishMessage,
+  MAX_THREAD_MESSAGES,
+  retireChips,
+  rollDay,
+  type ThreadMessage,
+} from '../src/chat/thread'
+
+const at = (day: number, hour: number, minute = 0): number => new Date(2026, 10, day, hour, minute).getTime()
+const message = (id: string, extra: Partial<ThreadMessage> = {}): ThreadMessage => ({
+  id,
+  from: 'ultron',
+  text: `text ${id}`,
+  at: at(4, 9),
+  chips: [],
+  streaming: false,
+  ...extra,
+})
+
+describe('dayKey', () => {
+  test('is the local date', () => {
+    expect(dayKey(at(4, 23, 59))).toBe('2026-11-04')
+    expect(dayKey(at(5, 0, 1))).toBe('2026-11-05')
+  })
+})
+
+describe('addMessage', () => {
+  test('keeps the newest 200', () => {
+    let thread = emptyThread(at(4, 9))
+    for (let i = 0; i < MAX_THREAD_MESSAGES + 5; i += 1) thread = addMessage(thread, message(`m${i}`), at(4, 9))
+    expect(thread.messages).toHaveLength(MAX_THREAD_MESSAGES)
+    expect(thread.messages[0]?.id).toBe('m5')
+    expect(thread.messages.at(-1)?.id).toBe(`m${MAX_THREAD_MESSAGES + 4}`)
+  })
+
+  test('never mutates the thread it was given', () => {
+    const before = emptyThread(at(4, 9))
+    const frozen = Object.freeze({ ...before, messages: Object.freeze([...before.messages]) })
+    const after = addMessage(frozen, message('a'), at(4, 9))
+    expect(frozen.messages).toHaveLength(0)
+    expect(after.messages).toHaveLength(1)
+  })
+})
+
+describe('streaming', () => {
+  const start = addMessage(emptyThread(at(4, 9)), message('s', { text: '', streaming: true }), at(4, 9))
+
+  test('appendText adds to a streaming message only', () => {
+    const grown = appendText(appendText(start, 's', 'Hel'), 's', 'lo')
+    expect(grown.messages[0]?.text).toBe('Hello')
+    const done = finishMessage(grown, 's')
+    expect(done.messages[0]?.streaming).toBe(false)
+    expect(appendText(done, 's', '!').messages[0]?.text).toBe('Hello')
+  })
+
+  test('appendText on an unknown id changes nothing', () => {
+    expect(appendText(start, 'nope', 'x')).toBe(start)
+  })
+})
+
+describe('retireChips', () => {
+  test('removes the chips and sets the note', () => {
+    const chip = { id: 'action' as const, label: 'Summarise', primary: true }
+    const thread = addMessage(emptyThread(at(4, 9)), message('a', { chips: [chip] }), at(4, 9))
+    const retired = retireChips(thread, 'a', 'No longer available')
+    expect(retired.messages[0]?.chips).toEqual([])
+    expect(retired.messages[0]?.note).toBe('No longer available')
+  })
+})
+
+describe('rollDay', () => {
+  const full = addMessage(addMessage(emptyThread(at(4, 9)), message('old'), at(4, 9)), message('live', { streaming: true }), at(4, 9))
+
+  test('empties the thread after local midnight', () => {
+    const next = rollDay(addMessage(emptyThread(at(4, 9)), message('old'), at(4, 9)), at(5, 0, 1))
+    expect(next.day).toBe('2026-11-05')
+    expect(next.messages).toEqual([])
+  })
+
+  test('keeps a message that is still streaming', () => {
+    const next = rollDay(full, at(5, 0, 1))
+    expect(next.messages.map((m) => m.id)).toEqual(['live'])
+  })
+
+  test('is the same thread within the day', () => {
+    expect(rollDay(full, at(4, 23, 59))).toBe(full)
+  })
+})
+
+describe('createThreadStore', () => {
+  test('rolls the day on apply and tells subscribers', () => {
+    let clock = at(4, 23, 58)
+    const store = createThreadStore({ now: () => clock })
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.apply((t) => addMessage(t, message('a'), clock))
+    expect(listener).toHaveBeenCalledTimes(1)
+    clock = at(5, 0, 2)
+    store.apply((t) => addMessage(t, message('b'), clock))
+    expect(store.get().day).toBe('2026-11-05')
+    expect(store.get().messages.map((m) => m.id)).toEqual(['b'])
+  })
+
+  test('roll() empties yesterday without any other change, and says so', () => {
+    let clock = at(4, 9)
+    const store = createThreadStore({ now: () => clock })
+    store.apply((t) => addMessage(t, message('a'), clock))
+    const listener = vi.fn()
+    store.subscribe(listener)
+    store.roll()
+    expect(listener).not.toHaveBeenCalled()
+    clock = at(5, 8)
+    store.roll()
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(store.get().messages).toEqual([])
+  })
+
+  test('an unsubscribed listener is not called', () => {
+    const store = createThreadStore({ now: () => at(4, 9) })
+    const listener = vi.fn()
+    store.subscribe(listener)()
+    store.apply((t) => t)
+    store.apply((t) => addMessage(t, message('a'), at(4, 9)))
+    expect(listener).not.toHaveBeenCalled()
+  })
+})
