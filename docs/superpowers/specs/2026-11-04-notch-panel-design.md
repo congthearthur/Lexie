@@ -22,7 +22,7 @@ Stage 3a put Ultron in the notch, but a click only opens the Settings window. Th
    - **Header:**
      - Home and Suggestions icons on the left.
      - Voice (greyed out, later) and Pin on the right.
-     - In the middle, his animated head pokes down from the notch above a name tag, "Ultron". He keeps every expression, and his eyes follow the pointer.
+     - In the middle, his animated head pokes down from the notch, with no name label under it. He keeps every expression, and his eyes follow the pointer.
    - **Chat thread:** his messages are dark bubbles on the left. The owner's replies are white pills on the right. Timestamps sit in the middle, with "Read" under the owner's replies. Older messages scroll up under the header.
    - **Message box:** "Message Ultron" at the bottom, with a + button and a mic. The mic is greyed out until voice exists.
 3. **Suggestions are messages with chips.** A suggestion appears as his message, with the chips under it: the action in red ("Summarise", "Draft a reply", "Explain"), "Not now" and "Why?". Pressing a chip adds it to the thread as the owner's white reply, and he answers in the thread:

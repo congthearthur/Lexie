@@ -360,18 +360,18 @@ test('peek: with nothing waiting it says Click to talk and shows no count', asyn
   await expect(page.locator('#face')).toBeVisible()
 })
 
-test('open: header icons, the head with his name under the camera, the thread and the Message box', async ({ page }) => {
+test('open: header icons, the head under the camera, the thread and the Message box', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await expect(page.locator('#panel')).toBeVisible()
   for (const id of ['#home', '#suggestions', '#voice', '#pin']) await expect(page.locator(id)).toBeVisible()
   await expect(page.locator('#voice')).toBeDisabled()
-  await expect(page.locator('#tag')).toHaveText('Ultron')
+  await expect(page.locator('#tag')).toHaveCount(0) // no name label under the head
   await expect(page.locator('#ask-input')).toHaveAttribute('placeholder', 'Message Ultron')
   const face = await box(page, '#face')
   expect(face.top).toBeGreaterThanOrEqual(OPEN.cutout.height)
   expect(Math.abs((face.left + face.right) / 2 - OPEN.width / 2)).toBeLessThan(3)
-  expect(await overlapsCutout(page, '#face, #tag, #home, #suggestions, #voice, #pin, #thread, #ask-form', OPEN.cutout)).toBe(false)
+  expect(await overlapsCutout(page, '#face, #home, #suggestions, #voice, #pin, #thread, #ask-form', OPEN.cutout)).toBe(false)
 })
 
 test('open: both shoulders are drawn, and only the sides that have one', async ({ page }) => {

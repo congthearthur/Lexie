@@ -5,7 +5,7 @@ import { mountPanel } from './panel'
 
 const FACE_ASPECT = 144 / 82
 /** The head's height in the pill, the peek and the open panel. */
-const FACE_HEIGHTS = { rest: 25, peek: 33, open: 54 } as const
+const FACE_HEIGHTS = { rest: 25, peek: 33, open: 50 } as const
 const SHOULDER = 16
 /** The head sits this far below the camera cutout in the open panel, and this far above the bottom in the peek. */
 const HEAD_DROP = 4

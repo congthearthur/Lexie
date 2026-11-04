@@ -817,7 +817,7 @@ body.notch .panel {
   position: absolute;
   inset: 0;
   color: #f2f2f2;
-  font: 400 15px/1.4 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font: 400 13px/1.4 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }
 
 body.notch .panel[hidden] {
@@ -847,18 +847,18 @@ body.notch .bar-group {
 body.notch .bar-button {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 8px;
   background: transparent;
   cursor: pointer;
 }
 
 body.notch .bar-button svg {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: #e9e9e9;
   stroke-width: 1.9;
@@ -886,37 +886,23 @@ body.notch #pin[aria-pressed='true'] svg {
   fill: #ff7a6244;
 }
 
-body.notch .panel-tag {
-  position: absolute;
-  top: 96px;
-  left: 50%;
-  z-index: 3;
-  transform: translateX(-50%);
-  padding: 3px 14px;
-  border: 1px solid #343437;
-  border-radius: 999px;
-  background: #19191b;
-  font-size: 13.5px;
-}
-
 body.notch .thread {
   position: absolute;
   top: 70px;
-  left: 12px;
-  right: 12px;
-  bottom: 76px;
+  left: 16px;
+  right: 16px;
+  bottom: 70px;
   margin: 0;
-  padding: 0;
+  padding: 90px 0 0;
   list-style: none;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   scrollbar-width: none;
   /* older messages fade out under the head instead of being cut off */
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 118px);
-  mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 118px);
-  padding-top: 118px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
 }
 
 body.notch .thread::-webkit-scrollbar {
@@ -930,8 +916,8 @@ body.notch .thread > li:first-child {
 body.notch .msg {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  max-width: 84%;
+  gap: 3px;
+  max-width: 80%;
 }
 
 body.notch .msg.from-ultron {
@@ -946,12 +932,12 @@ body.notch .msg.from-me {
 body.notch .msg .context {
   padding-left: 4px;
   color: #a5a5a5;
-  font-size: 11px;
+  font-size: 10.5px;
 }
 
 body.notch .msg .bubble {
-  padding: 10px 15px;
-  border-radius: 20px;
+  padding: 7px 12px;
+  border-radius: 16px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
@@ -962,7 +948,7 @@ body.notch .from-ultron .bubble {
 }
 
 body.notch .from-me .bubble {
-  padding: 7px 14px;
+  padding: 5px 12px;
   border-radius: 999px;
   background: #fff;
   color: #111;
@@ -976,11 +962,11 @@ body.notch .msg .chips {
 }
 
 body.notch .chip {
-  padding: 6px 14px;
+  padding: 4px 11px;
   border: 1px solid #48484a;
   border-radius: 999px;
   background: #1c1c1e;
-  font-size: 13.5px;
+  font-size: 12px;
   cursor: pointer;
 }
 
@@ -1010,19 +996,19 @@ body.notch .msg .note:empty {
 body.notch .stamp {
   align-self: center;
   color: #a5a5a7;
-  font-size: 12px;
+  font-size: 11px;
 }
 
 body.notch .ask {
   position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 14px;
-  height: 52px;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  height: 42px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 7px 0 8px;
+  gap: 8px;
+  padding: 0 6px 0 6px;
   border: 1px solid #3a3a3c;
   border-radius: 999px;
   background: #0a0a0b;
@@ -1039,7 +1025,7 @@ body.notch .ask input {
   padding: 0;
   border: 0;
   background: transparent;
-  font-size: 16px;
+  font-size: 13.5px;
   user-select: text;
 }
 
@@ -1052,14 +1038,14 @@ body.notch .ask input:focus {
 }
 
 body.notch .ask-plus {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: 50%;
   background: #3a3a3c;
   color: #d8d8da;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 300;
   line-height: 1;
 }
@@ -1067,8 +1053,8 @@ body.notch .ask-plus {
 body.notch .ask-mic {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1076,8 +1062,8 @@ body.notch .ask-mic {
 }
 
 body.notch .ask-mic svg {
-  width: 17px;
-  height: 17px;
+  width: 15px;
+  height: 15px;
   fill: none;
   stroke: #111;
   stroke-width: 2;
@@ -1087,8 +1073,8 @@ body.notch .ask-mic svg {
 body.notch .ask-stop {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 1px solid #5a5a5a;
   border-radius: 50%;
@@ -1101,8 +1087,8 @@ body.notch .ask-stop[hidden] {
 }
 
 body.notch .ask-stop svg {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   fill: #f2f2f2;
 }
 
