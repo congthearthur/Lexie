@@ -1,12 +1,6 @@
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
-import {
-  createClaudeProvider,
-  fromSdkClient,
-  getPricing,
-  selectModel,
-  type ModelProvider,
-} from '@ultron/core'
+import { createClaudeProvider, fromSdkClient } from '@ultron/core'
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
@@ -14,22 +8,12 @@ import { registerNotch, type NotchMain } from './notchMain'
 import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
-import { runAsk, type AskMessage } from './ask/controller'
-import {
-  MODEL_ROUTES,
-  QUICK_ASK_EFFORT,
-  QUICK_ASK_MAX_TOKENS,
-  QUICK_ASK_SYSTEM_PROMPT,
-  SCREEN_PROMPT_ADDENDUM,
-  QUICK_ASK_TIER,
-} from './ask/config'
+import type { AskMessage } from './ask/controller'
 import { parseAskInput } from './ask/input'
-import { buildUserContent } from './capture/image'
+import { createAskService } from './ask/service'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
 import { createScreenReader } from './screen/readerProcess'
-import { resolveScreenInput, type ScreenInput } from './screen/resolve'
-import { SCREEN_TEXT_PROMPT_ADDENDUM } from './screen/choose'
 import { appendLineTo, fsFileIo } from './fileIo'
 import { CHANNELS } from './ipc'
 import { clampOverlayHeight, computeOverlayBounds, OVERLAY_MIN_HEIGHT } from './overlay/bounds'
@@ -37,16 +21,12 @@ import { initialOverlayState, quickAskHotkeyEvent, reduceOverlay, type OverlayEv
 import { getPlatform } from './platform'
 import { hardenWindow } from './security'
 import { createServices, type Services } from './services'
-import type { AuditEntry } from './store/audit'
 import { encodePng, renderRingIcon } from './tray/icon'
 import { buildMenuEntries, type MenuActions } from './tray/menu'
 
 const APP_NAME = 'Ultron'
 const TRAY_ICON_SIZE = 22
 const OVERLAY_WIDTH = 672
-const NO_KEY_MESSAGE = 'No API key yet. Open Ultron and add your Anthropic key in Settings.'
-const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Ultron Settings to continue.'
-const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Ultron Settings.'
 
 app.setName(APP_NAME)
 
@@ -62,13 +42,19 @@ let overlayWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let overlayState: OverlayState = initialOverlayState
 let overlayHeight = OVERLAY_MIN_HEIGHT
-let provider: ModelProvider | null = null
 let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
 let approvalMain: ApprovalMain | null = null
 let awareness: AwarenessMain | null = null
 let notch: NotchMain | null = null
-let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
+
+const askService = createAskService({
+  services: requireServices,
+  reader: screenReader,
+  captureImage: () => captureDisplay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
+  ignorePid: process.pid,
+  makeProvider: (apiKey) => createClaudeProvider(fromSdkClient(new Anthropic({ apiKey }))),
+})
 
 function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
@@ -205,23 +191,6 @@ function previewApproval(): void {
     .catch((error: unknown) => console.error('[ultron] Approval preview failed', error))
 }
 
-function getRevisionProvider():
-  | { readonly ok: true; readonly provider: ModelProvider }
-  | { readonly ok: false; readonly reason: string } {
-  const svc = requireServices()
-  let credentials: ReturnType<Services['apiKey']>
-  try {
-    credentials = svc.apiKey()
-  } catch (error) {
-    console.error('[ultron] Could not read the API key', error)
-    return { ok: false, reason: KEY_ERROR_MESSAGE }
-  }
-  if (!credentials) return { ok: false, reason: NO_KEY_MESSAGE }
-  if (svc.isOverCap()) return { ok: false, reason: OVER_CAP_MESSAGE }
-  provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
-  return { ok: true, provider }
-}
-
 function isFromOverlay(senderId: number): boolean {
   return overlayWindow !== null && overlayWindow.webContents.id === senderId
 }
@@ -230,11 +199,6 @@ function sendToOverlay(message: AskMessage): void {
   if (overlayWindow && !overlayWindow.isDestroyed()) {
     overlayWindow.webContents.send(CHANNELS.askEvent, message)
   }
-}
-
-function cancelCurrentAsk(): void {
-  currentAsk?.controller.abort()
-  currentAsk = null
 }
 
 function requireServices(): Services {
@@ -260,132 +224,6 @@ function buildServices(secureStorageAvailable: boolean): Services {
   })
 }
 
-function auditOutcome(
-  modelId: string,
-  usedScreen: boolean,
-  screenSource: 'text' | 'image' | undefined,
-  message: AskMessage,
-): AuditEntry | null {
-  const base = {
-    type: 'ask',
-    id: message.id,
-    modelId,
-    usedScreen,
-    ...(screenSource === undefined ? {} : { screenSource }),
-  } as const
-  switch (message.type) {
-    case 'done':
-      return {
-        ...base,
-        outcome: message.stopReason === 'refusal' ? 'refused' : 'done',
-        ...(message.costUsd === undefined ? {} : { costUsd: message.costUsd }),
-      }
-    case 'error':
-      return { ...base, outcome: 'error' }
-    case 'cancelled':
-      return { ...base, outcome: 'cancelled' }
-    case 'delta':
-      return null
-  }
-}
-
-function systemPromptFor(source: 'text' | 'image' | undefined): string {
-  if (source === 'text') return `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_TEXT_PROMPT_ADDENDUM}`
-  if (source === 'image') return `${QUICK_ASK_SYSTEM_PROMPT} ${SCREEN_PROMPT_ADDENDUM}`
-  return QUICK_ASK_SYSTEM_PROMPT
-}
-
-function userContentFor(text: string, input: ScreenInput | undefined) {
-  if (input?.kind === 'text') return input.content
-  return buildUserContent(text, input?.kind === 'image' ? input.image : undefined)
-}
-
-async function startAsk(rawPayload: unknown): Promise<void> {
-  const parsed = parseAskInput(rawPayload)
-  if (!parsed.ok) {
-    console.error(`[ultron] Rejected ask payload: ${parsed.reason}`)
-    return
-  }
-  const { id, text, includeScreen, forcePicture } = parsed.value
-  cancelCurrentAsk()
-  const svc = requireServices()
-  const fail = (message: string): void =>
-    sendToOverlay({ id, type: 'error', message, retryable: false })
-
-  const selection = selectModel(MODEL_ROUTES, QUICK_ASK_TIER, 'personal')
-  if (!selection.ok) {
-    console.error(`[ultron] No allowed model: ${selection.reasons.join('; ')}`)
-    fail('No model is allowed for this request.')
-    return
-  }
-  const { modelId } = selection.route
-
-  let credentials: ReturnType<Services['apiKey']>
-  try {
-    credentials = svc.apiKey()
-  } catch (error) {
-    console.error('[ultron] Could not read the API key', error)
-    fail(KEY_ERROR_MESSAGE)
-    return
-  }
-  if (!credentials) {
-    fail(NO_KEY_MESSAGE)
-    return
-  }
-  if (svc.isOverCap()) {
-    svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: includeScreen })
-    fail(OVER_CAP_MESSAGE)
-    return
-  }
-
-  const controller = new AbortController()
-  currentAsk = { id, controller }
-
-  let screenInput: ScreenInput | undefined
-  if (includeScreen) {
-    screenInput = await resolveScreenInput(
-      {
-        reader: screenReader,
-        captureImage: () => captureDisplay(screen.getDisplayNearestPoint(screen.getCursorScreenPoint())),
-        ignorePid: process.pid,
-        userRules: svc.getSettings().screenExclusions,
-      },
-      text,
-      forcePicture,
-    )
-    if (controller.signal.aborted) return
-    if (screenInput.kind === 'failed') {
-      currentAsk = null
-      svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: true })
-      fail(screenInput.message)
-      return
-    }
-  }
-  const screenSource = screenInput?.kind === 'failed' ? undefined : screenInput?.kind
-
-  provider ??= createClaudeProvider(fromSdkClient(new Anthropic({ apiKey: credentials.key })))
-  void runAsk({
-    id,
-    provider,
-    request: {
-      modelId,
-      system: systemPromptFor(screenSource),
-      messages: [{ role: 'user', content: userContentFor(text, screenInput) }],
-      maxTokens: QUICK_ASK_MAX_TOKENS,
-      effort: QUICK_ASK_EFFORT,
-    },
-    pricing: getPricing(modelId),
-    signal: controller.signal,
-    emit: (message) => {
-      sendToOverlay(message)
-      const entry = auditOutcome(modelId, includeScreen, screenSource, message)
-      if (entry) svc.recordAudit(entry)
-    },
-  }).finally(() => {
-    if (currentAsk?.id === id) currentAsk = null
-  })
-}
-
 app.whenReady().then(async () => {
   services = buildServices(await safeStorage.isAsyncEncryptionAvailable())
   activeHotkey = services.getSettings().hotkey
@@ -406,7 +244,7 @@ app.whenReady().then(async () => {
   const awarenessMain = registerAwareness({
     services: requireServices,
     reader: screenReader,
-    isBusy: () => currentAsk !== null,
+    isBusy: () => askService.isBusy(),
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
@@ -424,7 +262,7 @@ app.whenReady().then(async () => {
     isFromMainWindow: (senderId) => mainWindow !== null && mainWindow.webContents.id === senderId,
     rebindHotkey,
     onKeyChanged: () => {
-      provider = null
+      askService.resetProvider()
     },
     onSettingsChanged: awarenessMain.onSettingsChanged,
     getAwareness: awarenessMain.view,
@@ -438,22 +276,26 @@ app.whenReady().then(async () => {
     dispatchOverlay,
     getOverlayState: () => overlayState,
     services: requireServices,
-    getProvider: getRevisionProvider,
+    getProvider: askService.provider,
   })
 
   ipcMain.on(CHANNELS.overlayEscape, (event) => {
     if (!isFromOverlay(event.sender.id)) return
     if (approvalMain?.handleEscape()) return
-    cancelCurrentAsk()
+    askService.cancel()
     dispatchOverlay({ type: 'escape' })
   })
   ipcMain.on(CHANNELS.askStart, (event, payload) => {
-    if (isFromOverlay(event.sender.id)) {
-      startAsk(payload).catch((error: unknown) => console.error('[ultron] Ask failed', error))
+    if (!isFromOverlay(event.sender.id)) return
+    const parsed = parseAskInput(payload)
+    if (!parsed.ok) {
+      console.error(`[ultron] Rejected ask payload: ${parsed.reason}`)
+      return
     }
+    askService.start(parsed.value, sendToOverlay).catch((error: unknown) => console.error('[ultron] Ask failed', error))
   })
   ipcMain.on(CHANNELS.askCancel, (event) => {
-    if (isFromOverlay(event.sender.id)) cancelCurrentAsk()
+    if (isFromOverlay(event.sender.id)) askService.cancel()
   })
   ipcMain.on(CHANNELS.overlayResize, (event, height: unknown) => {
     if (!isFromOverlay(event.sender.id) || typeof height !== 'number') return
@@ -475,7 +317,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   notch?.dispose()
   awareness?.dispose()
-  cancelCurrentAsk()
+  askService.cancel()
   globalShortcut.unregisterAll()
   tray?.destroy()
 })
