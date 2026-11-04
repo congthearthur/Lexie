@@ -23,6 +23,8 @@ export interface NotchMainDeps {
   /** Today's chat, the suggestion chips, and asking. */
   readonly thread: ThreadStore
   readonly chat: SuggestionChat
+  /** The panel has just opened (the first hello counts as shown). */
+  readonly onPanelOpened: () => void
   readonly approvals: Pick<ApprovalMain, 'handleEvent' | 'revise'>
   /** Home: today's activity and the user's pause. */
   readonly home: {
@@ -112,6 +114,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const exposure = createThreadExposure({
     messages: () => deps.thread.get().messages,
     roll: () => deps.thread.roll(),
+    opened: deps.onPanelOpened,
     send: (messages) => alive() && window.webContents.send(CHANNELS.notchThread, { messages }),
   })
 

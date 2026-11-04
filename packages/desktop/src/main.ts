@@ -5,12 +5,14 @@ import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeIma
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
 import { createApprovalSignals, withApprovals } from './notch/approvalSource'
+import { withNotice } from './notch/noticeSource'
 import { registerNotch, type NotchMain } from './notchMain'
 import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
 import { createAskService } from './ask/service'
-import { createSuggestionChat } from './chat/suggestions'
+import { createNotice } from './chat/notice'
+import { createSuggestionChat, type SuggestionChat } from './chat/suggestions'
 import { createApprovalThread } from './chat/approvalThread'
 import { buildDayReply } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
@@ -197,7 +199,7 @@ app.whenReady().then(async () => {
   })
   approvalMain = approvals
   {
-    const chat = createSuggestionChat({
+    const suggestionChat = createSuggestionChat({
       thread,
       store: awarenessMain.suggestionStore,
       limiter: awarenessMain.limiter,
@@ -211,8 +213,31 @@ app.whenReady().then(async () => {
       now: () => Date.now(),
       newId: () => crypto.randomUUID(),
     })
+    // Ultron's first hello: until it has been shown, nothing is read (unless the user already chose)
+    const notice = createNotice({
+      thread,
+      now: () => Date.now(),
+      settings: {
+        get: () => requireServices().getSettings(),
+        save: (patch) => {
+          const saved = requireServices().updateSettings(patch)
+          if (saved.ok) awarenessMain.onSettingsChanged(saved.value)
+          else console.error('[ultron] Could not save the awareness choice')
+        },
+      },
+    })
+    const chat: SuggestionChat = {
+      sync() {
+        suggestionChat.sync()
+        notice.sync()
+      },
+      chip: async (messageId, chip) => {
+        if (!notice.chip(messageId, chip)) await suggestionChat.chip(messageId, chip)
+      },
+    }
     notch = registerNotch({
-      source: withApprovals(awarenessMain.notchSource, approvalSignals),
+      source: withApprovals(withNotice(awarenessMain.notchSource, notice), approvalSignals),
+      onPanelOpened: notice.panelShown,
       // only macOS can read the notch; elsewhere the notch window falls back to a plain shape under the menu bar
       displays: createDisplayReader(platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined),
       rendererFile,

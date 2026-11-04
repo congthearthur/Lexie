@@ -9,6 +9,9 @@ function setup() {
   const sent: (readonly ThreadMessage[])[] = []
   const order: string[] = []
   const exposure = createThreadExposure({
+    opened: () => {
+      order.push('opened')
+    },
     messages: () => messages,
     send: (m) => {
       order.push('send')
@@ -53,8 +56,22 @@ describe('createThreadExposure', () => {
     const { exposure, sent, order, set } = setup()
     set([message('old'), message('a')])
     exposure.setOpen(true)
-    expect(order).toEqual(['roll', 'send'])
+    expect(order).toEqual(['roll', 'opened', 'send'])
     expect(sent[0]?.map((m) => m.id)).toEqual(['a'])
+  })
+
+  test('opened is called once per opening, before the chat is sent, and never while closed or on changes', () => {
+    const { exposure, order } = setup()
+    exposure.changed()
+    exposure.pageReady()
+    expect(order).toEqual([])
+    exposure.setOpen(true)
+    exposure.setOpen(true)
+    exposure.changed()
+    exposure.setOpen(false)
+    exposure.setOpen(true)
+    expect(order.filter((o) => o === 'opened')).toHaveLength(2)
+    expect(order.slice(0, 3)).toEqual(['roll', 'opened', 'send'])
   })
 
   test('opening twice in a row sends once', () => {
