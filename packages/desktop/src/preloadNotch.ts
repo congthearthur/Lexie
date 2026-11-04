@@ -38,6 +38,7 @@ const bridge: NotchBridge = {
   openSettings: () => ipcRenderer.send(CHANNELS.notchSettings),
   poke: () => ipcRenderer.send(CHANNELS.notchPoke),
   noticeShown: () => ipcRenderer.send(CHANNELS.notchNoticeShown),
+  wake: () => ipcRenderer.send(CHANNELS.notchWake),
 }
 
 contextBridge.exposeInMainWorld('notch', bridge)

@@ -14,7 +14,10 @@ const SHOULDER = 16
 const HEAD_DROP = 4
 const PEEK_BOTTOM_GAP = 5
 const PEEK_HINT = 'Click to talk'
-const ASLEEP_HINT = 'Zzz… click to wake up'
+const ASLEEP_HINT = 'Zzz… click to talk · 3 clicks to wake'
+/** While asleep, a click waits this long to see whether it is the first of three that wake him for good. */
+const WAKE_CLICK_GAP_MS = 350
+const WAKE_CLICKS = 3
 const NO_CUTOUT_STRIP = 24
 const EMBER_SIZE = 9
 const COUNT_LIMIT = 9
@@ -188,6 +191,7 @@ function render(view: NotchView): void {
   if (mode !== 'hidden' || isOpen) face.start() // (asleep: no blinks and a snapped pose, so the slow tick draws nothing)
   else face.stop()
   panel.setPinned(view.pinned)
+  if (view.mode !== 'asleep') cancelWakeClicks() // woken some other way: a click that was waiting is no longer wanted
   syncNoticeTimer()
   if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
   focusInputSeen = view.focusInput
@@ -220,8 +224,32 @@ faceSvg.addEventListener('click', (event) => {
   event.stopPropagation() // a click on his head is never "close the panel"
   if (pokes.poke(Date.now())) bridge.poke()
 })
+// A sleeping Ultron: one click opens the chat (after a beat), three quick clicks wake him for good.
+let wakeClicks = 0
+let wakeTimer: ReturnType<typeof setTimeout> | undefined
+function cancelWakeClicks(): void {
+  clearTimeout(wakeTimer)
+  wakeTimer = undefined
+  wakeClicks = 0
+}
+function sleepingClick(browserCount: number): void {
+  // trust the browser's own count too: it knows this is the third click in a row even if we missed one
+  wakeClicks = Math.max(wakeClicks + 1, browserCount)
+  clearTimeout(wakeTimer)
+  if (wakeClicks >= WAKE_CLICKS) {
+    cancelWakeClicks()
+    bridge.wake()
+    return
+  }
+  wakeTimer = setTimeout(() => {
+    cancelWakeClicks()
+    bridge.click() // one or two clicks: just open the chat, once
+  }, WAKE_CLICK_GAP_MS)
+}
+
 // Resting or peeking, any click is "open". Open, only the strip around the camera is the notch itself.
 shape.addEventListener('click', (event) => {
+  if (lastView?.surface !== 'open' && lastView?.mode === 'asleep') return sleepingClick(event.detail)
   if (lastView?.surface !== 'open') return bridge.click()
   const strip = lastView.cutout?.height ?? NO_CUTOUT_STRIP
   if (event.clientY <= strip && !(event.target as Element).closest('button')) bridge.click()

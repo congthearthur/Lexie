@@ -13,6 +13,7 @@ import { createSampleProposal } from './approval/sample'
 import { createAskService } from './ask/service'
 import { createNotice } from './chat/notice'
 import { saveAndApply } from './store/safeSave'
+import { wakePatch } from './store/wake'
 import { createSuggestionChat, type SuggestionChat } from './chat/suggestions'
 import { createApprovalThread } from './chat/approvalThread'
 import { buildDayReply } from './chat/daySummary'
@@ -245,6 +246,20 @@ app.whenReady().then(async () => {
       source: withApprovals(withNotice(awarenessMain.notchSource, notice), approvalSignals),
       onPanelOpened: notice.sync,
       onNoticeShown: notice.shown,
+      onWake: () => {
+        // only a sleeping Ultron can be woken this way; the first hello is never skipped
+        const patch = wakePatch(requireServices().getSettings())
+        if (!patch) return
+        saveAndApply(
+          {
+            current: () => requireServices().getSettings(),
+            update: (change) => requireServices().updateSettings(change),
+            apply: awarenessMain.onSettingsChanged,
+            logError: (message, name) => console.error(`[ultron] ${message}`, name),
+          },
+          patch,
+        )
+      },
       // only macOS can read the notch; elsewhere the notch window falls back to a plain shape under the menu bar
       displays: createDisplayReader(platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined),
       rendererFile,
