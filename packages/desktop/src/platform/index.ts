@@ -8,28 +8,24 @@ export type PlatformId = 'macos' | 'windows' | 'linux'
 export interface Platform {
   readonly id: PlatformId
   readonly quickAskHotkey: string
-  readonly overlayTopMargin: number
   readonly quitWhenAllWindowsClosed: boolean
 }
 
 const MACOS: Platform = {
   id: 'macos',
   quickAskHotkey: 'Command+Shift+Space',
-  overlayTopMargin: 8,
   quitWhenAllWindowsClosed: false,
 }
 
 const WINDOWS: Platform = {
   id: 'windows',
   quickAskHotkey: 'Control+Shift+Space',
-  overlayTopMargin: 8,
   quitWhenAllWindowsClosed: true,
 }
 
 const LINUX: Platform = {
   id: 'linux',
   quickAskHotkey: 'Control+Shift+Space',
-  overlayTopMargin: 8,
   quitWhenAllWindowsClosed: true,
 }
 

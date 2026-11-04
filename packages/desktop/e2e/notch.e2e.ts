@@ -60,6 +60,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       openSettings: () => ((w.__calls as { settings: number }).settings += 1),
       revise: async (request: unknown) => {
         ;(w.__calls as { revises: unknown[] }).revises.push(request)
+        if (w.__reviseGate) await (w.__reviseGate as Promise<void>)
         return (w.__reviseReply as unknown) ?? { ok: true, text: 'Revised text' }
       },
       escape: () => ((w.__calls as { escapes: number }).escapes += 1),
@@ -695,6 +696,22 @@ test('approval: Revise sends the draft with the chosen tone and fills in the rep
   await page.evaluate(() => ((window as unknown as { __reviseReply: unknown }).__reviseReply = { ok: false, reason: 'Monthly spending cap reached.' }))
   await item.locator('.ac-revise-button').click()
   await expect(item.locator('.ac-error')).toHaveText('Monthly spending cap reached.')
+})
+
+test('approval: a late Revise reply never lands in another proposal', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.evaluate(() => {
+    const w = window as unknown as { __reviseGate: Promise<void>; __release: () => void }
+    w.__reviseGate = new Promise<void>((resolve) => (w.__release = resolve))
+  })
+  const first = page.locator('[data-id="ap1"]')
+  await first.locator('.draft-chip', { hasText: 'Warmer' }).click()
+  await first.locator('.ac-revise-button').click()
+  // another proposal takes its place before the model answers
+  await thread(page, [approvalMsg({ proposalId: 'p2', phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false, fields: [{ key: 'message', label: 'Message', value: 'The second draft', editable: 'multiline' }] }, 'ap2')])
+  await page.evaluate(() => (window as unknown as { __release: () => void }).__release())
+  await page.clock.runFor(100)
+  await expect(page.locator('[data-id="ap2"] textarea[data-key="message"]')).toHaveValue('The second draft')
 })
 
 test('approval: Esc in the edit view cancels the edit; Esc elsewhere still closes the panel', async ({ page }) => {

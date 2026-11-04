@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { type AppBridge, CHANNELS } from './ipc'
 
-// Separate from the overlay preload: the overlay can never reach settings or keys.
+// Separate from the notch preload: the notch page can never reach settings or keys.
 const bridge: AppBridge = {
   getState: () => ipcRenderer.invoke(CHANNELS.stateGet),
   saveSettings: (patch) => ipcRenderer.invoke(CHANNELS.settingsSave, patch),

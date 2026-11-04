@@ -1,25 +1,16 @@
-import type { ApprovalEvent, ApprovalState } from '@ultron/core'
+import type { ApprovalEvent } from '@ultron/core'
 import type { AwarenessView } from './awareness/view'
 import type { PauseOption } from './awareness/pause'
 import type { DaySummary } from './chat/daySummary'
 import type { ChipId, ThreadMessage } from './chat/thread'
 import type { NotchView } from './notch/view'
 import type { ReviseRequest } from './approval/input'
-import type { AskMessage } from './ask/controller'
 import type { PermissionKind, PermissionSnapshot } from './permissions'
 import type { PlatformId } from './platform'
 import type { KeySource } from './services'
 import type { Settings } from './store/settings'
 
 export const CHANNELS = {
-  askStart: 'ask:start',
-  askCancel: 'ask:cancel',
-  askEvent: 'ask:event',
-  overlayEscape: 'overlay:escape',
-  overlayResize: 'overlay:resize',
-  approvalState: 'approval:state',
-  approvalEvent: 'approval:event',
-  approvalRevise: 'approval:revise',
   stateGet: 'app:state:get',
   settingsSave: 'app:settings:save',
   keySave: 'app:key:save',
@@ -48,18 +39,6 @@ export const CHANNELS = {
 export type ReviseReply =
   | { readonly ok: true; readonly text: string }
   | { readonly ok: false; readonly reason: string }
-
-/** What the preload script exposes to the overlay renderer as `window.ultron`. */
-export interface UltronBridge {
-  readonly ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) => void
-  readonly cancelAsk: () => void
-  readonly onAskEvent: (listener: (message: AskMessage) => void) => () => void
-  readonly overlayEscape: () => void
-  readonly overlayResize: (height: number) => void
-  readonly onApprovalState: (listener: (state: ApprovalState) => void) => () => void
-  readonly approvalEvent: (id: string, event: ApprovalEvent) => void
-  readonly revise: (request: ReviseRequest) => Promise<ReviseReply>
-}
 
 export interface AppState {
   readonly platform: PlatformId
