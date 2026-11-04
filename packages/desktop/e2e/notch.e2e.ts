@@ -11,7 +11,7 @@ const EMBER = { width: 38, height: 32, cutout: { left: 0, width: 12, height: 32 
 const PILL = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 // With shoulders (16 each side): the peek is 411 x 58, the open panel 432 x 430, both over the same 179-wide camera.
 const PEEK = { width: 411, height: 58, cutout: { left: 116, width: 179, height: 32 } }
-const OPEN = { width: 432, height: 430, cutout: { left: 126, width: 179, height: 32 } }
+const OPEN = { width: 432, height: 470, cutout: { left: 126, width: 179, height: 32 } }
 const BOTH = { left: true, right: true }
 
 type Mode = 'hidden' | 'ember' | 'paused' | 'pill'
@@ -371,7 +371,7 @@ test('open: header icons, the head with his name under the camera, the thread an
   const face = await box(page, '#face')
   expect(face.top).toBeGreaterThanOrEqual(OPEN.cutout.height)
   expect(Math.abs((face.left + face.right) / 2 - OPEN.width / 2)).toBeLessThan(3)
-  expect(await overlapsCutout(page, '#face, #tag, #home, #suggestions, #voice, #pin, #thread, #ask', OPEN.cutout)).toBe(false)
+  expect(await overlapsCutout(page, '#face, #tag, #home, #suggestions, #voice, #pin, #thread, #ask-form', OPEN.cutout)).toBe(false)
 })
 
 test('open: both shoulders are drawn, and only the sides that have one', async ({ page }) => {
@@ -499,11 +499,15 @@ test('open: screenshot of the panel', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await thread(page, [
-    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview', chips: SUGGESTION_CHIPS }),
+    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview' }),
+    msg('b', 'me', 'Summarise', { at: 1_000_500 }),
+    msg('c', 'ultron', "Here's the short version:\n• Revenue up 12% on the quarter\n• Two hires delayed to January\n• Decision needed on the new office by Friday\nWant me to keep an eye on that Friday decision?", {
+      at: 1_001_000,
+      chips: [{ id: 'action', label: 'Yes, remind me', primary: true }, { id: 'notNow', label: 'Not now', primary: false }],
+    }),
   ])
   await page.screenshot({ path: path.join(shotDir, 'notch-open.png') })
 })
-
 
 test('open: a Stop button shows only while an answer is streaming, and cancels it', async ({ page }) => {
   await openNotch(page, OPEN)

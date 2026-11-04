@@ -134,7 +134,7 @@ describe('the peek and the open panel', () => {
     expect(computeNotchLayout('ember', owner, 'peek')).toEqual(computeNotchLayout('pill', owner, 'peek'))
   })
 
-  test('the panel is 400 x 430, centred on the notch, with both shoulders', () => {
+  test('the panel is 400 x 470, centred on the notch, with both shoulders', () => {
     const { rect, cutout, shoulders } = computeNotchLayout('pill', owner, 'open')
     const x = Math.round(640 + 190 / 2 - PANEL_SIZE.width / 2) - SHOULDER
     expect(rect).toEqual({ x, y: 0, width: PANEL_SIZE.width + 2 * SHOULDER, height: PANEL_SIZE.height })

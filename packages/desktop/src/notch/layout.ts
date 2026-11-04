@@ -36,7 +36,7 @@ export const PEEK_EXTRA_WING = 25
 export const PEEK_HEIGHT = 58
 /** Off the notch, the peek reaches this far below the menu bar. */
 const OFF_NOTCH_PEEK_DROP = 26
-export const PANEL_SIZE = { width: 400, height: 430 } as const
+export const PANEL_SIZE = { width: 400, height: 470 } as const
 /** Where the head sits from the top of the open panel (matches the panel page). */
 const PANEL_HEAD_Y = 34
 

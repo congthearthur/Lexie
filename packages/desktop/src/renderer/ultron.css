@@ -706,7 +706,7 @@ body.notch {
 /* The open panel: black at the top so the camera disappears into it, fading to dark grey. */
 .shape.surface-open {
   border-radius: 0 0 30px 30px;
-  background: linear-gradient(180deg, #000 0, #0b0b0b 80px, #2a2a2a 60%, #444 100%);
+  background: linear-gradient(180deg, #000 0, #060606 100px, #1d1d1f 45%, #2b2b2e 100%);
   box-shadow: 0 26px 50px -20px #000b;
 }
 
@@ -817,7 +817,7 @@ body.notch .panel {
   position: absolute;
   inset: 0;
   color: #f2f2f2;
-  font: 400 13.5px/1.42 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  font: 400 15px/1.4 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }
 
 body.notch .panel[hidden] {
@@ -847,18 +847,18 @@ body.notch .bar-group {
 body.notch .bar-button {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 9px;
   background: transparent;
   cursor: pointer;
 }
 
 body.notch .bar-button svg {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   fill: none;
   stroke: #e9e9e9;
   stroke-width: 1.9;
@@ -888,22 +888,23 @@ body.notch #pin[aria-pressed='true'] svg {
 
 body.notch .panel-tag {
   position: absolute;
-  top: 94px;
+  top: 96px;
   left: 50%;
+  z-index: 3;
   transform: translateX(-50%);
-  padding: 2px 12px;
-  border: 1px solid #2d2d2d;
+  padding: 3px 14px;
+  border: 1px solid #343437;
   border-radius: 999px;
-  background: #1a1a1a;
-  font-size: 12.5px;
+  background: #19191b;
+  font-size: 13.5px;
 }
 
 body.notch .thread {
   position: absolute;
-  top: 126px;
-  left: 10px;
-  right: 10px;
-  bottom: 70px;
+  top: 70px;
+  left: 12px;
+  right: 12px;
+  bottom: 76px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -912,6 +913,10 @@ body.notch .thread {
   flex-direction: column;
   gap: 8px;
   scrollbar-width: none;
+  /* older messages fade out under the head instead of being cut off */
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 118px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 118px);
+  padding-top: 118px;
 }
 
 body.notch .thread::-webkit-scrollbar {
@@ -926,7 +931,7 @@ body.notch .msg {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-width: 78%;
+  max-width: 84%;
 }
 
 body.notch .msg.from-ultron {
@@ -945,15 +950,15 @@ body.notch .msg .context {
 }
 
 body.notch .msg .bubble {
-  padding: 9px 13px;
-  border-radius: 18px;
+  padding: 10px 15px;
+  border-radius: 20px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
 }
 
 body.notch .from-ultron .bubble {
-  background: #262626e6;
+  background: #2c2c2e;
 }
 
 body.notch .from-me .bubble {
@@ -971,11 +976,11 @@ body.notch .msg .chips {
 }
 
 body.notch .chip {
-  padding: 5px 12px;
-  border: 1px solid #4a4a4a;
+  padding: 6px 14px;
+  border: 1px solid #48484a;
   border-radius: 999px;
-  background: #1b1b1b;
-  font-size: 12.5px;
+  background: #1c1c1e;
+  font-size: 13.5px;
   cursor: pointer;
 }
 
@@ -1004,23 +1009,23 @@ body.notch .msg .note:empty {
 
 body.notch .stamp {
   align-self: center;
-  color: #a5a5a5;
-  font-size: 11px;
+  color: #a5a5a7;
+  font-size: 12px;
 }
 
 body.notch .ask {
   position: absolute;
-  left: 12px;
-  right: 12px;
+  left: 14px;
+  right: 14px;
   bottom: 14px;
-  height: 44px;
+  height: 52px;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 0 6px 0 12px;
-  border: 1px solid #2a2a2a;
+  padding: 0 7px 0 8px;
+  border: 1px solid #3a3a3c;
   border-radius: 999px;
-  background: #0d0d0d;
+  background: #0a0a0b;
 }
 
 body.notch .ask:focus-within {
@@ -1030,9 +1035,11 @@ body.notch .ask:focus-within {
 body.notch .ask input {
   flex: 1;
   min-width: 0;
+  height: 100%;
+  padding: 0;
   border: 0;
   background: transparent;
-  font-size: 14px;
+  font-size: 16px;
   user-select: text;
 }
 
@@ -1045,21 +1052,23 @@ body.notch .ask input:focus {
 }
 
 body.notch .ask-plus {
-  width: 22px;
-  height: 22px;
+  width: 36px;
+  height: 36px;
   padding: 0;
-  border: 1.6px solid #9a9a9a;
+  border: 0;
   border-radius: 50%;
-  background: transparent;
-  color: #bbb;
+  background: #3a3a3c;
+  color: #d8d8da;
+  font-size: 24px;
+  font-weight: 300;
   line-height: 1;
 }
 
 body.notch .ask-mic {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1067,8 +1076,8 @@ body.notch .ask-mic {
 }
 
 body.notch .ask-mic svg {
-  width: 15px;
-  height: 15px;
+  width: 17px;
+  height: 17px;
   fill: none;
   stroke: #111;
   stroke-width: 2;
@@ -1078,8 +1087,8 @@ body.notch .ask-mic svg {
 body.notch .ask-stop {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 38px;
+  height: 38px;
   padding: 0;
   border: 1px solid #5a5a5a;
   border-radius: 50%;
@@ -1103,13 +1112,21 @@ body.notch .ask-stop:focus-visible {
   outline: none;
 }
 
-body.notch .ask-plus:disabled,
+body.notch .ask-plus:disabled {
+  opacity: 0.9;
+}
+
 body.notch .ask-mic:disabled {
-  opacity: 0.55;
+  opacity: 1;
 }
 
 /* The mascot sheet carries the approval card's idle animations; they must never run on the notch page. */
 body.notch .core,
 body.notch .tilt {
   animation: none;
+}
+
+/* the head sits above the fading thread, not under it */
+.shape.surface-open .notch-face {
+  z-index: 3;
 }

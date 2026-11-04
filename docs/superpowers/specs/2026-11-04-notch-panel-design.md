@@ -18,7 +18,7 @@ Stage 3a put Ultron in the notch, but a click only opens the Settings window. Th
    - With a suggestion waiting, the count stays and one line shows the suggestion's title, for example "Summarise this document · click".
    - Passing over quickly does nothing. Leaving folds the peek back.
 2. **The open panel looks like the screenshot.** One black shape grows down out of the notch:
-   - **Shape:** about 400 × 430 points. It is black at the top, so the camera disappears into it, and fades to dark grey at the bottom. The bottom corners are clearly rounded. At the top, the black **flares into the screen's top edge with an inward curve on both sides**, like the real notch's shoulders, instead of a straight side. The same shoulders go on the ear, the pill and the peek.
+   - **Shape:** about 400 × 470 points. It is black at the top, so the camera disappears into it, and fades to dark grey at the bottom. The bottom corners are clearly rounded. At the top, the black **flares into the screen's top edge with an inward curve on both sides**, like the real notch's shoulders, instead of a straight side. The same shoulders go on the ear, the pill and the peek.
    - **Header:**
      - Home and Suggestions icons on the left.
      - Voice (greyed out, later) and Pin on the right.
@@ -96,7 +96,7 @@ Stage 3a put Ultron in the notch, but a click only opens the Settings window. Th
 - **The suggestion title in the peek** is the only suggestion text the notch page receives without being opened. It stays in memory.
 - **Sizes:**
   - The peek is about 380 × 58 points.
-  - The panel is 400 × 430 points on the notch display.
+  - The panel is 400 × 470 points on the notch display (taller than first drawn, so the chat has room next to the head).
   - On a display without a notch, the same panel hangs from the centre of the menu bar.
 - **Closing on a click outside:** the panel closes when it loses focus or when the owner clicks another app. When the panel never took focus, a short pointer check catches the click outside. The exact method is the builder's.
 - **Approval messages stay in the thread after they are answered**, with the chips replaced by a short outcome ("Sent", "Cancelled").
