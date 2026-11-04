@@ -27,6 +27,10 @@ export interface NotchSource {
   readonly cappedSince: () => number | undefined
   /** The newest waiting suggestion's title, for the peek line. */
   readonly peekTitle: () => string | undefined
+  /** The approval on screen, if any: waiting for the user, or being carried out. */
+  readonly approval: () => { readonly phase: 'review' | 'working'; readonly risky: boolean } | undefined
+  /** When an approval last finished successfully, so he can look happy for a moment. */
+  readonly approvalDoneAt: () => number | undefined
   /** Store changes, settings changes, and a slow tick while awareness is on. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -68,7 +72,10 @@ export interface ViewInput {
   readonly mode: NotchMode
   readonly count: number
   readonly judging: boolean
+  /** A risky approval is waiting for the user: the careful look. */
+  readonly careful: boolean
   readonly msSinceNewSuggestion: number | undefined
+  readonly msSinceApprovalDone: number | undefined
   readonly msSinceCapped: number | undefined
   readonly cutout: Cutout | null
   readonly surface: Surface
@@ -85,9 +92,11 @@ export function buildNotchView(input: ViewInput): NotchView {
     ? 'thinking'
     : recent(input.msSinceCapped, CAPPED_ANGRY_MS)
       ? 'angry'
-      : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS)
-        ? 'happy'
-        : 'auto'
+      : input.careful
+        ? 'annoyed'
+        : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
+          ? 'happy'
+          : 'auto'
   return {
     mode: input.mode,
     count: input.count,
@@ -211,6 +220,14 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     return elapsed
   }
 
+  function msSinceApprovalDone(now: number): number | undefined {
+    const at = deps.source.approvalDoneAt()
+    if (at === undefined) return undefined
+    const elapsed = now - at
+    if (elapsed < JUST_SUGGESTED_MS && lastView?.expression !== 'happy') later(JUST_SUGGESTED_MS - elapsed)
+    return elapsed
+  }
+
   /** The panel looks the same in every mode, so a mode change must not move it. */
   const keyFor = (next: Exclude<NotchMode, 'hidden'>): string =>
     surfaceState.surface === 'open' ? 'open' : `${next}/${surfaceState.surface}`
@@ -271,6 +288,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       mode,
       count,
       judging: deps.source.judging(),
+      careful: deps.source.approval()?.phase === 'review' && deps.source.approval()?.risky === true,
+      msSinceApprovalDone: msSinceApprovalDone(now),
       msSinceNewSuggestion: newSuggestionAt === undefined ? undefined : now - newSuggestionAt,
       msSinceCapped: msSinceCapped(now),
       cutout: layout?.cutout ?? null,

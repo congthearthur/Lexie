@@ -4,6 +4,7 @@ import { createClaudeProvider, fromSdkClient } from '@ultron/core'
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
+import { createApprovalSignals, withApprovals } from './notch/approvalSource'
 import { registerNotch, type NotchMain } from './notchMain'
 import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
@@ -255,8 +256,13 @@ app.whenReady().then(async () => {
   })
   awareness = awarenessMain
   const thread = createThreadStore({ now: () => Date.now() })
+  const approvalThread = createApprovalThread({ thread, newId: () => crypto.randomUUID(), now: () => Date.now() })
+  const approvalSignals = createApprovalSignals({ current: () => approvalMain?.state(), now: () => Date.now() })
   const approvals = registerApproval({
-    publish: createApprovalThread({ thread, newId: () => crypto.randomUUID(), now: () => Date.now() }).publish,
+    publish: (state) => {
+      approvalThread.publish(state)
+      approvalSignals.onPublish(state)
+    },
     services: requireServices,
     getProvider: askService.provider,
   })
@@ -277,7 +283,7 @@ app.whenReady().then(async () => {
       newId: () => crypto.randomUUID(),
     })
     notch = registerNotch({
-      source: awarenessMain.notchSource,
+      source: withApprovals(awarenessMain.notchSource, approvalSignals),
       displays: createDisplayReader(runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'))),
       rendererFile,
       thread,

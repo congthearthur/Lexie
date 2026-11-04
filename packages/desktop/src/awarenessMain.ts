@@ -27,7 +27,7 @@ export interface AwarenessMain {
   readonly onSettingsChanged: (settings: Settings) => void
   readonly view: () => AwarenessView
   /** What the notch needs: state only, never suggestion text. */
-  readonly notchSource: NotchSource
+  readonly notchSource: Omit<NotchSource, 'approval' | 'approvalDoneAt'>
   /** What the notch panel needs to turn suggestions into messages and answer them. */
   readonly suggestionStore: SuggestionStore
   readonly limiter: CallLimiter
