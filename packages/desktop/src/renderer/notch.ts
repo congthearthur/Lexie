@@ -1,9 +1,17 @@
 import type { NotchBridge } from '../ipc'
 import type { Expression, NotchView } from '../notch/view'
 import { createFace } from './face'
+import { mountPanel } from './panel'
 
-const FACE_HEIGHT = 25
-const FACE_WIDTH = (FACE_HEIGHT * 144) / 82
+const FACE_ASPECT = 144 / 82
+/** The head's height in the pill, the peek and the open panel. */
+const FACE_HEIGHTS = { rest: 25, peek: 33, open: 48 } as const
+const SHOULDER = 16
+/** The head sits this far below the camera cutout in the open panel, and this far above the bottom in the peek. */
+const HEAD_DROP = 4
+const PEEK_BOTTOM_GAP = 5
+const PEEK_HINT = 'Click to talk'
+const NO_CUTOUT_STRIP = 24
 const EMBER_SIZE = 9
 const COUNT_LIMIT = 9
 const PULSE_MS = 1000
@@ -43,26 +51,46 @@ let mode: NotchView['mode'] = 'hidden'
 let driven: Expression | 'auto' | undefined
 let pulseTimer: ReturnType<typeof setTimeout> | undefined
 let lastView: NotchView | undefined
+let focusInputSeen = 0
 
-/** Centre of the visible area on each side of the camera cutout (window-local points). */
-function sides(view: NotchView): { readonly leftCentre: number; readonly rightCentre: number } {
-  const width = window.innerWidth
-  if (!view.cutout) return { leftCentre: EDGE_GAP + FACE_WIDTH / 2, rightCentre: width - EDGE_GAP - 10 }
-  const rightStart = view.cutout.left + view.cutout.width
-  return { leftCentre: view.cutout.left / 2, rightCentre: (rightStart + width) / 2 }
-}
+const panel = mountPanel(bridge)
+const peekLine = element<HTMLElement>('#peek-line')
+const panelSection = element<HTMLElement>('#panel')
+const shoulderLeft = element<HTMLElement>('#shoulder-l')
+const shoulderRight = element<HTMLElement>('#shoulder-r')
 
 function place(view: NotchView): void {
   const height = window.innerHeight
-  const { leftCentre, rightCentre } = sides(view)
+  const insetL = view.shoulders.left ? SHOULDER : 0
+  const insetR = view.shoulders.right ? SHOULDER : 0
+  const faceHeight = FACE_HEIGHTS[view.surface === 'rest' ? 'rest' : view.surface]
+  const faceWidth = faceHeight * FACE_ASPECT
+  const rightStart = view.cutout ? view.cutout.left + view.cutout.width : 0
+  // window coordinates first, then moved into the shape (which starts after the left shoulder)
+  const leftCentre = view.cutout ? (insetL + view.cutout.left) / 2 : insetL + EDGE_GAP + faceWidth / 2
+  const rightCentre = view.cutout ? (rightStart + window.innerWidth - insetR) / 2 : window.innerWidth - insetR - EDGE_GAP - 10
   const emberCentre = view.cutout ? rightCentre : window.innerWidth / 2
-  ember.style.left = `${emberCentre - EMBER_SIZE / 2}px`
+  let faceCentre = leftCentre
+  let faceTop = (height - faceHeight) / 2
+  if (view.surface === 'peek') faceTop = height - PEEK_BOTTOM_GAP - faceHeight
+  if (view.surface === 'open') {
+    faceCentre = window.innerWidth / 2
+    faceTop = (view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP
+  }
+  ember.style.left = `${emberCentre - insetL - EMBER_SIZE / 2}px`
   ember.style.top = `${(height - EMBER_SIZE) / 2}px`
-  faceSvg.style.width = `${FACE_WIDTH}px`
-  faceSvg.style.height = `${FACE_HEIGHT}px`
-  faceSvg.style.left = `${leftCentre - FACE_WIDTH / 2}px`
-  faceSvg.style.top = `${(height - FACE_HEIGHT) / 2}px`
-  count.style.left = `${rightCentre}px`
+  faceSvg.style.width = `${faceWidth}px`
+  faceSvg.style.height = `${faceHeight}px`
+  faceSvg.style.left = `${faceCentre - insetL - faceWidth / 2}px`
+  faceSvg.style.top = `${faceTop}px`
+  count.style.left = `${rightCentre - insetL}px`
+}
+
+function applyShoulders(view: NotchView): void {
+  shoulderLeft.hidden = !view.shoulders.left || view.mode === 'hidden' && view.surface === 'rest'
+  shoulderRight.hidden = !view.shoulders.right || view.mode === 'hidden' && view.surface === 'rest'
+  shape.style.setProperty('--shoulder-left', view.shoulders.left ? `${SHOULDER}px` : '0px')
+  shape.style.setProperty('--shoulder-right', view.shoulders.right ? `${SHOULDER}px` : '0px')
 }
 
 /** A short glow now and then, so the ember never animates continuously. */
@@ -78,19 +106,29 @@ function schedulePulse(): void {
 }
 
 function render(view: NotchView): void {
+  const wasOpen = lastView?.surface === 'open'
   lastView = view
   const modeChanged = view.mode !== mode
   mode = view.mode
-  shape.hidden = mode === 'hidden'
-  shape.className = `shape mode-${mode}`
+  const isOpen = view.surface === 'open'
+  shape.hidden = mode === 'hidden' && !isOpen
+  shape.className = `shape mode-${mode} surface-${view.surface}`
+  applyShoulders(view)
   place(view)
-  count.textContent = mode === 'pill' ? (view.count > COUNT_LIMIT ? `${COUNT_LIMIT}+` : String(view.count)) : ''
+  panelSection.hidden = !isOpen
+  peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera
+  peekLine.textContent = view.surface === 'peek' ? (view.peekText ? `${view.peekText} · click` : PEEK_HINT) : ''
+  const showCount = mode === 'pill' && !isOpen
+  count.textContent = showCount ? (view.count > COUNT_LIMIT ? `${COUNT_LIMIT}+` : String(view.count)) : ''
   if (view.expression !== driven) {
     driven = view.expression
     face.drive(view.expression)
   }
-  if (mode === 'pill') face.start()
+  if (mode === 'pill' || view.surface !== 'rest') face.start()
   else face.stop()
+  panel.setPinned(view.pinned)
+  if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
+  focusInputSeen = view.focusInput
   if (modeChanged) {
     clearTimeout(pulseTimer)
     ember.classList.remove('pulse')
@@ -105,5 +143,14 @@ window.addEventListener('resize', () => {
 })
 reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches))
 bridge.onPointer((offset) => face.pointer(offset))
-shape.addEventListener('click', () => bridge.click())
+bridge.onThread((thread) => panel.renderThread(thread.messages))
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') bridge.escape()
+})
+// Resting or peeking, any click is "open". Open, only the strip around the camera is the notch itself.
+shape.addEventListener('click', (event) => {
+  if (lastView?.surface !== 'open') return bridge.click()
+  const strip = lastView.cutout?.height ?? NO_CUTOUT_STRIP
+  if (event.clientY <= strip && !(event.target as Element).closest('button')) bridge.click()
+})
 bridge.ready()

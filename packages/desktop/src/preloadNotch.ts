@@ -1,8 +1,9 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
-import { CHANNELS, type NotchBridge, type NotchPointer } from './ipc'
+import type { ChipId } from './chat/thread'
+import { CHANNELS, type NotchBridge, type NotchPointer, type ThreadView } from './ipc'
 import type { NotchView } from './notch/view'
 
-// The notch page can only receive its view and the pointer, and report a click or that it is ready.
+// The notch page can only receive its view, the pointer and today's thread, and report what the user did.
 const bridge: NotchBridge = {
   onView: (listener) => {
     const handler = (_event: IpcRendererEvent, view: NotchView) => listener(view)
@@ -14,8 +15,18 @@ const bridge: NotchBridge = {
     ipcRenderer.on(CHANNELS.notchPointer, handler)
     return () => ipcRenderer.removeListener(CHANNELS.notchPointer, handler)
   },
+  onThread: (listener) => {
+    const handler = (_event: IpcRendererEvent, thread: ThreadView) => listener(thread)
+    ipcRenderer.on(CHANNELS.notchThread, handler)
+    return () => ipcRenderer.removeListener(CHANNELS.notchThread, handler)
+  },
   click: () => ipcRenderer.send(CHANNELS.notchClick),
   ready: () => ipcRenderer.send(CHANNELS.notchReady),
+  chip: (messageId: string, chip: ChipId) => ipcRenderer.send(CHANNELS.notchChip, { messageId, chip }),
+  ask: (id, text, includeScreen, forcePicture) => ipcRenderer.send(CHANNELS.notchAsk, { id, text, includeScreen, forcePicture }),
+  cancelAsk: () => ipcRenderer.send(CHANNELS.notchCancel),
+  escape: () => ipcRenderer.send(CHANNELS.notchEscape),
+  togglePin: () => ipcRenderer.send(CHANNELS.notchPin),
 }
 
 contextBridge.exposeInMainWorld('notch', bridge)

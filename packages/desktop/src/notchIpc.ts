@@ -1,0 +1,17 @@
+import type { ChipId } from './chat/thread'
+
+const MAX_ID_LENGTH = 64
+const CHIPS: ReadonlySet<string> = new Set<ChipId>(['action', 'notNow', 'why', 'copy'])
+
+export type ParsedChip =
+  | { readonly ok: true; readonly messageId: string; readonly chip: ChipId }
+  | { readonly ok: false }
+
+/** Validates the untrusted payload of a chip press coming from the notch page. */
+export function parseChipPayload(payload: unknown): ParsedChip {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return { ok: false }
+  const { messageId, chip } = payload as Record<string, unknown>
+  if (typeof messageId !== 'string' || messageId.length === 0 || messageId.length > MAX_ID_LENGTH) return { ok: false }
+  if (typeof chip !== 'string' || !CHIPS.has(chip)) return { ok: false }
+  return { ok: true, messageId, chip: chip as ChipId }
+}

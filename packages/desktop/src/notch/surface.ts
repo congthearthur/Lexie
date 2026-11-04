@@ -1,0 +1,45 @@
+import type { Surface } from './view'
+
+export interface SurfaceState {
+  readonly surface: Surface
+  /** A pinned panel stays open when the user clicks elsewhere. */
+  readonly pinned: boolean
+}
+
+export type SurfaceEvent =
+  | { readonly type: 'hoverStart' }
+  | { readonly type: 'hoverEnd' }
+  | { readonly type: 'click' }
+  | { readonly type: 'hotkey' }
+  | { readonly type: 'escape' }
+  | { readonly type: 'blur' }
+  | { readonly type: 'togglePin' }
+
+export const INITIAL_SURFACE: SurfaceState = { surface: 'rest', pinned: false }
+
+const OPEN: SurfaceState = { surface: 'open', pinned: false }
+
+/**
+ * How far the notch has grown. Returns the same object when nothing changes.
+ * `visible` is whether the notch is showing at all (awareness on); only the hotkey may open it when it is not.
+ */
+export function reduceSurface(state: SurfaceState, event: SurfaceEvent, context: { readonly visible: boolean }): SurfaceState {
+  const isOpen = state.surface === 'open'
+  switch (event.type) {
+    case 'hoverStart':
+      return state.surface === 'rest' && context.visible ? { surface: 'peek', pinned: false } : state
+    case 'hoverEnd':
+      return state.surface === 'peek' ? INITIAL_SURFACE : state
+    case 'click':
+      if (isOpen) return INITIAL_SURFACE
+      return context.visible ? OPEN : state
+    case 'hotkey':
+      return isOpen ? INITIAL_SURFACE : OPEN
+    case 'escape':
+      return isOpen ? INITIAL_SURFACE : state
+    case 'blur':
+      return isOpen && !state.pinned ? INITIAL_SURFACE : state
+    case 'togglePin':
+      return isOpen ? { surface: 'open', pinned: !state.pinned } : state
+  }
+}

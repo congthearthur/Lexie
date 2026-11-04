@@ -1,5 +1,6 @@
 import type { ApprovalEvent, ApprovalState } from '@ultron/core'
 import type { AwarenessView } from './awareness/view'
+import type { ChipId, ThreadMessage } from './chat/thread'
 import type { NotchView } from './notch/view'
 import type { ReviseRequest } from './approval/input'
 import type { AskMessage } from './ask/controller'
@@ -27,6 +28,12 @@ export const CHANNELS = {
   notchPointer: 'notch:pointer',
   notchClick: 'notch:click',
   notchReady: 'notch:ready',
+  notchThread: 'notch:thread',
+  notchChip: 'notch:chip',
+  notchAsk: 'notch:ask',
+  notchCancel: 'notch:cancel',
+  notchEscape: 'notch:escape',
+  notchPin: 'notch:pin',
 } as const
 
 export type ReviseReply =
@@ -76,6 +83,17 @@ export type NotchPointer = { readonly dx: number; readonly dy: number } | null
 export interface NotchBridge {
   readonly onView: (listener: (view: NotchView) => void) => () => void
   readonly onPointer: (listener: (offset: NotchPointer) => void) => () => void
+  readonly onThread: (listener: (thread: ThreadView) => void) => () => void
   readonly click: () => void
   readonly ready: () => void
+  readonly chip: (messageId: string, chip: ChipId) => void
+  readonly ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) => void
+  readonly cancelAsk: () => void
+  readonly escape: () => void
+  readonly togglePin: () => void
+}
+
+/** Today's chat as the panel shows it. In memory only. */
+export interface ThreadView {
+  readonly messages: readonly ThreadMessage[]
 }

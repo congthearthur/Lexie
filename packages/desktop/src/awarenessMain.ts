@@ -2,9 +2,9 @@ import Anthropic from '@anthropic-ai/sdk'
 import { createClaudeProvider, fromSdkClient, getPricing, selectModel } from '@ultron/core'
 import { powerMonitor } from 'electron'
 import { createAwarenessLoop, FRONT_POLL_MS, type JudgeSetup } from './awareness/loop'
-import { createCallLimiter } from './awareness/limits'
+import { createCallLimiter, type CallLimiter } from './awareness/limits'
 import { createPowerGate } from './awareness/power'
-import { createSuggestionStore } from './awareness/store'
+import { createSuggestionStore, type SuggestionStore } from './awareness/store'
 import { buildAwarenessView, type AwarenessView } from './awareness/view'
 import type { NotchSource } from './notch/controller'
 import { AWARENESS_TIER, MODEL_ROUTES } from './ask/config'
@@ -28,6 +28,9 @@ export interface AwarenessMain {
   readonly view: () => AwarenessView
   /** What the notch needs: state only, never suggestion text. */
   readonly notchSource: NotchSource
+  /** What the notch panel needs to turn suggestions into messages and answer them. */
+  readonly suggestionStore: SuggestionStore
+  readonly limiter: CallLimiter
   /** Development builds only: adds one sample suggestion so the pill can be seen without waiting. */
   readonly addSample: () => void
   readonly dispose: () => void
@@ -51,6 +54,7 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     }
   }
   const store = createSuggestionStore()
+  const limiter = createCallLimiter()
   store.subscribe(notify)
 
   // Each call builds its own client from the current key, so a changed or removed key applies at once.
@@ -81,7 +85,7 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
     judgeSetup,
     record: (entry) => deps.services().recordAudit(entry),
     store,
-    limiter: createCallLimiter(),
+    limiter,
     ignorePid: process.pid,
     newId: () => crypto.randomUUID(),
   })
@@ -131,6 +135,8 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
       settings = next
       sync()
     },
+    suggestionStore: store,
+    limiter,
     notchSource: {
       on: () => isAwarenessOn(settings),
       paused: () => {
@@ -140,6 +146,7 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
       count: () => store.list(Date.now()).length,
       judging: () => loop.stats().judging,
       cappedSince: () => loop.stats().cappedSince,
+      peekTitle: () => store.list(Date.now())[0]?.title,
       subscribe(listener) {
         notchListeners.add(listener)
         return () => notchListeners.delete(listener)

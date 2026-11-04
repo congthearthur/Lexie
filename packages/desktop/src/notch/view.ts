@@ -1,4 +1,6 @@
 export type NotchMode = 'hidden' | 'ember' | 'paused' | 'pill'
+/** How far the notch has grown: its resting shape, a hover peek, or the open panel. */
+export type Surface = 'rest' | 'peek' | 'open'
 export type Expression = 'idle' | 'thinking' | 'happy' | 'annoyed' | 'angry'
 
 /** The part of the notch window that is over the camera cutout, in window-local points. */
@@ -16,4 +18,12 @@ export interface NotchView {
   readonly expression: Expression | 'auto'
   /** Where nothing may be drawn (no pixels there); null on displays without a notch. */
   readonly cutout: Cutout | null
+  readonly surface: Surface
+  /** Which sides flare into the top edge of the screen with the inward curve. */
+  readonly shoulders: { readonly left: boolean; readonly right: boolean }
+  readonly pinned: boolean
+  /** The newest waiting suggestion's title, only while peeking. The one piece of suggestion text sent before the panel opens. */
+  readonly peekText: string | null
+  /** Goes up each time the hotkey opens the panel, so the page puts the cursor in the Message box. */
+  readonly focusInput: number
 }
