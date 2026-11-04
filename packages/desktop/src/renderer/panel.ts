@@ -1,5 +1,6 @@
 import type { ChipId, ThreadMessage } from '../chat/thread'
 import type { NotchBridge } from '../ipc'
+import { NOTICE_MESSAGE_ID } from '../chat/noticeCopy'
 import { mountApprovalCard } from './approvalCard'
 
 /** A time stamp is shown before the first message and after a quiet half hour. */
@@ -121,7 +122,8 @@ export function mountPanel(bridge: NotchBridge, canAct: () => boolean): Panel {
         }
         const isNew = !cache.has(message.id) || cache.get(message.id)?.sig !== JSON.stringify(message)
         const item = reuse(message.id, JSON.stringify(message), () => messageItem(message, bridge, canAct))
-        if (isNew && message.approval?.mode === 'edit') freshEdit = item
+        // a card with a form, and the first hello, are scrolled to from the top so they are really seen
+        if (isNew && (message.approval?.mode === 'edit' || message.id === NOTICE_MESSAGE_ID)) freshEdit = item
         items.push(item)
       })
       cache.clear()

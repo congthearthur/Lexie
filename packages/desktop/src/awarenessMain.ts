@@ -151,6 +151,7 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
       count: () => store.list(Date.now()).length,
       judging: () => loop.stats().judging,
       cappedSince: () => loop.stats().cappedSince,
+      calm: () => false,
       peekTitle: () => store.list(Date.now())[0]?.title,
       subscribe(listener) {
         notchListeners.add(listener)

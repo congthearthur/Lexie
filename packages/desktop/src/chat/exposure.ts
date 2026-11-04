@@ -15,6 +15,8 @@ export function createThreadExposure(deps: {
   readonly send: (messages: readonly ThreadMessage[]) => void
   /** Starts a new day if midnight has passed. Called before the chat is shown, so yesterday's never appears. */
   readonly roll: () => void
+  /** The panel has just opened, before the chat is sent (the first hello is marked as shown here). */
+  readonly opened?: () => void
 }): ThreadExposure {
   let open = false
   const push = (): void => {
@@ -26,6 +28,7 @@ export function createThreadExposure(deps: {
       open = next
       if (open) {
         deps.roll()
+        deps.opened?.()
         push()
       }
       else deps.send([])

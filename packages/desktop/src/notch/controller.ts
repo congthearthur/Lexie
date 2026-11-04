@@ -31,6 +31,8 @@ export interface NotchSource {
   readonly approval: () => { readonly phase: 'review' | 'working'; readonly risky: boolean; readonly editing: boolean } | undefined
   /** When an approval last finished successfully, so he can look happy for a moment. */
   readonly approvalDoneAt: () => number | undefined
+  /** True while he is shown but is not reading (the first hello is pending): he should look calm, not awake. */
+  readonly calm: () => boolean
   /** Store changes, settings changes, and a slow tick while awareness is on. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -74,6 +76,7 @@ export interface ViewInput {
   readonly mode: NotchMode
   readonly count: number
   readonly judging: boolean
+  readonly calm: boolean
   /** A risky approval is waiting for the user: the careful look. */
   readonly careful: boolean
   readonly msSincePoked: number | undefined
@@ -97,15 +100,18 @@ export function buildNotchView(input: ViewInput): NotchView {
       ? 'angry'
       : input.careful
         ? 'annoyed'
-        : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
-          ? 'happy'
-          : 'auto'
+        : input.calm
+          ? 'idle'
+          : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS) || recent(input.msSinceApprovalDone, JUST_SUGGESTED_MS)
+            ? 'happy'
+            : 'auto'
   return {
     mode: input.mode,
     count: input.count,
     expression,
     cutout: input.cutout,
     surface: input.surface,
+    calm: input.calm,
     shoulders: input.shoulders,
     pinned: input.pinned,
     peekText: input.peekText,
@@ -134,6 +140,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let newSuggestionAt: number | undefined
   let lastPointer: string | undefined
   let pokedAt: number | undefined
+  /** Calm at rest: a pending first hello (nothing is being read yet) or paused. */
+  let calm = false
   let lastReload = -Infinity
   let reloadPending = false
   let sampler: unknown
@@ -152,7 +160,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
 
   const isVisible = (): boolean => mode !== 'hidden'
   /** The head follows the pointer whenever he is alive on screen: resting, peeking or open. Paused he is calm. */
-  const tracksFace = (): boolean => mode === 'pill' || mode === 'ember' || surfaceState.surface !== 'rest'
+  const tracksFace = (): boolean => (mode === 'pill' || mode === 'ember' || surfaceState.surface !== 'rest') && !(calm && surfaceState.surface === 'rest')
 
   function sendPointer(at: { readonly x: number; readonly y: number }): void {
     if (!layout || !tracksFace() || deps.reducedMotion()) return
@@ -277,7 +285,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     if (next === 'hidden' && surfaceState.surface === 'rest') {
       if (shown) {
         // tell the page first, so it stops animating and never flashes a stale frame when shown again
-        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput })
+        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null, surface: 'rest', calm: false, shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput })
         syncFocus()
         deps.window.hide()
       }
@@ -289,6 +297,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       return
     }
     // an open panel can stay on screen while awareness is off (the hotkey); it lays out as the ear
+    calm = next === 'paused' || deps.source.calm()
     show(next === 'hidden' ? 'ember' : next)
     syncFocus()
     mode = next
@@ -296,6 +305,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       mode,
       count,
       judging: deps.source.judging(),
+      calm,
       msSincePoked: msSincePoked(now),
       careful: deps.source.approval()?.phase === 'review' && deps.source.approval()?.risky === true,
       msSinceApprovalDone: msSinceApprovalDone(now),

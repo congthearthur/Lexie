@@ -1,6 +1,7 @@
 import type { NotchBridge } from '../ipc'
 import type { Expression, NotchView } from '../notch/view'
 import { createFace } from './face'
+import { NOTICE_MESSAGE_ID } from '../chat/noticeCopy'
 import { mountHome } from './homeView'
 import { mountPanel } from './panel'
 import { createPokeCounter, POKE_CLICKS, POKE_WINDOW_MS } from './poke'
@@ -27,6 +28,7 @@ interface TestHooks {
   random?: () => number
   pulses?: number
   focusSettleMs?: number
+  noticeReadMs?: number
 }
 
 const bridge = (window as unknown as { notch: NotchBridge }).notch
@@ -62,6 +64,42 @@ const FOCUS_SETTLE_MS = hooks?.focusSettleMs ?? 150
 let focusedAt = -Infinity
 window.addEventListener('focus', () => (focusedAt = Date.now()))
 const canAct = (): boolean => document.hasFocus() && Date.now() - focusedAt >= (hooks?.focusSettleMs ?? FOCUS_SETTLE_MS)
+// The first hello counts as shown only once the page has had it on screen in the open panel for a moment:
+// opening the panel and closing it again at once, or a page that never rendered it, is not being told.
+const NOTICE_READ_MS = hooks?.noticeReadMs ?? 1500
+let noticeInChat = false
+let noticeReported = false
+let noticeTimer: ReturnType<typeof setTimeout> | undefined
+
+function syncNoticeTimer(): void {
+  const visible = lastView?.surface === 'open' && noticeInChat && !noticeReported
+  if (!visible) {
+    clearTimeout(noticeTimer)
+    noticeTimer = undefined
+    return
+  }
+  if (noticeTimer !== undefined) return
+  noticeTimer = setTimeout(() => {
+    noticeTimer = undefined
+    if (lastView?.surface !== 'open' || !noticeInChat) return
+    if (!noticeInView()) return syncNoticeTimer() // scrolled away: it only counts while it can be read
+    noticeReported = true
+    bridge.noticeShown()
+  }, NOTICE_READ_MS)
+}
+
+/** Most of the hello's words are inside the visible part of the thread (it can be taller than the space left under his head). */
+const NOTICE_VISIBLE_FRACTION = 0.7
+function noticeInView(): boolean {
+  const bubble = document.querySelector(`[data-id="${NOTICE_MESSAGE_ID}"] .bubble`)
+  const list = document.querySelector('#thread')
+  if (!bubble || !list) return false
+  const a = bubble.getBoundingClientRect()
+  const b = list.getBoundingClientRect()
+  const visible = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)
+  return a.height > 0 && visible / a.height >= NOTICE_VISIBLE_FRACTION
+}
+
 const panel = mountPanel(bridge, canAct)
 const home = mountHome(bridge)
 const peekLine = element<HTMLElement>('#peek-line')
@@ -116,8 +154,8 @@ function schedulePulse(): void {
 }
 
 const systemReducedMotion = (): boolean => reducedMotion.matches
-/** Only paused is calm; every other state he is fully alive (blinks, glances, moods, following the pointer). */
-const isCalm = (view: NotchView): boolean => view.mode === 'paused' && view.surface === 'rest'
+/** At rest he is calm (blinking only) when nothing is being read yet or he is paused; otherwise he is fully alive. */
+const isCalm = (view: NotchView): boolean => view.calm && view.surface === 'rest'
 
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
@@ -144,6 +182,7 @@ function render(view: NotchView): void {
   if (mode !== 'hidden' || isOpen) face.start()
   else face.stop()
   panel.setPinned(view.pinned)
+  syncNoticeTimer()
   if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
   focusInputSeen = view.focusInput
   if (modeChanged) {
@@ -160,7 +199,11 @@ window.addEventListener('resize', () => {
 })
 reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches || (lastView !== undefined && isCalm(lastView))))
 bridge.onPointer((offset) => face.pointer(offset))
-bridge.onThread((thread) => panel.renderThread(thread.messages))
+bridge.onThread((thread) => {
+  panel.renderThread(thread.messages)
+  noticeInChat = thread.messages.some((message) => message.id === NOTICE_MESSAGE_ID)
+  syncNoticeTimer()
+})
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') bridge.escape()
 })

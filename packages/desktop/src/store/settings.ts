@@ -1,7 +1,7 @@
 export type AwarenessChoice = 'unset' | 'on' | 'off'
 
-/** What 'unset' means. Stage 3 turns this on together with the first-start notice and the indicator. */
-export const AWARENESS_DEFAULT_ON = false
+/** What 'unset' means once the first-start notice has been shown. Before that, nothing is read. */
+export const AWARENESS_DEFAULT_ON = true
 
 export interface Settings {
   readonly hotkey: string
@@ -10,6 +10,8 @@ export interface Settings {
   readonly screenExclusions: readonly string[]
   /** The user's own choice about continuous screen awareness; 'unset' until they decide. */
   readonly awarenessChoice: AwarenessChoice
+  /** Whether Ultron's first hello (what he reads, and "Turn off") has been shown. Until it has, 'unset' is off. */
+  readonly awarenessNoticeSeen: boolean
 }
 
 export type Result<T> =
@@ -92,8 +94,14 @@ const AWARENESS_CHOICES: readonly AwarenessChoice[] = ['unset', 'on', 'off']
 const isAwarenessChoice = (value: unknown): value is AwarenessChoice =>
   typeof value === 'string' && (AWARENESS_CHOICES as readonly string[]).includes(value)
 
-export const isAwarenessOn = (settings: Pick<Settings, 'awarenessChoice'>): boolean =>
-  settings.awarenessChoice === 'unset' ? AWARENESS_DEFAULT_ON : settings.awarenessChoice === 'on'
+type AwarenessSettings = Pick<Settings, 'awarenessChoice' | 'awarenessNoticeSeen'>
+
+export const isAwarenessOn = (settings: AwarenessSettings): boolean =>
+  settings.awarenessChoice === 'unset' ? AWARENESS_DEFAULT_ON && settings.awarenessNoticeSeen : settings.awarenessChoice === 'on'
+
+/** Someone who has not chosen and has not yet been told what Ultron reads: the first hello is due. */
+export const isNoticePending = (settings: AwarenessSettings): boolean =>
+  settings.awarenessChoice === 'unset' && !settings.awarenessNoticeSeen
 
 function isStringList(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
@@ -113,7 +121,7 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen } = raw as Record<string, unknown>
   const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
@@ -121,6 +129,7 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     monthlyCapUsd: isValidCap(monthlyCapUsd) ? monthlyCapUsd : defaults.monthlyCapUsd,
     screenExclusions: exclusions?.ok ? exclusions.value : [],
     awarenessChoice: isAwarenessChoice(awarenessChoice) ? awarenessChoice : defaults.awarenessChoice,
+    awarenessNoticeSeen: typeof awarenessNoticeSeen === 'boolean' ? awarenessNoticeSeen : defaults.awarenessNoticeSeen,
   }
 }
 
@@ -140,5 +149,7 @@ export function applySettingsPatch(
   if (!exclusions.ok) return exclusions
   const awarenessChoice = patch.awarenessChoice ?? current.awarenessChoice
   if (!isAwarenessChoice(awarenessChoice)) return { ok: false, reason: 'Unknown awareness choice.' }
-  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice } }
+  const awarenessNoticeSeen = patch.awarenessNoticeSeen ?? current.awarenessNoticeSeen
+  if (typeof awarenessNoticeSeen !== 'boolean') return { ok: false, reason: 'The notice flag must be yes or no.' }
+  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen } }
 }

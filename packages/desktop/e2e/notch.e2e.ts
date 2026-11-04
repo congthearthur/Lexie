@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, test, type Page } from '@playwright/test'
+import { NOTICE_MESSAGE_ID, NOTICE_TEXT, TURNED_OFF_NOTE } from '../src/chat/noticeCopy'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const notchUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'notch.html')).href
@@ -33,7 +34,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0, notices: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -56,6 +57,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
         return (w.__day as unknown) ?? { entries: [], spentUsd: 0, pausedUntil: null }
       },
       poke: () => ((w.__calls as { pokes: number }).pokes += 1),
+      noticeShown: () => ((w.__calls as { notices: number }).notices += 1),
       pause: (option: string) => (w.__calls as { pauses: unknown[] }).pauses.push(option),
       resume: () => ((w.__calls as { resumes: number }).resumes += 1),
       openSettings: () => ((w.__calls as { settings: number }).settings += 1),
@@ -76,13 +78,13 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
 
 const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
   page.evaluate(
-    ([m, x]) => (window as unknown as { __emit: (v: unknown) => void }).__emit({ mode: m, count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput: 0, ...x }),
+    ([m, x]) => (window as unknown as { __emit: (v: unknown) => void }).__emit({ mode: m, count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput: 0, calm: false, ...x }),
     [mode, extra] as const,
   )
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number; notices: number } }).__calls,
   )
 type Card = Record<string, unknown>
 type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
@@ -212,7 +214,7 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
 
 test('paused: he is calm, blinking only', async ({ page }) => {
   await openNotch(page, EMBER)
-  await emit(page, 'paused', { cutout: EMBER.cutout })
+  await emit(page, 'paused', { cutout: EMBER.cutout, calm: true }) // the app always sends paused as calm
   const before = await frames(page)
   await page.clock.runFor(3000)
   expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
@@ -919,4 +921,130 @@ test('poke: three clicks elsewhere in the panel are no poke', async ({ page }) =
   await thread(page, [msg('a', 'ultron', 'hello')])
   await page.locator('[data-id="a"] .bubble').click({ clickCount: 3 })
   expect((await calls(page)).pokes).toBe(0)
+})
+
+
+// ---------- the first hello ----------
+
+const HELLO_CHIPS = [{ id: 'turnOff', label: 'Turn off', primary: false }]
+const hello = (extra: Partial<Msg> = {}): Msg => msg(NOTICE_MESSAGE_ID, 'ultron', NOTICE_TEXT, { chips: HELLO_CHIPS, ...extra })
+
+test('hello: the first message is his real words with a single Turn off chip that reports turnOff', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello()])
+  await expect(page.locator(`[data-id="${NOTICE_MESSAGE_ID}"] .bubble`)).toHaveText(NOTICE_TEXT)
+  await expect(page.locator(`[data-id="${NOTICE_MESSAGE_ID}"] .chip`)).toHaveText(['Turn off'])
+  await page.locator(`[data-id="${NOTICE_MESSAGE_ID}"] .chip`).click()
+  expect((await calls(page)).chips).toEqual([[NOTICE_MESSAGE_ID, 'turnOff']])
+})
+
+test('hello: after Turn off the chip is gone and the note says how to turn him back on', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello({ chips: [], note: TURNED_OFF_NOTE })])
+  await expect(page.locator(`[data-id="${NOTICE_MESSAGE_ID}"] .note`)).toHaveText(TURNED_OFF_NOTE)
+  await expect(page.locator(`[data-id="${NOTICE_MESSAGE_ID}"] .chip`)).toHaveCount(0)
+})
+
+test('hello: while it is waiting the notch shows a count of one and the peek line, and the panel stays closed', async ({ page }) => {
+  await openNotch(page, PEEK)
+  await emit(page, 'pill', { count: 1, cutout: PEEK.cutout, surface: 'peek', shoulders: BOTH, peekText: 'Ultron has a quick hello' })
+  await expect(page.locator('#peek-line')).toHaveText('Ultron has a quick hello · click')
+  await expect(page.locator('#count')).toHaveText('1')
+  await expect(page.locator('#panel')).toBeHidden()
+})
+
+// "shown" means the page really had the words on screen long enough to read, not that the panel started to open
+const READ_MS = 1500
+
+test('hello: it is reported as shown only after it has been on screen in the open panel for a moment, and only once', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello()])
+  await page.clock.runFor(READ_MS - 300)
+  expect((await calls(page)).notices).toBe(0)
+  await page.clock.runFor(600)
+  expect((await calls(page)).notices).toBe(1)
+  await page.clock.runFor(10_000)
+  expect((await calls(page)).notices).toBe(1)
+})
+
+test('hello: opening and closing the panel quickly does not count as having been told', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello()])
+  await page.clock.runFor(400)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'rest', shoulders: BOTH })
+  await page.clock.runFor(READ_MS * 3)
+  expect((await calls(page)).notices).toBe(0)
+})
+
+test('hello: a panel opened again later starts the moment over, and counts once it has really been on screen', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello()])
+  await page.clock.runFor(400)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'rest', shoulders: BOTH })
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [hello()])
+  await page.clock.runFor(READ_MS - 300)
+  expect((await calls(page)).notices).toBe(0) // the earlier 400 ms do not add up
+  await page.clock.runFor(600)
+  expect((await calls(page)).notices).toBe(1)
+})
+
+test('hello: a chat without it never reports anything', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'just a message')])
+  await page.clock.runFor(READ_MS * 3)
+  expect((await calls(page)).notices).toBe(0)
+})
+
+
+test('hello: when the chat already has other messages it is scrolled into view, so being told is real', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  const later = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, i % 2 ? 'me' : 'ultron', `message ${i}`))
+  await thread(page, [hello(), ...later])
+  const bubble = await box(page, `[data-id="${NOTICE_MESSAGE_ID}"] .bubble`)
+  const list = await box(page, '#thread')
+  const visible = Math.min(bubble.bottom, list.bottom) - Math.max(bubble.top, list.top)
+  expect(bubble.top).toBeGreaterThanOrEqual(list.top)
+  expect(visible / bubble.height).toBeGreaterThan(0.7) // most of it can be read without scrolling
+})
+
+test('hello: it only counts while it is actually in view in the thread', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  const later = Array.from({ length: 40 }, (_, i) => msg(`m${i}`, i % 2 ? 'me' : 'ultron', `message ${i}`))
+  await thread(page, [hello(), ...later])
+  await page.evaluate(() => {
+    const list = document.querySelector('#thread') as HTMLElement
+    list.scrollTop = list.scrollHeight // the person scrolled away from it
+  })
+  await page.clock.runFor(READ_MS * 3)
+  expect((await calls(page)).notices).toBe(0)
+  await page.evaluate(() => ((document.querySelector('#thread') as HTMLElement).scrollTop = 0))
+  await page.clock.runFor(READ_MS + 200)
+  expect((await calls(page)).notices).toBe(1)
+})
+
+
+test('calm: the page shows him blinking only, a neutral face, not dimmed', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'pill', { count: 1, cutout: EMBER.cutout, calm: true, expression: 'idle' })
+  const before = await frames(page)
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two; alive would be about 180
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#face')!).opacity))).toBe(1)
+})
+
+test('calm: once the panel is open he comes alive again', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH, calm: true, expression: 'idle' })
+  const before = await frames(page)
+  await page.clock.runFor(1000)
+  expect((await frames(page)) - before).toBeGreaterThan(10)
 })

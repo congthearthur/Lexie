@@ -23,6 +23,10 @@ export interface NotchMainDeps {
   /** Today's chat, the suggestion chips, and asking. */
   readonly thread: ThreadStore
   readonly chat: SuggestionChat
+  /** The panel has just opened: the first hello is put in the chat if it is due. */
+  readonly onPanelOpened: () => void
+  /** The page confirms the first hello has been on screen long enough to read. */
+  readonly onNoticeShown: () => void
   readonly approvals: Pick<ApprovalMain, 'handleEvent' | 'revise'>
   /** Home: today's activity and the user's pause. */
   readonly home: {
@@ -112,6 +116,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const exposure = createThreadExposure({
     messages: () => deps.thread.get().messages,
     roll: () => deps.thread.roll(),
+    opened: deps.onPanelOpened,
     send: (messages) => alive() && window.webContents.send(CHANNELS.notchThread, { messages }),
   })
 
@@ -198,6 +203,9 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const onPoke = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) controller.poke()
   }
+  const onNoticeShown = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) deps.onNoticeShown()
+  }
   const onCancel = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.ask.cancel()
   }
@@ -218,6 +226,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   ipcMain.on(CHANNELS.notchResume, onResume)
   ipcMain.on(CHANNELS.notchSettings, onSettings)
   ipcMain.on(CHANNELS.notchPoke, onPoke)
+  ipcMain.on(CHANNELS.notchNoticeShown, onNoticeShown)
   window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
@@ -256,6 +265,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       ipcMain.off(CHANNELS.notchResume, onResume)
       ipcMain.off(CHANNELS.notchSettings, onSettings)
       ipcMain.off(CHANNELS.notchPoke, onPoke)
+      ipcMain.off(CHANNELS.notchNoticeShown, onNoticeShown)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

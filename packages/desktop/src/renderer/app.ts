@@ -111,6 +111,7 @@ const AWARENESS_REFRESH_MS = 5000
 const MINUTE_MS = 60_000
 
 function renderAwareness(view: AwarenessView): void {
+  awarenessToggle.checked = view.on // the app's live answer: it may have changed since the page loaded (the first hello)
   awarenessStatus.textContent = describeAwarenessStatus(view, Date.now())
   awarenessDebug.hidden = !view.debug
   if (!view.debug) return

@@ -3,6 +3,7 @@ import {
   applySettingsPatch,
   AWARENESS_DEFAULT_ON,
   isAwarenessOn,
+  isNoticePending,
   parseSettings,
   validateHotkey,
   type Settings,
@@ -13,6 +14,7 @@ const defaults: Settings = {
   monthlyCapUsd: 10,
   screenExclusions: [],
   awarenessChoice: 'unset',
+  awarenessNoticeSeen: false,
 }
 
 describe('validateHotkey', () => {
@@ -53,6 +55,7 @@ describe('parseSettings', () => {
       monthlyCapUsd: 25,
       screenExclusions: [],
       awarenessChoice: 'unset',
+      awarenessNoticeSeen: false,
     })
   })
 
@@ -171,10 +174,44 @@ describe('awarenessChoice', () => {
     expect(applySettingsPatch(defaults, { awarenessChoice: 'sometimes' as never }).ok).toBe(false)
   })
 
-  test('isAwarenessOn lets an explicit choice win and unset follow the default', () => {
-    expect(isAwarenessOn({ awarenessChoice: 'on' })).toBe(true)
-    expect(isAwarenessOn({ awarenessChoice: 'off' })).toBe(false)
-    expect(isAwarenessOn({ awarenessChoice: 'unset' })).toBe(AWARENESS_DEFAULT_ON)
-    expect(AWARENESS_DEFAULT_ON).toBe(false)
+  test('an explicit choice wins whatever the notice flag says', () => {
+    for (const seen of [false, true]) {
+      expect(isAwarenessOn({ awarenessChoice: 'on', awarenessNoticeSeen: seen })).toBe(true)
+      expect(isAwarenessOn({ awarenessChoice: 'off', awarenessNoticeSeen: seen })).toBe(false)
+    }
+  })
+
+  test('unset is on only after the first hello has been shown (nothing is read before it)', () => {
+    expect(AWARENESS_DEFAULT_ON).toBe(true)
+    expect(isAwarenessOn({ awarenessChoice: 'unset', awarenessNoticeSeen: false })).toBe(false)
+    expect(isAwarenessOn({ awarenessChoice: 'unset', awarenessNoticeSeen: true })).toBe(true)
+  })
+
+  test('the notice is pending only for someone who has not chosen and has not seen it', () => {
+    expect(isNoticePending({ awarenessChoice: 'unset', awarenessNoticeSeen: false })).toBe(true)
+    expect(isNoticePending({ awarenessChoice: 'unset', awarenessNoticeSeen: true })).toBe(false)
+    expect(isNoticePending({ awarenessChoice: 'on', awarenessNoticeSeen: false })).toBe(false)
+    expect(isNoticePending({ awarenessChoice: 'off', awarenessNoticeSeen: false })).toBe(false)
+  })
+})
+
+describe('awarenessNoticeSeen', () => {
+  test('loads older files without the field as not seen, and ignores bad values', () => {
+    expect(parseSettings({ hotkey: 'Alt+Space' }, defaults).awarenessNoticeSeen).toBe(false)
+    for (const bad of ['yes', 1, null, []]) expect(parseSettings({ awarenessNoticeSeen: bad }, defaults).awarenessNoticeSeen).toBe(false)
+    expect(parseSettings({ awarenessNoticeSeen: true }, defaults).awarenessNoticeSeen).toBe(true)
+  })
+
+  test('is saved when patched, and refused when it is not a yes or no', () => {
+    const seen = applySettingsPatch(defaults, { awarenessNoticeSeen: true })
+    expect(seen.ok && seen.value.awarenessNoticeSeen).toBe(true)
+    expect(applySettingsPatch(defaults, { awarenessNoticeSeen: 'yes' as never }).ok).toBe(false)
+  })
+
+  test('saving other settings changes neither the choice nor the flag', () => {
+    const result = applySettingsPatch({ ...defaults, awarenessNoticeSeen: true }, { hotkey: 'Alt+Space', monthlyCapUsd: 3 })
+    expect(result.ok && [result.value.awarenessChoice, result.value.awarenessNoticeSeen]).toEqual(['unset', true])
+    const pending = applySettingsPatch(defaults, { monthlyCapUsd: 3 })
+    expect(pending.ok && [pending.value.awarenessChoice, pending.value.awarenessNoticeSeen]).toEqual(['unset', false])
   })
 })

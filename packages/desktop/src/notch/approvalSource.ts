@@ -57,6 +57,7 @@ export function withApprovals(awareness: AwarenessSource, approvals: ApprovalSig
     count: () => awareness.count() + (waiting() ? 1 : 0),
     judging: () => awareness.judging() || phase() === 'working',
     cappedSince: awareness.cappedSince,
+    calm: () => awareness.calm() && phase() === undefined, // a waiting approval needs him awake
     peekTitle: () => (waiting() ? WAITING_FOR_OK : awareness.peekTitle()),
     approval() {
       const state = approvals.current()
