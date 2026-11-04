@@ -6,12 +6,12 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const notchUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'notch.html')).href
 const shotDir = path.join(here, 'screenshots')
 
-// The owner's real notch: the window is 38 x 32 for the ember (12 over the camera) and 329 x 32 for the pill.
-const EMBER = { width: 38, height: 32, cutout: { left: 0, width: 12, height: 32 } }
+// The owner's real notch (without shoulders): at rest the window is the same 329 x 32 two-wing shape, with the dot or the count in the right wing.
+const EMBER = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 const PILL = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 // With shoulders (16 each side): the peek is 411 x 58, the open panel 432 x 430, both over the same 179-wide camera.
 const PEEK = { width: 411, height: 58, cutout: { left: 116, width: 179, height: 32 } }
-const OPEN = { width: 432, height: 430, cutout: { left: 126, width: 179, height: 32 } }
+const OPEN = { width: 432, height: 470, cutout: { left: 126, width: 179, height: 32 } }
 const BOTH = { left: true, right: true }
 
 type Mode = 'hidden' | 'ember' | 'paused' | 'pill'
@@ -107,18 +107,51 @@ test('tells the app it is ready once', async ({ page }) => {
   expect((await calls(page)).ready).toBe(1)
 })
 
-test('ember: the dot sits in the ear, outside the camera, and nothing animates', async ({ page }) => {
+test('ember: his head on the left, the dot on the right, both outside the camera, and he is alive', async ({ page }) => {
   await openNotch(page, EMBER)
   await emit(page, 'ember', { cutout: EMBER.cutout })
   await expect(page.locator('#ember')).toBeVisible()
-  await expect(page.locator('#face')).toBeHidden()
+  await expect(page.locator('#face')).toBeVisible()
+  await expect(page.locator('#count')).toBeHidden()
   const dot = await box(page, '#ember')
-  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.width)
+  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.left + EMBER.cutout.width)
   expect(dot.right).toBeLessThanOrEqual(EMBER.width)
+  expect((await box(page, '#face')).right).toBeLessThanOrEqual(EMBER.cutout.left)
   const before = await frames(page)
-  await page.clock.runFor(3000)
-  expect((await frames(page)) - before).toBe(0)
+  await page.clock.runFor(1000)
+  const ran = (await frames(page)) - before
+  expect(ran).toBeGreaterThan(10) // he moves continuously, capped at 30 drawings a second
+  expect(ran).toBeLessThanOrEqual(64)
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+})
+
+test('ember: his eyes follow the pointer too', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'ember', { cutout: EMBER.cutout })
+  await page.evaluate(() => (window as unknown as { __emitPointer: (o: unknown) => void }).__emitPointer({ dx: 1, dy: 0 }))
+  await page.clock.runFor(600)
+  const gaze = await page.evaluate(() => document.querySelector('#face [data-part="gaze"]')!.getAttribute('transform'))
+  expect(gaze).not.toBe('translate(0.00 0.00)')
+})
+
+test('every resting shape has a round bottom-left and bottom-right corner, like the real notch', async ({ page }) => {
+  await openNotch(page, EMBER)
+  for (const mode of ['ember', 'paused', 'pill'] as const) {
+    await emit(page, mode, { cutout: EMBER.cutout, count: mode === 'pill' ? 2 : 0 })
+    const radii = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('#shape')!)
+      return [style.borderBottomLeftRadius, style.borderBottomRightRadius]
+    })
+    expect(radii[0], mode).toBe(radii[1])
+    expect(parseFloat(radii[0]!), mode).toBeGreaterThanOrEqual(14)
+  }
+})
+
+test('paused: the head and the dot are dim', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#face')!).opacity))).toBeLessThan(0.6)
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#ember')!).opacity))).toBeLessThan(0.6)
 })
 
 test('ember: a short pulse comes now and then and goes away again', async ({ page }) => {
@@ -161,15 +194,12 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
   expect(ran).toBeLessThanOrEqual(64) // requestAnimationFrame fires at 60 Hz (60-63 per second depending on alignment); drawing is capped at 30 fps
 })
 
-test('leaving the pill stops every frame', async ({ page }) => {
-  await openNotch(page, PILL)
-  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
-  await page.clock.runFor(500)
-  await emit(page, 'ember', { cutout: EMBER.cutout })
-  await page.clock.runFor(100)
+test('paused: he is calm, blinking only', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
   const before = await frames(page)
-  await page.clock.runFor(2000)
-  expect((await frames(page)) - before).toBe(0)
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
 })
 
 test('the head never leaves the window or crosses the camera, in any expression', async ({ page }) => {
@@ -360,18 +390,18 @@ test('peek: with nothing waiting it says Click to talk and shows no count', asyn
   await expect(page.locator('#face')).toBeVisible()
 })
 
-test('open: header icons, the head with his name under the camera, the thread and the Message box', async ({ page }) => {
+test('open: header icons, the head under the camera, the thread and the Message box', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await expect(page.locator('#panel')).toBeVisible()
   for (const id of ['#home', '#suggestions', '#voice', '#pin']) await expect(page.locator(id)).toBeVisible()
   await expect(page.locator('#voice')).toBeDisabled()
-  await expect(page.locator('#tag')).toHaveText('Ultron')
+  await expect(page.locator('#tag')).toHaveCount(0) // no name label under the head
   await expect(page.locator('#ask-input')).toHaveAttribute('placeholder', 'Message Ultron')
   const face = await box(page, '#face')
   expect(face.top).toBeGreaterThanOrEqual(OPEN.cutout.height)
   expect(Math.abs((face.left + face.right) / 2 - OPEN.width / 2)).toBeLessThan(3)
-  expect(await overlapsCutout(page, '#face, #tag, #home, #suggestions, #voice, #pin, #thread, #ask', OPEN.cutout)).toBe(false)
+  expect(await overlapsCutout(page, '#face, #home, #suggestions, #voice, #pin, #thread, #ask-form', OPEN.cutout)).toBe(false)
 })
 
 test('open: both shoulders are drawn, and only the sides that have one', async ({ page }) => {
@@ -499,11 +529,15 @@ test('open: screenshot of the panel', async ({ page }) => {
   await openNotch(page, OPEN)
   await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
   await thread(page, [
-    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview', chips: SUGGESTION_CHIPS }),
+    msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview' }),
+    msg('b', 'me', 'Summarise', { at: 1_000_500 }),
+    msg('c', 'ultron', "Here's the short version:\n• Revenue up 12% on the quarter\n• Two hires delayed to January\n• Decision needed on the new office by Friday\nWant me to keep an eye on that Friday decision?", {
+      at: 1_001_000,
+      chips: [{ id: 'action', label: 'Yes, remind me', primary: true }, { id: 'notNow', label: 'Not now', primary: false }],
+    }),
   ])
   await page.screenshot({ path: path.join(shotDir, 'notch-open.png') })
 })
-
 
 test('open: a Stop button shows only while an answer is streaming, and cancels it', async ({ page }) => {
   await openNotch(page, OPEN)

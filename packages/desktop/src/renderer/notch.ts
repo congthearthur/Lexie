@@ -5,7 +5,7 @@ import { mountPanel } from './panel'
 
 const FACE_ASPECT = 144 / 82
 /** The head's height in the pill, the peek and the open panel. */
-const FACE_HEIGHTS = { rest: 25, peek: 33, open: 48 } as const
+const FACE_HEIGHTS = { rest: 25, peek: 33, open: 50 } as const
 const SHOULDER = 16
 /** The head sits this far below the camera cutout in the open panel, and this far above the bottom in the peek. */
 const HEAD_DROP = 4
@@ -105,6 +105,10 @@ function schedulePulse(): void {
   }, PULSE_MIN_GAP_MS + random() * (PULSE_MAX_GAP_MS - PULSE_MIN_GAP_MS))
 }
 
+const systemReducedMotion = (): boolean => reducedMotion.matches
+/** Only paused is calm; every other state he is fully alive (blinks, glances, moods, following the pointer). */
+const isCalm = (view: NotchView): boolean => view.mode === 'paused' && view.surface === 'rest'
+
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
   lastView = view
@@ -124,7 +128,8 @@ function render(view: NotchView): void {
     driven = view.expression
     face.drive(view.expression)
   }
-  if (mode === 'pill' || view.surface !== 'rest') face.start()
+  face.setReducedMotion(systemReducedMotion() || isCalm(view))
+  if (mode !== 'hidden' || isOpen) face.start()
   else face.stop()
   panel.setPinned(view.pinned)
   if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
@@ -141,7 +146,7 @@ bridge.onView(render)
 window.addEventListener('resize', () => {
   if (lastView) place(lastView)
 })
-reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches))
+reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches || (lastView !== undefined && isCalm(lastView))))
 bridge.onPointer((offset) => face.pointer(offset))
 bridge.onThread((thread) => panel.renderThread(thread.messages))
 document.addEventListener('keydown', (event) => {

@@ -30,13 +30,13 @@ describe('geometryFor', () => {
     expect(geometry.notch).toEqual({ left: Math.round((1470 - FALLBACK_NOTCH_WIDTH) / 2), width: FALLBACK_NOTCH_WIDTH, height: 33 })
   })
 
-  test('the fallback keeps the ember and the head clear of the real camera', () => {
+  test('the fallback keeps the head and the dot clear of the real camera', () => {
     const geometry = geometryFor(builtIn, undefined)
-    const ember = computeNotchLayout('ember', geometry)
-    const visibleLeft = ember.rect.x + (ember.cutout?.width ?? 0)
-    expect(visibleLeft).toBeGreaterThanOrEqual(realNotch.left + realNotch.width)
-    const pill = computeNotchLayout('pill', geometry)
-    expect(pill.rect.x + (pill.cutout?.left ?? 0)).toBeLessThanOrEqual(realNotch.left)
+    for (const mode of ['ember', 'pill'] as const) {
+      const { rect, cutout } = computeNotchLayout(mode, geometry)
+      expect(rect.x + cutout!.left).toBeLessThanOrEqual(realNotch.left)
+      expect(rect.x + cutout!.left + cutout!.width).toBeGreaterThanOrEqual(realNotch.left + realNotch.width)
+    }
   })
 
   test('a built-in screen missing from a successful read also gets the fallback', () => {

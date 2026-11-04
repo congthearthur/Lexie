@@ -91,7 +91,7 @@ describe('the indicator tells the truth', () => {
   test('awareness on: the ember shows without ever activating the app', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.calls).toEqual(['bounds 813,54', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
@@ -207,12 +207,8 @@ describe('the page', () => {
 })
 
 describe('pointer following', () => {
-  test('samples the pointer only in pill mode and sends only changes', () => {
-    const { controller, window, state, advance, moveCursor } = setup()
-    controller.update()
-    advance(500)
-    expect(window.pointers).toHaveLength(0)
-    state.count = 1
+  test('follows the pointer whenever he is on screen, and sends only changes', () => {
+    const { controller, window, advance, moveCursor } = setup()
     controller.update()
     advance(POINTER_SAMPLE_MS)
     expect(window.pointers).toHaveLength(1)
@@ -226,11 +222,18 @@ describe('pointer following', () => {
     expect(Math.abs(last.dx)).toBeLessThanOrEqual(1)
   })
 
-  test('stops sampling when the pill goes away', () => {
+  test('does not follow the pointer while paused', () => {
+    const { controller, window, advance } = setup({ paused: true })
+    controller.update()
+    advance(2000)
+    expect(window.pointers).toHaveLength(0)
+  })
+
+  test('stops following when awareness turns off', () => {
     const { controller, window, state, advance, moveCursor } = setup({ count: 1 })
     controller.update()
     advance(POINTER_SAMPLE_MS)
-    state.count = 0
+    state.on = false
     controller.update()
     const count = window.pointers.length
     moveCursor(10, 10)
@@ -359,7 +362,7 @@ describe('the peek', () => {
   test('the view says which shoulders to draw', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.sent.at(-1)?.shoulders).toEqual({ left: false, right: true })
+    expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
     controller.surfaceEvent({ type: 'click' })
     expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
@@ -388,7 +391,7 @@ describe('the open panel', () => {
     controller.surfaceEvent({ type: 'click' })
     controller.surfaceEvent({ type: 'escape' })
     expect(window.calls).toContain('focusable false')
-    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 813,54')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 

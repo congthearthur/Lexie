@@ -20,13 +20,8 @@ export interface DisplayGeometry {
   readonly notch: Notch | null
 }
 
-/** Visible black ear right of the notch that holds the ember. */
-export const EAR_WIDTH = 26
-/** The window starts this far inside the cutout so the ear looks attached to the notch. */
-export const EAR_OVERLAP = 12
 /** Visible black on each side of the notch in pill mode. */
 export const WING_WIDTH = 75
-export const OFF_NOTCH_EMBER = { width: 28, inset: 4 } as const
 export const OFF_NOTCH_PILL_WIDTH = 220
 const FALLBACK_MENU_BAR = 24
 /** The black flares this far into the top edge of the screen, with an inward curve, like the real notch. */
@@ -36,7 +31,7 @@ export const PEEK_EXTRA_WING = 25
 export const PEEK_HEIGHT = 58
 /** Off the notch, the peek reaches this far below the menu bar. */
 const OFF_NOTCH_PEEK_DROP = 26
-export const PANEL_SIZE = { width: 400, height: 430 } as const
+export const PANEL_SIZE = { width: 400, height: 470 } as const
 /** Where the head sits from the top of the open panel (matches the panel page). */
 const PANEL_HEAD_Y = 34
 
@@ -74,7 +69,7 @@ function withShoulders(
   return { rect, leftInset: left }
 }
 
-function notchedLayout(mode: Shown, surface: Surface, display: DisplayGeometry, notch: Notch): NotchLayout {
+function notchedLayout(surface: Surface, display: DisplayGeometry, notch: Notch): NotchLayout {
   const left = Math.round(notch.left)
   const width = Math.round(notch.width)
   const height = Math.round(notch.height)
@@ -86,20 +81,15 @@ function notchedLayout(mode: Shown, surface: Surface, display: DisplayGeometry, 
     const { rect } = withShoulders(visible, shoulders, bounds)
     return { surface, rect, cutout: { left: bounds.x + left - rect.x, width, height }, shoulders }
   }
-  if (surface === 'peek' || mode === 'pill') {
-    const wing = surface === 'peek' ? WING_WIDTH + PEEK_EXTRA_WING : WING_WIDTH
-    const shoulders = { left: true, right: true }
-    const visible = { x: bounds.x + left - wing, ...edge, width: width + 2 * wing, height: surface === 'peek' ? PEEK_HEIGHT : height }
-    const { rect } = withShoulders(visible, shoulders, bounds)
-    return { surface, rect, cutout: { left: bounds.x + left - rect.x, width, height }, shoulders }
-  }
-  const shoulders = { left: false, right: true }
-  const visible = { x: bounds.x + left + width - EAR_OVERLAP, ...edge, width: EAR_OVERLAP + EAR_WIDTH, height }
+  // at rest he is always the same two-wing shape: his head on one side, the dot or the count on the other
+  const wing = surface === 'peek' ? WING_WIDTH + PEEK_EXTRA_WING : WING_WIDTH
+  const shoulders = { left: true, right: true }
+  const visible = { x: bounds.x + left - wing, ...edge, width: width + 2 * wing, height: surface === 'peek' ? PEEK_HEIGHT : height }
   const { rect } = withShoulders(visible, shoulders, bounds)
-  return { surface, rect, cutout: { left: 0, width: EAR_OVERLAP, height }, shoulders }
+  return { surface, rect, cutout: { left: bounds.x + left - rect.x, width, height }, shoulders }
 }
 
-function plainLayout(mode: Shown, surface: Surface, display: DisplayGeometry): NotchLayout {
+function plainLayout(surface: Surface, display: DisplayGeometry): NotchLayout {
   const { bounds } = display
   const bar = menuBarHeight(display)
   const centre = bounds.x + bounds.width / 2
@@ -111,18 +101,16 @@ function plainLayout(mode: Shown, surface: Surface, display: DisplayGeometry): N
     const { rect } = withShoulders({ x: centre - width / 2, y: bounds.y, width, height }, shoulders, bounds)
     return { surface, rect, cutout: null, shoulders }
   }
-  if (mode === 'pill') {
-    const rect = clampRect({ x: centre - OFF_NOTCH_PILL_WIDTH / 2, y: bounds.y, width: OFF_NOTCH_PILL_WIDTH, height: bar }, bounds)
-    return { surface, rect, cutout: null, shoulders }
-  }
-  const { width, inset } = OFF_NOTCH_EMBER
-  const rect = clampRect({ x: centre - width / 2, y: bounds.y + inset, width, height: bar - 2 * inset }, bounds)
+  const rect = clampRect({ x: centre - OFF_NOTCH_PILL_WIDTH / 2, y: bounds.y, width: OFF_NOTCH_PILL_WIDTH, height: bar }, bounds)
   return { surface, rect, cutout: null, shoulders }
 }
 
-/** Where the notch window goes for a mode and surface. Nothing is ever placed over the camera cutout. */
-export function computeNotchLayout(mode: Shown, display: DisplayGeometry, surface: Surface = 'rest'): NotchLayout {
-  return display.notch ? notchedLayout(mode, surface, display, display.notch) : plainLayout(mode, surface, display)
+/**
+ * Where the notch window goes for a surface. The shape does not depend on the mode (dot, count or paused):
+ * the page draws those inside it. Nothing is ever placed over the camera cutout.
+ */
+export function computeNotchLayout(_mode: Shown, display: DisplayGeometry, surface: Surface = 'rest'): NotchLayout {
+  return display.notch ? notchedLayout(surface, display, display.notch) : plainLayout(surface, display)
 }
 
 /** Matches the head size and position on the notch page (renderer/notch.ts). */

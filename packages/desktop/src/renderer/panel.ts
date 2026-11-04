@@ -63,7 +63,7 @@ export interface Panel {
 export function mountPanel(bridge: NotchBridge): Panel {
   const list = element<HTMLOListElement>('#thread')
   const input = element<HTMLInputElement>('#ask-input')
-  const form = element<HTMLFormElement>('#ask')
+  const form = element<HTMLFormElement>('#ask-form')
   const pin = element<HTMLButtonElement>('#pin')
   const stop = element<HTMLButtonElement>('#stop')
   const cache = new Map<string, { readonly sig: string; readonly node: HTMLLIElement }>()

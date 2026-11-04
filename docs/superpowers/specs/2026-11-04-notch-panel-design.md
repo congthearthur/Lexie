@@ -18,11 +18,11 @@ Stage 3a put Ultron in the notch, but a click only opens the Settings window. Th
    - With a suggestion waiting, the count stays and one line shows the suggestion's title, for example "Summarise this document · click".
    - Passing over quickly does nothing. Leaving folds the peek back.
 2. **The open panel looks like the screenshot.** One black shape grows down out of the notch:
-   - **Shape:** about 400 × 430 points. It is black at the top, so the camera disappears into it, and fades to dark grey at the bottom. The bottom corners are clearly rounded. At the top, the black **flares into the screen's top edge with an inward curve on both sides**, like the real notch's shoulders, instead of a straight side. The same shoulders go on the ear, the pill and the peek.
+   - **Shape:** about 400 × 470 points. It is black at the top, so the camera disappears into it, and fades to dark grey at the bottom. The bottom corners are clearly rounded. At the top, the black **flares into the screen's top edge with an inward curve on both sides**, like the real notch's shoulders, instead of a straight side. The same shoulders go on the ear, the pill and the peek.
    - **Header:**
      - Home and Suggestions icons on the left.
      - Voice (greyed out, later) and Pin on the right.
-     - In the middle, his animated head pokes down from the notch above a name tag, "Ultron". He keeps every expression, and his eyes follow the pointer.
+     - In the middle, his animated head pokes down from the notch, with no name label under it. He keeps every expression, and his eyes follow the pointer.
    - **Chat thread:** his messages are dark bubbles on the left. The owner's replies are white pills on the right. Timestamps sit in the middle, with "Read" under the owner's replies. Older messages scroll up under the header.
    - **Message box:** "Message Ultron" at the bottom, with a + button and a mic. The mic is greyed out until voice exists.
 3. **Suggestions are messages with chips.** A suggestion appears as his message, with the chips under it: the action in red ("Summarise", "Draft a reply", "Explain"), "Not now" and "Why?". Pressing a chip adds it to the thread as the owner's white reply, and he answers in the thread:
@@ -96,7 +96,7 @@ Stage 3a put Ultron in the notch, but a click only opens the Settings window. Th
 - **The suggestion title in the peek** is the only suggestion text the notch page receives without being opened. It stays in memory.
 - **Sizes:**
   - The peek is about 380 × 58 points.
-  - The panel is 400 × 430 points on the notch display.
+  - The panel is 400 × 470 points on the notch display (taller than first drawn, so the chat has room next to the head).
   - On a display without a notch, the same panel hangs from the centre of the menu bar.
 - **Closing on a click outside:** the panel closes when it loses focus or when the owner clicks another app. When the panel never took focus, a short pointer check catches the click outside. The exact method is the builder's.
 - **Approval messages stay in the thread after they are answered**, with the chips replaced by a short outcome ("Sent", "Cancelled").
