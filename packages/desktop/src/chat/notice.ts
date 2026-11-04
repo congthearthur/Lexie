@@ -1,24 +1,16 @@
 import { isNoticePending, type Settings } from '../store/settings'
+import { NOTICE_MESSAGE_ID, NOTICE_TEXT, TURNED_OFF_NOTE, TURNED_OFF_UNSAVED_NOTE } from './noticeCopy'
 import { retireChips, type ChipId, type ThreadMessage, type ThreadStore } from './thread'
 
-export const NOTICE_MESSAGE_ID = 'first-start-notice'
-
-/** Fixed copy: nothing from the screen or the chat is ever put into it. */
-export const NOTICE_TEXT =
-  "Hi, I'm Ultron. I'll look at the text of the window you're working in, only on this Mac. " +
-  'It stays here unless I think I can help; then I send just that text to the model to decide. ' +
-  "I never do anything without asking you first, and I skip password managers, private windows and your never-read list. " +
-  'You can pause me or turn me off any time.'
-
-export const TURNED_OFF_NOTE = "Okay, I won't look. You can turn me on in Settings."
+export { NOTICE_MESSAGE_ID, NOTICE_TEXT, TURNED_OFF_NOTE, TURNED_OFF_UNSAVED_NOTE }
 
 export interface Notice {
   /** True until the hello has been shown (or the user has chosen). */
   pending(): boolean
   /** Puts the hello at the start of the chat if it is due and not there yet. */
   sync(): void
-  /** The panel is open: whoever is looking has now been told what he reads, so he may start. */
-  panelShown(): void
+  /** The page confirms the hello has been on screen in the open panel: whoever is looking has been told, so he may start. */
+  shown(): void
   /** A chip pressed in the chat. Returns true when the message was the hello (handled here). */
   chip(messageId: string, chip: ChipId): boolean
   subscribe(listener: () => void): () => void
@@ -26,7 +18,8 @@ export interface Notice {
 
 export function createNotice(deps: {
   readonly thread: ThreadStore
-  readonly settings: { readonly get: () => Settings; readonly save: (patch: Partial<Settings>) => void }
+  /** `save` returns false when the change could not be written to disk (it still applies for this session). */
+  readonly settings: { readonly get: () => Settings; readonly save: (patch: Partial<Settings>) => boolean }
   readonly now: () => number
 }): Notice {
   const listeners = new Set<() => void>()
@@ -58,9 +51,8 @@ export function createNotice(deps: {
   return {
     pending,
     sync,
-    panelShown() {
+    shown() {
       if (!pending()) return
-      sync() // he must be in the chat before it is shown
       deps.settings.save({ awarenessNoticeSeen: true })
       notify()
     },
@@ -68,8 +60,8 @@ export function createNotice(deps: {
       if (messageId !== NOTICE_MESSAGE_ID) return false
       const message = deps.thread.get().messages.find((item) => item.id === messageId)
       if (chip !== 'turnOff' || !message || message.chips.length === 0) return true
-      deps.settings.save({ awarenessChoice: 'off', awarenessNoticeSeen: true })
-      deps.thread.apply((thread) => retireChips(thread, messageId, TURNED_OFF_NOTE))
+      const saved = deps.settings.save({ awarenessChoice: 'off', awarenessNoticeSeen: true })
+      deps.thread.apply((thread) => retireChips(thread, messageId, saved ? TURNED_OFF_NOTE : TURNED_OFF_UNSAVED_NOTE))
       notify()
       return true
     },

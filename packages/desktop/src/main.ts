@@ -12,6 +12,7 @@ import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
 import { createAskService } from './ask/service'
 import { createNotice } from './chat/notice'
+import { saveAndApply } from './store/safeSave'
 import { createSuggestionChat, type SuggestionChat } from './chat/suggestions'
 import { createApprovalThread } from './chat/approvalThread'
 import { buildDayReply } from './chat/daySummary'
@@ -219,11 +220,16 @@ app.whenReady().then(async () => {
       now: () => Date.now(),
       settings: {
         get: () => requireServices().getSettings(),
-        save: (patch) => {
-          const saved = requireServices().updateSettings(patch)
-          if (saved.ok) awarenessMain.onSettingsChanged(saved.value)
-          else console.error('[ultron] Could not save the awareness choice')
-        },
+        save: (patch) =>
+          saveAndApply(
+            {
+              current: () => requireServices().getSettings(),
+              update: (change) => requireServices().updateSettings(change),
+              apply: awarenessMain.onSettingsChanged,
+              logError: (message, name) => console.error(`[ultron] ${message}`, name),
+            },
+            patch,
+          ),
       },
     })
     const chat: SuggestionChat = {
@@ -237,7 +243,8 @@ app.whenReady().then(async () => {
     }
     notch = registerNotch({
       source: withApprovals(withNotice(awarenessMain.notchSource, notice), approvalSignals),
-      onPanelOpened: notice.panelShown,
+      onPanelOpened: notice.sync,
+      onNoticeShown: notice.shown,
       // only macOS can read the notch; elsewhere the notch window falls back to a plain shape under the menu bar
       displays: createDisplayReader(platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined),
       rendererFile,

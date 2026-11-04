@@ -1,12 +1,12 @@
 import { describe, expect, test, vi } from 'vitest'
-import { createNotice, NOTICE_MESSAGE_ID, NOTICE_TEXT, TURNED_OFF_NOTE } from '../src/chat/notice'
+import { createNotice, NOTICE_MESSAGE_ID, NOTICE_TEXT, TURNED_OFF_NOTE, TURNED_OFF_UNSAVED_NOTE } from '../src/chat/notice'
 import { addMessage, createThreadStore } from '../src/chat/thread'
 import { applySettingsPatch, type Settings } from '../src/store/settings'
 
 const NOW = new Date(2026, 10, 5, 9, 0).getTime()
 const base: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false }
 
-function setup(initial: Partial<Settings> = {}) {
+function setup(initial: Partial<Settings> = {}, options: { saveFails?: boolean } = {}) {
   let settings: Settings = { ...base, ...initial }
   const patches: Partial<Settings>[] = []
   const thread = createThreadStore({ now: () => NOW })
@@ -17,8 +17,10 @@ function setup(initial: Partial<Settings> = {}) {
       get: () => settings,
       save: (patch) => {
         patches.push(patch)
+        // like the app: even when writing the file fails, the change still applies for this session
         const next = applySettingsPatch(settings, patch)
         if (next.ok) settings = next.value
+        return options.saveFails !== true
       },
     },
   })
@@ -36,10 +38,15 @@ describe('the first hello in the chat', () => {
     expect(noticeMessage()?.chips.map((c) => [c.id, c.label])).toEqual([['turnOff', 'Turn off']])
   })
 
-  test('tells what he reads and that nothing happens without asking', () => {
+  test('tells what he reads, what leaves the Mac and where it goes, and that nothing happens without asking', () => {
     expect(NOTICE_TEXT).toMatch(/text of the window/i)
     expect(NOTICE_TEXT).toMatch(/this Mac/i)
-    expect(NOTICE_TEXT).toMatch(/ask/i)
+    expect(NOTICE_TEXT).toMatch(/app and window name/i)
+    expect(NOTICE_TEXT).toMatch(/internet/i)
+    expect(NOTICE_TEXT).toMatch(/Anthropic/)
+    expect(NOTICE_TEXT).toMatch(/Confidential/)
+    expect(NOTICE_TEXT).toMatch(/without asking/i)
+    expect(NOTICE_TEXT).not.toMatch(/just that text/i) // the app and window name go too
   })
 
   test('goes at the start of a chat that already has messages', () => {
@@ -53,7 +60,7 @@ describe('the first hello in the chat', () => {
     for (const awarenessChoice of ['on', 'off'] as const) {
       const { notice, thread, patches } = setup({ awarenessChoice })
       notice.sync()
-      notice.panelShown()
+      notice.shown()
       expect(thread.get().messages).toEqual([])
       expect(patches).toEqual([])
     }
@@ -66,32 +73,41 @@ describe('the first hello in the chat', () => {
   })
 })
 
-describe('the panel being opened', () => {
-  test('marks the hello as seen, saving only that, and only once', () => {
+describe('the hello having been shown on screen', () => {
+  test('marks it seen, saving only that, and only once', () => {
     const { notice, patches, settings } = setup()
-    notice.panelShown()
-    notice.panelShown()
+    notice.sync()
+    notice.shown()
+    notice.shown()
     expect(patches).toEqual([{ awarenessNoticeSeen: true }])
     expect(settings().awarenessChoice).toBe('unset')
   })
 
-  test('makes sure the message is in the chat before it is shown', () => {
-    const { notice, noticeMessage } = setup()
-    notice.panelShown()
-    expect(noticeMessage()).toBeDefined()
+  test('opening the panel alone does not count: only shown() does (Review Focus 3)', () => {
+    const { notice, patches } = setup()
+    notice.sync()
+    expect(patches).toEqual([])
+    expect(notice.pending()).toBe(true)
   })
 
   test('keeps the Turn off chip afterwards, so he can still be turned off from the chat', () => {
     const { notice, noticeMessage } = setup()
     notice.sync()
-    notice.panelShown()
+    notice.shown()
     expect(noticeMessage()?.chips).toHaveLength(1)
   })
 
   test('is a no-op when it is not pending', () => {
     const { notice, patches } = setup({ awarenessNoticeSeen: true })
-    notice.panelShown()
+    notice.shown()
     expect(patches).toEqual([])
+  })
+
+  test('a save that fails does not throw and still counts for this session', () => {
+    const { notice, settings } = setup({}, { saveFails: true })
+    expect(() => notice.shown()).not.toThrow()
+    expect(settings().awarenessNoticeSeen).toBe(true)
+    expect(notice.pending()).toBe(false)
   })
 })
 
@@ -106,11 +122,21 @@ describe('Turn off', () => {
     expect(noticeMessage()?.note).toBe(TURNED_OFF_NOTE)
   })
 
-  test('works after the panel was opened too', () => {
+  test('works after the hello was shown too', () => {
     const { notice, patches } = setup()
-    notice.panelShown()
+    notice.sync()
+    notice.shown()
     notice.chip(NOTICE_MESSAGE_ID, 'turnOff')
     expect(patches.at(-1)).toEqual({ awarenessChoice: 'off', awarenessNoticeSeen: true })
+  })
+
+  test('when the choice could not be saved it still stops for this session and says it was not saved', () => {
+    const { notice, noticeMessage, settings } = setup({}, { saveFails: true })
+    notice.sync()
+    expect(notice.chip(NOTICE_MESSAGE_ID, 'turnOff')).toBe(true)
+    expect(settings().awarenessChoice).toBe('off')
+    expect(noticeMessage()?.chips).toEqual([])
+    expect(noticeMessage()?.note).toBe(TURNED_OFF_UNSAVED_NOTE)
   })
 
   test('a second press does nothing', () => {
@@ -143,7 +169,8 @@ describe('listeners', () => {
     const { notice } = setup()
     const listener = vi.fn()
     const stop = notice.subscribe(listener)
-    notice.panelShown()
+    notice.sync()
+    notice.shown()
     expect(listener).toHaveBeenCalledTimes(1)
     stop()
     notice.sync()
@@ -154,7 +181,8 @@ describe('listeners', () => {
   test('pending() follows the saved settings', () => {
     const { notice } = setup()
     expect(notice.pending()).toBe(true)
-    notice.panelShown()
+    notice.sync()
+    notice.shown()
     expect(notice.pending()).toBe(false)
   })
 })
