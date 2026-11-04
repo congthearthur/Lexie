@@ -142,7 +142,11 @@ export function createAskService(deps: AskServiceDeps): AskService {
         text,
         forcePicture,
       )
-      if (controller.signal.aborted) return
+      if (controller.signal.aborted) {
+        // a newer ask (or Esc) arrived while the screen was read: the caller still needs its ending
+        svc.recordAudit({ type: 'ask', id, modelId, outcome: 'cancelled', usedScreen: true })
+        return emit({ id, type: 'cancelled' })
+      }
       if (screenInput.kind === 'failed') {
         current = null
         svc.recordAudit({ type: 'ask', id, modelId, outcome: 'blocked', usedScreen: true })

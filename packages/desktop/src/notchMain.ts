@@ -2,6 +2,7 @@ import path from 'node:path'
 import { BrowserWindow, ipcMain, screen, systemPreferences } from 'electron'
 import { parseAskInput } from './ask/input'
 import type { AskService } from './ask/service'
+import { createThreadExposure } from './chat/exposure'
 import { streamIntoMessage } from './chat/streaming'
 import type { SuggestionChat } from './chat/suggestions'
 import { addMessage, type ThreadStore } from './chat/thread'
@@ -93,6 +94,12 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const displayAtPointer = (): DisplayGeometry =>
     geometryFor(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), notches)
 
+  // the page only holds the chat while the panel is open
+  const exposure = createThreadExposure({
+    messages: () => deps.thread.get().messages,
+    send: (messages) => alive() && window.webContents.send(CHANNELS.notchThread, { messages }),
+  })
+
   const controller = createNotchController({
     source: deps.source,
     // every call checks the window still exists: a late update while quitting must not throw
@@ -100,7 +107,11 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       setBounds: (rect) => alive() && window.setBounds(rect),
       showInactive: () => alive() && window.showInactive(),
       hide: () => alive() && window.hide(),
-      send: (view) => alive() && window.webContents.send(CHANNELS.notchView, view),
+      send: (view) => {
+        if (!alive()) return
+        window.webContents.send(CHANNELS.notchView, view)
+        exposure.setOpen(view.surface === 'open')
+      },
       sendPointer: (offset) => alive() && window.webContents.send(CHANNELS.notchPointer, offset),
       reload: () => alive() && window.webContents.reload(),
       setFocusable: (on) => {
@@ -122,10 +133,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const onReady = (event: Electron.IpcMainEvent): void => {
     if (!fromNotch(event)) return
     controller.pageReady()
-    sendThread()
-  }
-  const sendThread = (): void => {
-    if (alive()) window.webContents.send(CHANNELS.notchThread, { messages: deps.thread.get().messages })
+    exposure.pageReady()
   }
   const onClick = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) controller.surfaceEvent({ type: 'click' })
@@ -173,7 +181,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   screen.on('display-added', onDisplays)
   screen.on('display-removed', onDisplays)
   screen.on('display-metrics-changed', onDisplays)
-  const unsubscribeThread = deps.thread.subscribe(sendThread)
+  const unsubscribeThread = deps.thread.subscribe(exposure.changed)
   // suggestions turn into messages as the store changes; the 1 s tick also rolls the chat over at midnight
   const unsubscribe = deps.source.subscribe(() => {
     controller.update()

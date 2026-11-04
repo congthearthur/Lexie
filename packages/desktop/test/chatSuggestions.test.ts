@@ -21,7 +21,7 @@ const suggestion = (id: string, extra: Partial<Suggestion> = {}): Suggestion => 
   ...extra,
 })
 
-function setup(frontOverride?: { name: string; title: string } | 'unavailable') {
+function setup(frontOverride?: { name: string; title: string } | 'unavailable', whileWaiting?: () => void) {
   let clock = NOW
   let ids = 0
   const threadStore = createThreadStore({ now: () => clock })
@@ -31,11 +31,12 @@ function setup(frontOverride?: { name: string; title: string } | 'unavailable') 
   const asks: { prompt: string; emit: (m: AskMessage) => void }[] = []
   const front = frontOverride ?? { name: 'Preview', title: 'Report.pdf' }
   const reader = {
-    front: vi.fn(async () =>
-      front === 'unavailable'
+    front: vi.fn(async () => {
+      whileWaiting?.()
+      return front === 'unavailable'
         ? ({ ok: false, reason: 'failed' } as const)
-        : ({ ok: true, front: { app: { name: front.name, bundleId: null, pid: 7 }, windowTitle: front.title, secureInput: false } } as const),
-    ),
+        : ({ ok: true, front: { app: { name: front.name, bundleId: null, pid: 7 }, windowTitle: front.title, secureInput: false } } as const)
+    }),
   }
   const chat = createSuggestionChat({
     thread: threadStore,
@@ -221,6 +222,20 @@ describe('Draft a reply', () => {
     expect(draft.chips.map((c) => c.id)).toEqual(['copy'])
     await chat.chip(draft.id, 'copy')
     expect(copied).toEqual(['Thanks, Friday works.'])
+  })
+})
+
+describe('a suggestion that goes away while the window is being checked', () => {
+  test('is not acted on: the chips retire as No longer available', async () => {
+    let drop = (): void => {}
+    const { chat, store, offer, asks } = setup(undefined, () => drop())
+    store.add(suggestion('s1'))
+    chat.sync()
+    drop = () => store.remove('s1')
+    await chat.chip(offer().id, 'action')
+    expect(asks).toHaveLength(0)
+    expect(offer().note).toBe(NO_LONGER_AVAILABLE)
+    expect(offer().chips).toEqual([])
   })
 })
 

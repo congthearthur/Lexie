@@ -8,7 +8,7 @@ import type { AuditEntry } from '../src/store/audit'
 const usage = { inputTokens: 100, outputTokens: 50, cacheReadTokens: 0, cacheWriteTokens: 0 }
 const input = { id: 'q1', text: 'What is this?', includeScreen: false, forcePicture: false }
 
-function setup(options: { key?: 'none' | 'throws' | 'ok'; overCap?: boolean; events?: readonly StreamEvent[]; hold?: Promise<void> } = {}) {
+function setup(options: { key?: 'none' | 'throws' | 'ok'; overCap?: boolean; events?: readonly StreamEvent[]; hold?: Promise<void>; readHold?: Promise<void> } = {}) {
   const audit: AuditEntry[] = []
   const requests: ModelRequest[] = []
   const events = options.events ?? [{ type: 'text', text: 'Hi' }, { type: 'done', stopReason: 'end_turn', usage }]
@@ -31,7 +31,10 @@ function setup(options: { key?: 'none' | 'throws' | 'ok'; overCap?: boolean; eve
     getSettings: () => ({ screenExclusions: [] as string[] }),
   }
   const reader = {
-    read: vi.fn(async () => ({ ok: false as const, reason: 'failed' as const })),
+    read: vi.fn(async () => {
+      if (options.readHold) await options.readHold
+      return { ok: false as const, reason: 'failed' as const }
+    }),
     ocr: vi.fn(),
     front: vi.fn(),
   }
@@ -93,6 +96,18 @@ describe('createAskService', () => {
     release()
     await vi.waitFor(() => expect(messages.some((m) => m.id === 'b' && m.type === 'done')).toBe(true))
     expect(messages.some((m) => m.id === 'a' && m.type === 'cancelled')).toBe(true)
+  })
+
+  test('an ask cancelled while the screen is being read still ends with a cancelled message and audit', async () => {
+    let release!: () => void
+    const readHold = new Promise<void>((resolve) => (release = resolve))
+    const { service, messages, audit, emit } = setup({ readHold })
+    const first = service.start({ ...input, id: 'a', includeScreen: true }, emit)
+    await service.start({ ...input, id: 'b' }, emit)
+    release()
+    await first
+    expect(messages).toContainEqual({ id: 'a', type: 'cancelled' })
+    expect(audit).toContainEqual(expect.objectContaining({ id: 'a', outcome: 'cancelled', usedScreen: true }))
   })
 
   test('isBusy is true only while streaming', async () => {

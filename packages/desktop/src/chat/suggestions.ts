@@ -97,6 +97,8 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
   async function runAction(message: ThreadMessage, suggestion: Suggestion): Promise<void> {
     say('me', OFFERS[suggestion.kind].action)
     const front = await deps.reader.front({ ignorePid: deps.ignorePid })
+    // the suggestion may have expired or been dropped while the window was checked
+    if (!liveSuggestion(suggestion.id)) return change((thread) => retireChips(thread, message.id, NO_LONGER_AVAILABLE))
     if (!front.ok) return void say('ultron', FRONT_UNAVAILABLE)
     const same = front.front.app.name === suggestion.app && front.front.windowTitle === suggestion.windowTitle
     if (!same) return void say('ultron', NOT_IN_FRONT(suggestion.app))
