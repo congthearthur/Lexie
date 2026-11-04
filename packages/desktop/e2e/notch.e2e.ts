@@ -12,19 +12,22 @@ const PILL = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 3
 
 type Mode = 'hidden' | 'ember' | 'paused' | 'pill'
 
-async function openNotch(page: Page, size: { width: number; height: number }, options: { reducedMotion?: boolean } = {}) {
+async function openNotch(page: Page, size: { width: number; height: number }, options: { reducedMotion?: boolean; rareBlinks?: boolean } = {}) {
   await page.setViewportSize({ width: size.width, height: size.height })
   if (options.reducedMotion) await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: 0 })
-  await page.addInitScript(() => {
+  await page.addInitScript((rare) => {
     const w = window as unknown as Record<string, unknown>
     let seed = 12345
     const listeners: { view?: (v: unknown) => void; pointer?: (o: unknown) => void } = {}
     w.__notchTest = {
-      random: () => {
-        seed = (seed * 1664525 + 1013904223) >>> 0
-        return seed / 2 ** 32
-      },
+      // rare blinks: every random draw is high, so blinks come as late as allowed (about every 5 s)
+      random: rare
+        ? () => 0.999
+        : () => {
+            seed = (seed * 1664525 + 1013904223) >>> 0
+            return seed / 2 ** 32
+          },
     }
     w.__calls = { click: 0, ready: 0, frames: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
@@ -40,7 +43,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
     }
     w.__emit = (v: unknown) => listeners.view?.(v)
     w.__emitPointer = (o: unknown) => listeners.pointer?.(o)
-  })
+  }, options.rareBlinks === true)
   await page.goto(notchUrl)
 }
 
@@ -247,5 +250,50 @@ test('the thinking rings stay inside the pill as they spin, never cut by its edg
       expect(ring.right).toBeLessThanOrEqual(PILL.cutout.left + 0.5)
     }
   }
+})
+
+test('reduced motion: between blinks the face does not change at all', async ({ page }) => {
+  await openNotch(page, PILL, { reducedMotion: true, rareBlinks: true })
+  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
+  await page.clock.runFor(2600) // past the first blink (at 2 s) and its frames
+  await page.evaluate(() => {
+    const w = window as unknown as { __mutations: number }
+    w.__mutations = 0
+    new MutationObserver((records) => (w.__mutations += records.length)).observe(document.querySelector('#face')!, {
+      attributes: true,
+      subtree: true,
+    })
+  })
+  await page.clock.runFor(4000) // the next blink is about 5 s after the first
+  expect(await page.evaluate(() => (window as unknown as { __mutations: number }).__mutations)).toBe(0)
+})
+
+test('switching reduced motion on while running calms the face at once', async ({ page }) => {
+  await openNotch(page, PILL, { rareBlinks: true }) // at most one blink falls in the measured window
+  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
+  await page.clock.runFor(500)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.runFor(300)
+  const before = await frames(page)
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(30) // one blink is about 24 frames; continuous would be about 180
+})
+
+test('the dot and the count follow a later change of window size', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'pill', { count: 2, cutout: PILL.cutout }) // the view can arrive before the window grows
+  await page.setViewportSize({ width: PILL.width, height: PILL.height })
+  // the resize event arrives on the browser's own schedule: keep the clock moving until it has been handled
+  await expect
+    .poll(async () => {
+      await page.clock.runFor(16)
+      return (await box(page, '#count')).left
+    }, { timeout: 3000 })
+    .toBeGreaterThanOrEqual(PILL.cutout.left + PILL.cutout.width)
+  const count = await box(page, '#count')
+  expect(count.left).toBeGreaterThanOrEqual(PILL.cutout.left + PILL.cutout.width)
+  expect(count.right).toBeLessThanOrEqual(PILL.width)
+  const face = await box(page, '#face')
+  expect(face.right).toBeLessThanOrEqual(PILL.cutout.left)
 })
 

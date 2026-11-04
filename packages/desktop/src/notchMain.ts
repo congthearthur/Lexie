@@ -76,18 +76,21 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     return true
   }
 
+  const alive = (): boolean => !disposed && !window.isDestroyed()
+
   const displayAtPointer = (): DisplayGeometry =>
     geometryFor(screen.getDisplayNearestPoint(screen.getCursorScreenPoint()), notches)
 
   const controller = createNotchController({
     source: deps.source,
+    // every call checks the window still exists: a late update while quitting must not throw
     window: {
-      setBounds: (rect) => window.setBounds(rect),
-      showInactive: () => window.showInactive(),
-      hide: () => window.hide(),
-      send: (view) => window.webContents.send(CHANNELS.notchView, view),
-      sendPointer: (offset) => window.webContents.send(CHANNELS.notchPointer, offset),
-      reload: () => window.webContents.reload(),
+      setBounds: (rect) => alive() && window.setBounds(rect),
+      showInactive: () => alive() && window.showInactive(),
+      hide: () => alive() && window.hide(),
+      send: (view) => alive() && window.webContents.send(CHANNELS.notchView, view),
+      sendPointer: (offset) => alive() && window.webContents.send(CHANNELS.notchPointer, offset),
+      reload: () => alive() && window.webContents.reload(),
     },
     displayAtPointer,
     cursor: () => screen.getCursorScreenPoint(),

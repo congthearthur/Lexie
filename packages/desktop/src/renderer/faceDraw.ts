@@ -105,13 +105,18 @@ function drawEye(e: EyeParts, pose: Pose, rgb: string, light: string): void {
   e.lid.setAttribute('points', `-12,-13 12,-13 12,${yr.toFixed(2)} -12,${yl.toFixed(2)}`)
 }
 
-/** Draws one frame. `time` is in seconds and only drives the breathing, tremble and ring spin. */
-export function drawHead(parts: HeadParts, pose: Pose, time: number): void {
+/**
+ * Draws one frame. `time` is in seconds and only drives the breathing, tremble and ring spin;
+ * `still` (reduced motion) turns all three off so the head only changes when something happens.
+ */
+export function drawHead(parts: HeadParts, pose: Pose, time: number, still = false): void {
   const rgb = `rgb(${pose.cr! | 0},${pose.cg! | 0},${pose.cb! | 0})`
   const light = `rgb(${pose.cr! | 0},${Math.min(255, pose.cg! + 70) | 0},${Math.min(255, pose.cb! + 70) | 0})`
-  const jitterX = pose.shake! * (Math.sin(time * 61) + Math.sin(time * 97)) * 0.35
-  const jitterY = pose.shake! * (Math.sin(time * 73) + Math.sin(time * 113)) * 0.25
-  const breathe = Math.sin(time * 1.7) * 0.35
+  const motion = still ? 0 : 1
+  const jitterX = motion * pose.shake! * (Math.sin(time * 61) + Math.sin(time * 97)) * 0.35
+  const jitterY = motion * pose.shake! * (Math.sin(time * 73) + Math.sin(time * 113)) * 0.25
+  const breathe = motion * Math.sin(time * 1.7) * 0.35
+  const spinTime = still ? 0 : time
   const sx = pose.headScale! * pose.sx!
   const sy = pose.headScale! * pose.sy!
   parts.head.setAttribute(
@@ -128,8 +133,8 @@ export function drawHead(parts: HeadParts, pose: Pose, time: number): void {
   parts.rings.setAttribute('opacity', (pose.rings! * 0.9).toFixed(3))
   if (pose.rings! > 0.02) {
     parts.ringEls.forEach(({ node, phase }, i) => {
-      node.setAttribute('ry', (6 + 17 * Math.abs(Math.sin(time * (0.9 + i * 0.35) + phase))).toFixed(2))
-      node.setAttribute('transform', `rotate(${((time * (46 + i * 17) + phase * 57) % 360).toFixed(1)} 50 38)`)
+      node.setAttribute('ry', (6 + 17 * Math.abs(Math.sin(spinTime * (0.9 + i * 0.35) + phase))).toFixed(2))
+      node.setAttribute('transform', `rotate(${((spinTime * (46 + i * 17) + phase * 57) % 360).toFixed(1)} 50 38)`)
     })
   }
 }

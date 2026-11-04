@@ -10,6 +10,8 @@ export interface Face {
   start(): void
   stop(): void
   isRunning(): boolean
+  /** Follows a live change of the system's reduce-motion setting. */
+  setReducedMotion(reduced: boolean): void
 }
 
 export interface FaceOptions {
@@ -43,7 +45,10 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
   const raf = options.raf ?? ((cb) => requestAnimationFrame(cb))
   const caf = options.caf ?? ((id) => cancelAnimationFrame(id))
   const parts = buildHead(svg, options.ringScale ?? 1)
-  const behavior = createBehavior({ random: options.random ?? Math.random, reducedMotion: options.reducedMotion })
+  const random = options.random ?? Math.random
+  let reduced = options.reducedMotion
+  let behavior = createBehavior({ random, reducedMotion: reduced })
+  let driven: Expression | 'auto' = 'auto'
   let springs: Record<string, Spring> = Object.fromEntries(Object.entries(SPRINGS).map(([k, [v, s, d]]) => [k, createSpring(v, s, d)]))
   let expression: Expression = 'idle'
   let running = false
@@ -95,14 +100,17 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
         return
       case 'expression':
         applyExpression(event.name)
-        if (options.reducedMotion) snapAll() // no gliding between expressions
+        if (reduced) snapAll() // no gliding between expressions
     }
   }
+
+  /** Under reduced motion the head neither breathes nor trembles: it only changes when something happens. */
+  const draw = (t: number): void => drawHead(parts, pose(), t, reduced)
 
   function step(t: number, dt: number): void {
     for (const event of behavior.tick(t)) apply(event)
     springs = Object.fromEntries(Object.entries(springs).map(([k, s]) => [k, stepSpring(s, dt)]))
-    drawHead(parts, pose(), t)
+    draw(t)
   }
 
   /** Continuous animation, at most 30 frames a second. */
@@ -113,28 +121,48 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
       step(t, Math.min(FRAME_S, t - lastDraw))
       lastDraw = t
     }
-    if (!options.reducedMotion || t < blinkFramesUntil) frame = raf(onFrame)
-    else frame = undefined
+    if (!reduced || t < blinkFramesUntil) {
+      frame = raf(onFrame)
+      return
+    }
+    frame = undefined
+    snapAll() // the blink is over: settle exactly, then stay still
+    draw(t)
   }
 
   /** Reduced motion: a slow check for blinks; frames only while one plays. */
   function onReducedTick(): void {
     if (!running) return
     const t = seconds()
-    for (const event of behavior.tick(t)) apply(event)
+    const events = behavior.tick(t)
+    for (const event of events) apply(event)
     if (t < blinkFramesUntil && frame === undefined) {
       lastDraw = t - FRAME_S
       frame = raf(onFrame)
-    } else if (frame === undefined) drawHead(parts, pose(), t)
+    } else if (frame === undefined && events.length > 0) draw(t) // only when something changed
     timer = setTimeout(onReducedTick, REDUCED_TICK_MS)
   }
 
   applyExpression('idle')
   snapAll()
-  drawHead(parts, pose(), 0)
+  draw(0)
+
+  function begin(): void {
+    lastDraw = seconds() - FRAME_S
+    if (reduced) onReducedTick()
+    else frame = raf(onFrame)
+  }
+
+  function halt(): void {
+    if (frame !== undefined) caf(frame)
+    if (timer !== undefined) clearTimeout(timer)
+    frame = undefined
+    timer = undefined
+  }
 
   return {
     drive(name) {
+      driven = name
       behavior.drive(name, seconds())
     },
     pointer(offset) {
@@ -143,17 +171,21 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
     start() {
       if (running) return
       running = true
-      lastDraw = seconds() - FRAME_S
-      if (options.reducedMotion) onReducedTick()
-      else frame = raf(onFrame)
+      begin()
     },
     stop() {
       running = false
-      if (frame !== undefined) caf(frame)
-      if (timer !== undefined) clearTimeout(timer)
-      frame = undefined
-      timer = undefined
+      halt()
     },
     isRunning: () => running,
+    setReducedMotion(next) {
+      if (next === reduced) return
+      halt()
+      reduced = next
+      behavior = createBehavior({ random, reducedMotion: reduced })
+      behavior.drive(driven, seconds())
+      if (reduced) snapAll()
+      if (running) begin()
+    },
   }
 }

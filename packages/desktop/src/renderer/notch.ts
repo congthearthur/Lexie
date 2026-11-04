@@ -32,8 +32,9 @@ const shape = element<HTMLElement>('#shape')
 const ember = element<HTMLElement>('#ember')
 const faceSvg = element<SVGSVGElement>('#face')
 const count = element<HTMLElement>('#count')
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
 const face = createFace(faceSvg, {
-  reducedMotion: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  reducedMotion: reducedMotion.matches,
   random,
   ringScale: RING_SCALE,
 })
@@ -41,6 +42,7 @@ const face = createFace(faceSvg, {
 let mode: NotchView['mode'] = 'hidden'
 let driven: Expression | 'auto' | undefined
 let pulseTimer: ReturnType<typeof setTimeout> | undefined
+let lastView: NotchView | undefined
 
 /** Centre of the visible area on each side of the camera cutout (window-local points). */
 function sides(view: NotchView): { readonly leftCentre: number; readonly rightCentre: number } {
@@ -76,6 +78,7 @@ function schedulePulse(): void {
 }
 
 function render(view: NotchView): void {
+  lastView = view
   const modeChanged = view.mode !== mode
   mode = view.mode
   shape.hidden = mode === 'hidden'
@@ -96,6 +99,11 @@ function render(view: NotchView): void {
 }
 
 bridge.onView(render)
+// the window can be resized after its view arrived: keep the dot, head and count in place
+window.addEventListener('resize', () => {
+  if (lastView) place(lastView)
+})
+reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches))
 bridge.onPointer((offset) => face.pointer(offset))
 shape.addEventListener('click', () => bridge.click())
 bridge.ready()
