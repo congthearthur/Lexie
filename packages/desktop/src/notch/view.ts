@@ -1,4 +1,6 @@
 export type NotchMode = 'hidden' | 'ember' | 'paused' | 'pill'
+/** How far the notch has grown: its resting shape, a hover peek, or the open panel. */
+export type Surface = 'rest' | 'peek' | 'open'
 export type Expression = 'idle' | 'thinking' | 'happy' | 'annoyed' | 'angry'
 
 /** The part of the notch window that is over the camera cutout, in window-local points. */

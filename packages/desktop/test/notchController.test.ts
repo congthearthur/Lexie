@@ -88,7 +88,7 @@ describe('the indicator tells the truth', () => {
   test('awareness on: the ember shows without ever activating the app', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.calls).toEqual(['bounds 813,38', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 813,54', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
