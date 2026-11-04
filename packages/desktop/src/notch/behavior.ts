@@ -87,7 +87,8 @@ export function createBehavior(deps: BehaviorDeps): Behavior {
     current = name
     if (name === 'annoyed') nextRoll = now + FIRST_ROLL
     const events: BehaviorEvent[] = [{ type: 'expression', name }]
-    if (!deps.reducedMotion && !pointerActive(now)) events.push(aim(0, 0, now))
+    // calm (reduced motion) keeps the expression's resting pose too: the page snaps it in, nothing glides
+    if (deps.reducedMotion || !pointerActive(now)) events.push(aim(0, 0, now))
     return events
   }
 
@@ -99,7 +100,7 @@ export function createBehavior(deps: BehaviorDeps): Behavior {
   function blinks(now: number): readonly BehaviorEvent[] {
     if (now < nextBlink) return []
     const long = current === 'annoyed'
-    const skip = current === 'happy' || (current === 'angry' && deps.random() < ANGRY_SKIP_CHANCE)
+    const skip = current === 'happy' || current === 'sleepy' || (current === 'angry' && deps.random() < ANGRY_SKIP_CHANCE)
     const events = skip ? [] : blink(now, long)
     if (!skip && !long && deps.random() < DOUBLE_BLINK_CHANCE) {
       later(now + DOUBLE_BLINK_GAP, () => blink(now + DOUBLE_BLINK_GAP, false))
@@ -109,7 +110,7 @@ export function createBehavior(deps: BehaviorDeps): Behavior {
   }
 
   function glances(now: number): readonly BehaviorEvent[] {
-    if (deps.reducedMotion) return []
+    if (deps.reducedMotion || current === 'sleepy') return [] // asleep he looks at nothing
     if (pendingPointer) {
       const { dx, dy } = pendingPointer
       pendingPointer = undefined

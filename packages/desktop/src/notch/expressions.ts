@@ -45,6 +45,12 @@ export const EXPRESSIONS: Readonly<Record<Expression, ExpressionTargets>> = {
     happy: 1, rings: 0, shake: 0, glow: 1.3, headScale: 1.02, headRoll: 0, headY: -1,
     gazeBiasX: 0, gazeBiasY: -0.5, gazeAmplitude: 0.5, color: [255, 150, 122],
   },
+  // "nodding off" (owner's pick): heavy half-lids, a drooping tilted head, dim and quiet. Only ever driven, never in the cycle.
+  sleepy: {
+    openL: 0.3, openR: 0.3, tiltL: 0, tiltR: 0, eyeScale: 0.96, slantL: 0, slantR: 0, browYL: 1.6, browYR: 1.6,
+    happy: 0, rings: 0, shake: 0, glow: 0.35, headScale: 0.98, headRoll: -6, headY: 3,
+    gazeBiasX: 0, gazeBiasY: 0.8, gazeAmplitude: 0, color: [150, 55, 50],
+  },
   thinking: {
     openL: 0.88, openR: 0.58, tiltL: 0, tiltR: 0, eyeScale: 1, slantL: 10, slantR: -8, browYL: 1.2, browYR: -3.8,
     happy: 0, rings: 1, shake: 0, glow: 1.15, headScale: 1, headRoll: 7, headY: -0.5,

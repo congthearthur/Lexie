@@ -81,11 +81,13 @@ export function createFace(svg: SVGSVGElement, options: FaceOptions): Face {
         aim('gx', event.x)
         aim('gy', event.y)
         if (event.big) springs = { ...springs, sx: kickSpring(springs.sx!, 1.045), sy: kickSpring(springs.sy!, 0.965) }
+        if (reduced) snapAll() // the resting pose of an expression is set at once, never glided to
         return
       case 'head':
         aim('hx', event.x)
         aim('hy', event.y)
         aim('hr', event.roll)
+        if (reduced) snapAll()
         return
       case 'blinkClose':
         aim('openL', 0)

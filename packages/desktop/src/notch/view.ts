@@ -1,7 +1,8 @@
-export type NotchMode = 'hidden' | 'ember' | 'paused' | 'pill'
+/** `asleep` is awareness off: the bar stays and he sleeps. `hidden` is only the page's state before it has been told anything. */
+export type NotchMode = 'hidden' | 'asleep' | 'ember' | 'paused' | 'pill'
 /** How far the notch has grown: its resting shape, a hover peek, or the open panel. */
 export type Surface = 'rest' | 'peek' | 'open'
-export type Expression = 'idle' | 'thinking' | 'happy' | 'annoyed' | 'angry'
+export type Expression = 'idle' | 'thinking' | 'happy' | 'annoyed' | 'angry' | 'sleepy'
 
 /** The part of the notch window that is over the camera cutout, in window-local points. */
 export interface Cutout {
