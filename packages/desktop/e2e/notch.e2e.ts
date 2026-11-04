@@ -1048,3 +1048,92 @@ test('calm: once the panel is open he comes alive again', async ({ page }) => {
   await page.clock.runFor(1000)
   expect((await frames(page)) - before).toBeGreaterThan(10)
 })
+
+
+// ---------- asleep: awareness off keeps the bar and he sleeps ----------
+
+const sleeping = (extra: Record<string, unknown> = {}) => ({ cutout: EMBER.cutout, calm: true, expression: 'sleepy', ...extra })
+const animationNames = (page: Page, selector: string) =>
+  page.evaluate((s) => document.querySelector(s)!.getAnimations().map((a) => (a as CSSAnimation).animationName), selector)
+
+test('asleep: the bar stays, with his sleepy face on the left, a quiet grey dot on the right and no count', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await expect(page.locator('#shape')).toBeVisible()
+  await expect(page.locator('#face')).toBeVisible()
+  await expect(page.locator('#count')).toBeHidden()
+  const dot = await box(page, '#ember')
+  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.left + EMBER.cutout.width)
+  expect((await box(page, '#face')).right).toBeLessThanOrEqual(EMBER.cutout.left)
+  const style = await page.evaluate(() => {
+    const s = getComputedStyle(document.querySelector('#ember')!)
+    return { background: s.backgroundColor, shadow: s.boxShadow }
+  })
+  expect(style.background).toBe('rgb(74, 74, 78)')
+  expect(style.shadow).toBe('none')
+})
+
+test('asleep: his eyes are half closed under heavy lids', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.clock.runFor(300)
+  const lid = await page.evaluate(() => document.querySelector('#face polygon')!.getAttribute('points'))
+  // an open eye's lid sits at the top (y about -7); half-lidded it has come down past the middle
+  const yRight = Number((lid ?? '').split(' ')[2]!.split(',')[1])
+  expect(yRight).toBeGreaterThan(1)
+})
+
+test('asleep: he only breathes slowly (a compositor animation), draws no frames and does not blink', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  expect(await animationNames(page, '#face')).toContain('sleep-breathe')
+  const before = await frames(page)
+  await page.clock.runFor(12_000)
+  expect((await frames(page)) - before).toBeLessThan(10)
+})
+
+test('asleep: one "z" floats up now and then, near his head', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await expect(page.locator('#zzz')).toBeVisible()
+  expect(await animationNames(page, '#zzz')).toContain('sleep-z')
+  const z = await box(page, '#zzz')
+  const face = await box(page, '#face')
+  expect(Math.abs(z.left - face.right)).toBeLessThan(40)
+  expect(z.right).toBeLessThanOrEqual(EMBER.cutout.left) // never over the camera
+})
+
+test('asleep: under reduced motion there is no breathing and no z', async ({ page }) => {
+  await openNotch(page, EMBER, { reducedMotion: true })
+  await emit(page, 'asleep', sleeping())
+  expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
+  await expect(page.locator('#zzz')).toBeHidden()
+})
+
+test('asleep: peeking says Zzz, click to wake up, and wakes him: no breathing, no z, a live face', async ({ page }) => {
+  await openNotch(page, PEEK)
+  await emit(page, 'asleep', { cutout: PEEK.cutout, shoulders: BOTH, surface: 'peek', calm: true, expression: 'auto', peekText: null })
+  await expect(page.locator('#peek-line')).toHaveText('Zzz… click to wake up')
+  await expect(page.locator('#zzz')).toBeHidden()
+  expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
+  const before = await frames(page)
+  await page.clock.runFor(1000)
+  expect((await frames(page)) - before).toBeGreaterThan(10)
+})
+
+test('asleep: with the panel open he is awake, and the panel works as usual', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'asleep', { cutout: OPEN.cutout, shoulders: BOTH, surface: 'open', calm: true, expression: 'auto' })
+  await expect(page.locator('#panel')).toBeVisible()
+  await expect(page.locator('#zzz')).toBeHidden()
+  expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
+  await expect(page.locator('#ask-input')).toBeFocused()
+})
+
+test('asleep: waking him (awareness on) stops the breathing and the z at once', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await emit(page, 'ember', { cutout: EMBER.cutout, calm: false, expression: 'auto' })
+  expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
+  await expect(page.locator('#zzz')).toBeHidden()
+})

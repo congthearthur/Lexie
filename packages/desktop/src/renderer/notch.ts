@@ -14,6 +14,7 @@ const SHOULDER = 16
 const HEAD_DROP = 4
 const PEEK_BOTTOM_GAP = 5
 const PEEK_HINT = 'Click to talk'
+const ASLEEP_HINT = 'Zzz… click to wake up'
 const NO_CUTOUT_STRIP = 24
 const EMBER_SIZE = 9
 const COUNT_LIMIT = 9
@@ -103,6 +104,7 @@ function noticeInView(): boolean {
 const panel = mountPanel(bridge, canAct)
 const home = mountHome(bridge)
 const peekLine = element<HTMLElement>('#peek-line')
+const zzz = element<HTMLElement>('#zzz')
 const panelSection = element<HTMLElement>('#panel')
 const shoulderLeft = element<HTMLElement>('#shoulder-l')
 const shoulderRight = element<HTMLElement>('#shoulder-r')
@@ -132,6 +134,9 @@ function place(view: NotchView): void {
   faceSvg.style.left = `${faceCentre - insetL - faceWidth / 2}px`
   faceSvg.style.top = `${faceTop}px`
   count.style.left = `${rightCentre - insetL}px`
+  // the sleeping "z" starts just above his head, towards the camera side
+  zzz.style.left = `${faceCentre - insetL + faceWidth * 0.2}px`
+  zzz.style.top = `${faceTop - 2}px`
 }
 
 function applyShoulders(view: NotchView): void {
@@ -171,7 +176,8 @@ function render(view: NotchView): void {
   if (!isOpen) home.close() // the panel always opens on the chat
   else if (modeChanged && home.isOpen()) void home.refresh() // paused or running again
   peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera
-  peekLine.textContent = view.surface === 'peek' ? (view.peekText ? `${view.peekText} · click` : PEEK_HINT) : ''
+  const peekWords = mode === 'asleep' ? ASLEEP_HINT : view.peekText ? `${view.peekText} · click` : PEEK_HINT
+  peekLine.textContent = view.surface === 'peek' ? peekWords : ''
   const showCount = mode === 'pill' && !isOpen
   count.textContent = showCount ? (view.count > COUNT_LIMIT ? `${COUNT_LIMIT}+` : String(view.count)) : ''
   if (view.expression !== driven) {
@@ -179,7 +185,7 @@ function render(view: NotchView): void {
     face.drive(view.expression)
   }
   face.setReducedMotion(systemReducedMotion() || isCalm(view))
-  if (mode !== 'hidden' || isOpen) face.start()
+  if (mode !== 'hidden' || isOpen) face.start() // (asleep: blink-free and snapped, so no frames are drawn)
   else face.stop()
   panel.setPinned(view.pinned)
   syncNoticeTimer()

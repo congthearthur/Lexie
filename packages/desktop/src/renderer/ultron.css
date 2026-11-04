@@ -389,6 +389,7 @@ body.notch {
 }
 
 .shape.mode-pill .notch-face,
+.shape.mode-asleep .notch-face,
 .shape.mode-ember .notch-face,
 .shape.mode-paused .notch-face,
 .shape.surface-peek .notch-face,
@@ -412,6 +413,68 @@ body.notch {
 
 .notch-count:empty {
   display: none;
+}
+
+/* Asleep (awareness off): the bar stays; a quiet grey dot, slow breathing and one z. Peeking or opening wakes him. */
+.shape.mode-asleep .notch-ember {
+  background: #4a4a4e;
+  box-shadow: none;
+}
+
+.shape.mode-asleep.surface-rest .notch-face {
+  transform-origin: 50% 100%;
+  animation: sleep-breathe 4.6s ease-in-out infinite;
+}
+
+@keyframes sleep-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.045);
+  }
+}
+
+.notch-zzz {
+  position: absolute;
+  display: none;
+  color: #d8d0c8;
+  font: 700 11px/1 'Inter', -apple-system, system-ui, sans-serif;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.shape.mode-asleep.surface-rest .notch-zzz {
+  display: block;
+  animation: sleep-z 8s ease-in infinite;
+}
+
+@keyframes sleep-z {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0);
+  }
+  12% {
+    opacity: 0.9;
+  }
+  70% {
+    opacity: 0.5;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -14px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shape.mode-asleep.surface-rest .notch-face {
+    animation: none;
+  }
+
+  .shape.mode-asleep.surface-rest .notch-zzz {
+    display: none;
+  }
 }
 
 /* the peek's one line, in the strip under the camera */
