@@ -1,9 +1,11 @@
 export const PREVIEW_MENU_LABEL = 'Preview approval (dev)  ⌘⌥⇧A'
+export const PREVIEW_SUGGESTION_LABEL = 'Preview suggestion (dev)  ⌘⌥⇧S'
 
 export interface MenuActions {
   readonly quickAsk: () => void
   readonly openUltron: () => void
   readonly previewApproval: () => void
+  readonly previewSuggestion: () => void
 }
 
 export interface MenuEntry {
@@ -28,7 +30,12 @@ export function buildMenuEntries(actions: MenuActions, options: MenuOptions): re
   return [
     { label: 'Quick ask', click: actions.quickAsk },
     { label: 'Open Ultron', click: actions.openUltron },
-    ...(options.isDev ? [{ label: PREVIEW_MENU_LABEL, click: actions.previewApproval }] : []),
+    ...(options.isDev
+      ? [
+          { label: PREVIEW_MENU_LABEL, click: actions.previewApproval },
+          { label: PREVIEW_SUGGESTION_LABEL, click: actions.previewSuggestion },
+        ]
+      : []),
     ...(options.includeQuit ? [{ type: 'separator' as const }, { label: 'Quit', role: 'quit' as const }] : []),
   ]
 }

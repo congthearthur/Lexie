@@ -174,6 +174,7 @@ const menuActions = (): MenuActions => ({
   quickAsk: () => dispatchOverlay(quickAskEvent()),
   openUltron: openMainWindow,
   previewApproval: () => previewApproval(),
+  previewSuggestion: () => awareness?.addSample(),
 })
 
 /** Right-clicking the Dock icon shows the same actions; unlike the menu bar, the notch cannot hide it. */
@@ -195,6 +196,7 @@ function createTray(): Tray {
 
 const PREVIEW_ACTION_MS = 1500
 const PREVIEW_HOTKEY = 'CommandOrControl+Alt+Shift+A'
+const PREVIEW_SUGGESTION_HOTKEY = 'CommandOrControl+Alt+Shift+S'
 
 function previewApproval(): void {
   const sample = createSampleProposal(crypto.randomUUID())
@@ -394,6 +396,9 @@ app.whenReady().then(async () => {
   createDockMenu()
   if (!app.isPackaged && !globalShortcut.register(PREVIEW_HOTKEY, previewApproval)) {
     console.error(`[ultron] Could not register preview hotkey ${PREVIEW_HOTKEY}`)
+  }
+  if (!app.isPackaged && !globalShortcut.register(PREVIEW_SUGGESTION_HOTKEY, () => awareness?.addSample())) {
+    console.error(`[ultron] Could not register preview hotkey ${PREVIEW_SUGGESTION_HOTKEY}`)
   }
   if (!bindHotkey(activeHotkey)) {
     console.error(`[ultron] Could not register hotkey ${activeHotkey}`)

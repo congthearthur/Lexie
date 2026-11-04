@@ -28,6 +28,8 @@ export interface AwarenessMain {
   readonly view: () => AwarenessView
   /** What the notch needs: state only, never suggestion text. */
   readonly notchSource: NotchSource
+  /** Development builds only: adds one sample suggestion so the pill can be seen without waiting. */
+  readonly addSample: () => void
   readonly dispose: () => void
 }
 
@@ -142,6 +144,19 @@ export function registerAwareness(deps: AwarenessMainDeps): AwarenessMain {
         notchListeners.add(listener)
         return () => notchListeners.delete(listener)
       },
+    },
+    addSample() {
+      if (!deps.debug) return
+      store.add({
+        id: crypto.randomUUID(),
+        itemKey: `sample-${Date.now()}`,
+        kind: 'summary',
+        title: 'Summarise this document',
+        reason: 'A long PDF is open',
+        app: 'Preview',
+        windowTitle: 'Sample',
+        createdAt: Date.now(),
+      })
     },
     view: () => {
       const now = Date.now()
