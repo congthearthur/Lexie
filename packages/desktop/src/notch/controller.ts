@@ -1,9 +1,16 @@
 import { computeNotchLayout, headCentre, type DisplayGeometry, type NotchLayout, type Rect } from './layout'
 import { notchMode } from './mode'
-import type { Cutout, NotchMode, NotchView } from './view'
+import { INITIAL_SURFACE, reduceSurface, type SurfaceEvent, type SurfaceState } from './surface'
+import type { Cutout, NotchMode, NotchView, Surface } from './view'
 
 /** How often the pointer is checked while the pill shows. */
 export const POINTER_SAMPLE_MS = 50
+/** At rest the pointer is only checked this often, to notice a hover. */
+export const HOVER_SAMPLE_MS = 100
+/** The pointer must rest on the shape this long before it peeks. */
+export const PEEK_DWELL_MS = 300
+/** The pointer may leave the peek this long before it folds back. */
+export const PEEK_GRACE_MS = 150
 /** A new suggestion makes Ultron look happy for this long. */
 export const JUST_SUGGESTED_MS = 3000
 /** The spending cap starting to block him makes him angry for this long. */
@@ -18,6 +25,8 @@ export interface NotchSource {
   readonly count: () => number
   readonly judging: () => boolean
   readonly cappedSince: () => number | undefined
+  /** The newest waiting suggestion's title, for the peek line. */
+  readonly peekTitle: () => string | undefined
   /** Store changes, settings changes, and a slow tick while awareness is on. */
   readonly subscribe: (listener: () => void) => () => void
 }
@@ -30,6 +39,9 @@ export interface NotchWindowPort {
   send(view: NotchView): void
   sendPointer(offset: { readonly dx: number; readonly dy: number } | null): void
   reload(): void
+  /** Only the open panel may become the key window. Closing also gives up key status. */
+  setFocusable(on: boolean): void
+  focus(): void
 }
 
 export interface NotchControllerDeps {
@@ -48,6 +60,7 @@ export interface NotchController {
   pageReady(): void
   pageGone(): void
   displaysChanged(): void
+  surfaceEvent(event: SurfaceEvent): void
   dispose(): void
 }
 
@@ -58,6 +71,10 @@ export interface ViewInput {
   readonly msSinceNewSuggestion: number | undefined
   readonly msSinceCapped: number | undefined
   readonly cutout: Cutout | null
+  readonly surface: Surface
+  readonly pinned: boolean
+  readonly peekText: string | null
+  readonly focusInput: number
 }
 
 /** Real states drive the face; otherwise the page runs its own personality cycle. */
@@ -70,18 +87,34 @@ export function buildNotchView(input: ViewInput): NotchView {
       : recent(input.msSinceNewSuggestion, JUST_SUGGESTED_MS)
         ? 'happy'
         : 'auto'
-  return { mode: input.mode, count: input.count, expression, cutout: input.cutout }
+  return {
+    mode: input.mode,
+    count: input.count,
+    expression,
+    cutout: input.cutout,
+    surface: input.surface,
+    pinned: input.pinned,
+    peekText: input.peekText,
+    focusInput: input.focusInput,
+  }
 }
 
 const sameView = (a: NotchView | undefined, b: NotchView): boolean => JSON.stringify(a) === JSON.stringify(b)
 const clamp1 = (value: number): number => Math.min(1, Math.max(-1, value))
 const round = (value: number): number => Math.round(value * 100) / 100
 
+const inside = (at: { readonly x: number; readonly y: number }, rect: Rect): boolean =>
+  at.x >= rect.x && at.x < rect.x + rect.width && at.y >= rect.y && at.y < rect.y + rect.height
+
 export function createNotchController(deps: NotchControllerDeps): NotchController {
   let mode: NotchMode = 'hidden'
+  let surfaceState: SurfaceState = INITIAL_SURFACE
   let layout: NotchLayout | undefined
+  let layoutKey: string | undefined
   let layoutDirty = true
   let shown = false
+  let focusable = false
+  let focusInput = 0
   let lastView: NotchView | undefined
   let lastCount = 0
   let newSuggestionAt: number | undefined
@@ -89,6 +122,9 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let lastReload = -Infinity
   let reloadPending = false
   let sampler: unknown
+  let samplerMs = 0
+  let insideSince: number | undefined
+  let outsideSince: number | undefined
   const expiryTimers = new Set<unknown>()
 
   const later = (ms: number): void => {
@@ -99,27 +135,61 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     expiryTimers.add(handle)
   }
 
-  function samplePointer(): void {
-    sampler = undefined
-    if (mode !== 'pill' || !layout) return
+  const isVisible = (): boolean => mode !== 'hidden'
+  /** The head follows the pointer whenever it is on screen as the pill, the peek or the panel. */
+  const tracksFace = (): boolean => mode === 'pill' || surfaceState.surface !== 'rest'
+
+  function sendPointer(at: { readonly x: number; readonly y: number }): void {
+    if (!layout || !tracksFace() || deps.reducedMotion()) return
     const head = headCentre(layout)
-    const at = deps.cursor()
     const offset = { dx: round(clamp1((at.x - head.x) / POINTER_RANGE.x)), dy: round(clamp1((at.y - head.y) / POINTER_RANGE.y)) }
     const key = `${offset.dx},${offset.dy}`
-    if (key !== lastPointer) {
-      lastPointer = key
-      deps.window.sendPointer(offset)
+    if (key === lastPointer) return
+    lastPointer = key
+    deps.window.sendPointer(offset)
+  }
+
+  /** Dwell before a peek, a short grace before it folds back. Never for the open panel. */
+  function trackHover(at: { readonly x: number; readonly y: number }, now: number): void {
+    const { surface } = surfaceState
+    if (!layout || surface === 'open' || !isVisible()) {
+      insideSince = outsideSince = undefined
+      return
     }
-    sampler = deps.setTimer(samplePointer, POINTER_SAMPLE_MS)
+    if (inside(at, layout.rect)) {
+      outsideSince = undefined
+      insideSince ??= now
+      if (surface === 'rest' && now - insideSince >= PEEK_DWELL_MS) surfaceEvent({ type: 'hoverStart' })
+      return
+    }
+    insideSince = undefined
+    outsideSince ??= now
+    if (surface === 'peek' && now - outsideSince >= PEEK_GRACE_MS) surfaceEvent({ type: 'hoverEnd' })
+  }
+
+  function samplePointer(): void {
+    sampler = undefined
+    if (!layout) return
+    const at = deps.cursor()
+    sendPointer(at)
+    trackHover(at, deps.now())
+    syncSampling()
   }
 
   function syncSampling(): void {
-    const wanted = mode === 'pill' && !deps.reducedMotion()
-    if (wanted && sampler === undefined) sampler = deps.setTimer(samplePointer, POINTER_SAMPLE_MS)
-    if (!wanted && sampler !== undefined) {
+    const wanted = isVisible() || surfaceState.surface !== 'rest'
+    const interval = tracksFace() ? POINTER_SAMPLE_MS : HOVER_SAMPLE_MS
+    if (sampler !== undefined && (!wanted || interval !== samplerMs)) {
       deps.clearTimer(sampler)
       sampler = undefined
+    }
+    if (wanted && sampler === undefined) {
+      samplerMs = interval
+      sampler = deps.setTimer(samplePointer, interval)
+    }
+    if (!wanted) {
       lastPointer = undefined
+      insideSince = outsideSince = undefined
     }
   }
 
@@ -139,9 +209,15 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     return elapsed
   }
 
+  /** The panel looks the same in every mode, so a mode change must not move it. */
+  const keyFor = (next: Exclude<NotchMode, 'hidden'>): string =>
+    surfaceState.surface === 'open' ? 'open' : `${next}/${surfaceState.surface}`
+
   function show(next: Exclude<NotchMode, 'hidden'>): void {
-    if (next !== mode || layoutDirty || !layout) {
-      layout = computeNotchLayout(next, deps.displayAtPointer())
+    const key = keyFor(next)
+    if (key !== layoutKey || layoutDirty || !layout) {
+      layout = computeNotchLayout(next, deps.displayAtPointer(), surfaceState.surface)
+      layoutKey = key
       layoutDirty = false
       deps.window.setBounds(layout.rect)
     }
@@ -149,6 +225,15 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       deps.window.showInactive()
       shown = true
     }
+  }
+
+  /** Only the open panel may take keyboard focus; the window gives it up again on closing. */
+  function syncFocus(): void {
+    const wanted = surfaceState.surface === 'open'
+    if (wanted === focusable) return
+    focusable = wanted
+    deps.window.setFocusable(wanted)
+    if (wanted) deps.window.focus()
   }
 
   function reload(): void {
@@ -161,19 +246,24 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     const count = deps.source.count()
     const next = notchMode({ awarenessOn: deps.source.on(), paused: deps.source.paused(), suggestionCount: count })
     trackCount(count, now)
-    if (next === 'hidden') {
+    if (next === 'hidden' && surfaceState.surface === 'peek') surfaceState = INITIAL_SURFACE
+    if (next === 'hidden' && surfaceState.surface === 'rest') {
       if (shown) {
         // tell the page first, so it stops animating and never flashes a stale frame when shown again
-        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null })
+        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null, surface: 'rest', pinned: false, peekText: null, focusInput })
+        syncFocus()
         deps.window.hide()
       }
       shown = false
       mode = next
+      layoutKey = undefined
       lastView = undefined
       syncSampling()
       return
     }
-    show(next)
+    // an open panel can stay on screen while awareness is off (the hotkey); it lays out as the ear
+    show(next === 'hidden' ? 'ember' : next)
+    syncFocus()
     mode = next
     const view = buildNotchView({
       mode,
@@ -182,6 +272,10 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       msSinceNewSuggestion: newSuggestionAt === undefined ? undefined : now - newSuggestionAt,
       msSinceCapped: msSinceCapped(now),
       cutout: layout?.cutout ?? null,
+      surface: surfaceState.surface,
+      pinned: surfaceState.pinned,
+      peekText: surfaceState.surface === 'peek' ? (deps.source.peekTitle() ?? null) : null,
+      focusInput,
     })
     if (!sameView(lastView, view)) {
       lastView = view
@@ -190,8 +284,18 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     syncSampling()
   }
 
+  function surfaceEvent(event: SurfaceEvent): void {
+    const next = reduceSurface(surfaceState, event, { visible: isVisible() })
+    if (next === surfaceState) return
+    if (event.type === 'hotkey' && next.surface === 'open') focusInput += 1
+    surfaceState = next
+    insideSince = outsideSince = undefined
+    update()
+  }
+
   return {
     update,
+    surfaceEvent,
     pageReady() {
       if (shown && lastView) deps.window.send(lastView)
     },

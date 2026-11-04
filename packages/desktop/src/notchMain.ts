@@ -91,6 +91,12 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       send: (view) => alive() && window.webContents.send(CHANNELS.notchView, view),
       sendPointer: (offset) => alive() && window.webContents.send(CHANNELS.notchPointer, offset),
       reload: () => alive() && window.webContents.reload(),
+      setFocusable: (on) => {
+        if (!alive()) return
+        if (!on) window.blur() // a window that stays key after setFocusable(false) would keep the keyboard
+        window.setFocusable(on)
+      },
+      focus: () => alive() && window.focus(),
     },
     displayAtPointer,
     cursor: () => screen.getCursorScreenPoint(),

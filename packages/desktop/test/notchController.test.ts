@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { NotchSource } from '../src/notch/controller'
-import { buildNotchView, createNotchController, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
+import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
 import type { DisplayGeometry } from '../src/notch/layout'
 import type { NotchView } from '../src/notch/view'
 
@@ -15,8 +15,8 @@ const external: DisplayGeometry = {
   notch: null,
 }
 
-function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { count?: number; reduced?: boolean } = {}) {
-  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, ...start }
+function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { count?: number; reduced?: boolean; title?: string } = {}) {
+  const state = { on: true, paused: false, judging: false, count: 0, cappedSince: undefined as number | undefined, title: start.title, ...start }
   let clock = 0
   let display = macbook
   let cursor = { x: 700, y: 400 }
@@ -32,6 +32,8 @@ function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { 
     send: vi.fn((view) => window.sent.push(view)),
     sendPointer: vi.fn((offset) => window.pointers.push(offset)),
     reload: vi.fn(() => window.calls.push('reload')),
+    setFocusable: vi.fn((on) => window.calls.push(`focusable ${on}`)),
+    focus: vi.fn(() => window.calls.push('focus')),
   }
   const source: NotchSource = {
     on: () => state.on,
@@ -39,6 +41,7 @@ function setup(start: Partial<Record<'on' | 'paused' | 'judging', boolean>> & { 
     count: () => state.count,
     judging: () => state.judging,
     cappedSince: () => state.cappedSince,
+    peekTitle: () => state.title,
     subscribe: () => () => {},
   }
   const controller = createNotchController({
@@ -284,7 +287,7 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, msSinceNewSuggestion: undefined, msSinceCapped: undefined, cutout: null }
+  const base = { mode: 'pill' as const, count: 1, judging: false, msSinceNewSuggestion: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0 }
   test('thinking beats angry beats happy beats auto', () => {
     expect(buildNotchView({ ...base, judging: true, msSinceCapped: 0, msSinceNewSuggestion: 0 }).expression).toBe('thinking')
     expect(buildNotchView({ ...base, msSinceCapped: 100, msSinceNewSuggestion: 0 }).expression).toBe('angry')
@@ -293,7 +296,145 @@ describe('buildNotchView', () => {
     expect(buildNotchView({ ...base, msSinceCapped: 2500 }).expression).toBe('auto')
   })
 
-  test('carries only mode, count, expression and cutout', () => {
-    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['count', 'cutout', 'expression', 'mode'])
+  test('carries only mode, count, expression, cutout and the surface state, never suggestion text beyond the peek line', () => {
+    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['count', 'cutout', 'expression', 'focusInput', 'mode', 'peekText', 'pinned', 'surface'])
+  })
+})
+
+describe('the peek', () => {
+  const pillAt = { x: 700, y: 10 } // inside the pill, over the left wing
+  const earAt = { x: 840, y: 10 }
+
+  test('resting on the pill shows the peek with the newest suggestion title', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'Summarise this document' })
+    controller.update()
+    moveCursor(pillAt.x, pillAt.y)
+    advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 530,411')
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'peek', peekText: 'Summarise this document' })
+  })
+
+  test('passing over quickly does nothing', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
+    controller.update()
+    const before = window.calls.length
+    moveCursor(pillAt.x, pillAt.y)
+    advance(200)
+    moveCursor(700, 400)
+    advance(1000)
+    expect(window.calls).toHaveLength(before)
+  })
+
+  test('with nothing waiting the peek has no title (the page says Click to talk)', () => {
+    const { controller, window, moveCursor, advance } = setup()
+    controller.update()
+    moveCursor(earAt.x, earAt.y)
+    advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'peek', peekText: null })
+  })
+
+  test('leaving folds it back after a short grace', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
+    controller.update()
+    moveCursor(pillAt.x, pillAt.y)
+    advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
+    moveCursor(700, 400)
+    advance(PEEK_GRACE_MS - POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('peek')
+    advance(POINTER_SAMPLE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
+  })
+
+  test('the pointer is followed while peeking even with no suggestions', () => {
+    const { controller, window, moveCursor, advance } = setup()
+    controller.update()
+    moveCursor(earAt.x, earAt.y)
+    advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
+    moveCursor(850, 14)
+    advance(POINTER_SAMPLE_MS * 2)
+    expect(window.pointers.length).toBeGreaterThan(0)
+  })
+
+  test('hovering never takes focus', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
+    controller.update()
+    moveCursor(pillAt.x, pillAt.y)
+    advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.calls.some((c) => c.startsWith('focus'))).toBe(false)
+  })
+})
+
+describe('the open panel', () => {
+  test('a click opens it, makes the window focusable and focuses it', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    expect(window.calls.slice(-3)).toEqual(['bounds 520,432', 'focusable true', 'focus'])
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'open' })
+  })
+
+  test('closing makes the window unfocusable again and returns to the ear', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.surfaceEvent({ type: 'escape' })
+    expect(window.calls).toContain('focusable false')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 813,54')
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('the hotkey opens it while awareness is off, and closing hides the window again', () => {
+    const { controller, window } = setup({ on: false })
+    controller.update()
+    controller.surfaceEvent({ type: 'hotkey' })
+    expect(window.calls).toEqual(['bounds 520,432', 'showInactive', 'focusable true', 'focus'])
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'open' })
+    controller.surfaceEvent({ type: 'hotkey' })
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'rest' })
+    expect(window.calls.slice(-2)).toEqual(['focusable false', 'hide'])
+  })
+
+  test('the hotkey raises focusInput by one each time it opens', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'hotkey' })
+    expect(window.sent.at(-1)?.focusInput).toBe(1)
+    controller.surfaceEvent({ type: 'hotkey' })
+    controller.surfaceEvent({ type: 'hotkey' })
+    expect(window.sent.at(-1)?.focusInput).toBe(2)
+  })
+
+  test('blur closes it unless it is pinned', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    controller.surfaceEvent({ type: 'togglePin' })
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'open', pinned: true })
+    controller.surfaceEvent({ type: 'togglePin' })
+    controller.surfaceEvent({ type: 'blur' })
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'rest', pinned: false })
+  })
+
+  test('a new suggestion while open keeps the panel open', () => {
+    const { controller, window, state } = setup()
+    controller.update()
+    controller.surfaceEvent({ type: 'click' })
+    state.count = 1
+    controller.update()
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'open', mode: 'pill', count: 1 })
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 520,432')
+  })
+
+  test('awareness turning off while peeking folds the peek back', () => {
+    const { controller, window, state, moveCursor, advance } = setup()
+    controller.update()
+    moveCursor(840, 10)
+    advance(PEEK_DWELL_MS + HOVER_SAMPLE_MS * 2)
+    state.on = false
+    controller.update()
+    expect(window.calls.at(-1)).toBe('hide')
+    expect(window.sent.at(-1)).toMatchObject({ mode: 'hidden', surface: 'rest' })
   })
 })
