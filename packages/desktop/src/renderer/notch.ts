@@ -116,6 +116,7 @@ function render(view: NotchView): void {
   applyShoulders(view)
   place(view)
   panelSection.hidden = !isOpen
+  peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera
   peekLine.textContent = view.surface === 'peek' ? (view.peekText ? `${view.peekText} · click` : PEEK_HINT) : ''
   const showCount = mode === 'pill' && !isOpen
   count.textContent = showCount ? (view.count > COUNT_LIMIT ? `${COUNT_LIMIT}+` : String(view.count)) : ''

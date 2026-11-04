@@ -1075,6 +1075,34 @@ body.notch .ask-mic svg {
   stroke-linecap: round;
 }
 
+body.notch .ask-stop {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #5a5a5a;
+  border-radius: 50%;
+  background: #1b1b1b;
+  cursor: pointer;
+}
+
+body.notch .ask-stop[hidden] {
+  display: none;
+}
+
+body.notch .ask-stop svg {
+  width: 15px;
+  height: 15px;
+  fill: #f2f2f2;
+}
+
+body.notch .ask-stop:hover,
+body.notch .ask-stop:focus-visible {
+  border-color: #ff7a62;
+  outline: none;
+}
+
 body.notch .ask-plus:disabled,
 body.notch .ask-mic:disabled {
   opacity: 0.55;

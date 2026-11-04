@@ -33,7 +33,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -48,7 +48,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       chip: (messageId: string, chip: string) => (w.__calls as { chips: unknown[] }).chips.push([messageId, chip]),
       ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) =>
         (w.__calls as { asks: unknown[] }).asks.push({ text, includeScreen, forcePicture }),
-      cancelAsk: () => {},
+      cancelAsk: () => ((w.__calls as { cancels: number }).cancels += 1),
       escape: () => ((w.__calls as { escapes: number }).escapes += 1),
       togglePin: () => ((w.__calls as { pins: number }).pins += 1),
     }
@@ -67,7 +67,7 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number } }).__calls,
   )
 type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean }
 const thread = (page: Page, messages: Msg[]) =>
@@ -502,4 +502,38 @@ test('open: screenshot of the panel', async ({ page }) => {
     msg('a', 'ultron', "You've been on this 14-page report for a while. Want me to summarise it?", { context: 'Preview', chips: SUGGESTION_CHIPS }),
   ])
   await page.screenshot({ path: path.join(shotDir, 'notch-open.png') })
+})
+
+
+test('open: a Stop button shows only while an answer is streaming, and cancels it', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'done already')])
+  await expect(page.locator('#stop')).toBeHidden()
+  await thread(page, [msg('a', 'ultron', 'done already'), msg('b', 'ultron', 'Working', { streaming: true })])
+  await expect(page.locator('#stop')).toBeVisible()
+  await page.locator('#stop').click()
+  expect((await calls(page)).cancels).toBe(1)
+  await thread(page, [msg('a', 'ultron', 'done already'), msg('b', 'ultron', 'Working', { streaming: false })])
+  await expect(page.locator('#stop')).toBeHidden()
+})
+
+test('open: a streaming answer does not take keyboard focus away from a chip', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  const offer = msg('a', 'ultron', 'Want me to summarise this?', { chips: SUGGESTION_CHIPS })
+  await thread(page, [offer, msg('b', 'ultron', 'He', { streaming: true })])
+  await page.locator('[data-id="a"] .chip', { hasText: 'Why?' }).focus()
+  const before = await page.evaluate(() => (document.querySelector('[data-id="a"]') as HTMLElement & { __same?: boolean }).__same = true)
+  await thread(page, [offer, msg('b', 'ultron', 'Hello there', { streaming: true })])
+  await expect(page.locator('[data-id="b"] .bubble')).toHaveText('Hello there')
+  expect(before).toBe(true)
+  expect(await page.evaluate(() => document.activeElement?.textContent)).toBe('Why?')
+  expect(await page.evaluate(() => (document.querySelector('[data-id="a"]') as HTMLElement & { __same?: boolean }).__same)).toBe(true)
+})
+
+test('peek: the line sits below the camera, wherever the camera ends', async ({ page }) => {
+  await openNotch(page, PEEK)
+  await emit(page, 'pill', { count: 1, cutout: { left: 116, width: 179, height: 44 }, surface: 'peek', shoulders: BOTH, peekText: 'Summarise this document' })
+  expect((await box(page, '#peek-line')).top).toBeGreaterThanOrEqual(44)
 })

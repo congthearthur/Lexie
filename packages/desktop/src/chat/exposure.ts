@@ -13,6 +13,8 @@ export interface ThreadExposure {
 export function createThreadExposure(deps: {
   readonly messages: () => readonly ThreadMessage[]
   readonly send: (messages: readonly ThreadMessage[]) => void
+  /** Starts a new day if midnight has passed. Called before the chat is shown, so yesterday's never appears. */
+  readonly roll: () => void
 }): ThreadExposure {
   let open = false
   const push = (): void => {
@@ -22,7 +24,10 @@ export function createThreadExposure(deps: {
     setOpen(next) {
       if (next === open) return
       open = next
-      if (open) push()
+      if (open) {
+        deps.roll()
+        push()
+      }
       else deps.send([])
     },
     changed: push,

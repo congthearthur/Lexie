@@ -39,6 +39,20 @@ function messageItem(message: ThreadMessage, bridge: NotchBridge): HTMLLIElement
   return item
 }
 
+/** Keeps the nodes that did not change exactly where they are, so a focused button stays focused while an answer streams. */
+function reconcile(list: HTMLElement, desired: readonly HTMLLIElement[]): void {
+  const wanted = new Set<Element>(desired)
+  desired.forEach((node, index) => {
+    let at = list.children[index]
+    while (at && at !== node && !wanted.has(at)) {
+      at.remove()
+      at = list.children[index]
+    }
+    if (at !== node) list.insertBefore(node, at ?? null)
+  })
+  while (list.children.length > desired.length) list.lastElementChild?.remove()
+}
+
 export interface Panel {
   renderThread(messages: readonly ThreadMessage[]): void
   setPinned(pinned: boolean): void
@@ -51,6 +65,8 @@ export function mountPanel(bridge: NotchBridge): Panel {
   const input = element<HTMLInputElement>('#ask-input')
   const form = element<HTMLFormElement>('#ask')
   const pin = element<HTMLButtonElement>('#pin')
+  const stop = element<HTMLButtonElement>('#stop')
+  const cache = new Map<string, { readonly sig: string; readonly node: HTMLLIElement }>()
 
   function submit(withScreen: boolean, asPicture: boolean): void {
     const text = input.value.trim()
@@ -70,6 +86,7 @@ export function mountPanel(bridge: NotchBridge): Panel {
     submit(withScreen, withScreen && event.altKey)
   })
   pin.addEventListener('click', () => bridge.togglePin())
+  stop.addEventListener('click', () => bridge.cancelAsk())
   element<HTMLButtonElement>('#suggestions').addEventListener('click', () => {
     list.querySelector('.msg:has(.chip)')?.scrollIntoView({ block: 'start' })
   })
@@ -77,13 +94,26 @@ export function mountPanel(bridge: NotchBridge): Panel {
   return {
     renderThread(messages) {
       const stickToBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24
+      const wanted = new Map<string, { readonly sig: string; readonly node: HTMLLIElement }>()
+      const reuse = (key: string, sig: string, make: () => HTMLLIElement): HTMLLIElement => {
+        const cached = cache.get(key)
+        const entry = cached && cached.sig === sig ? cached : { sig, node: make() }
+        wanted.set(key, entry)
+        return entry.node
+      }
       const items: HTMLLIElement[] = []
       messages.forEach((message, index) => {
         const before = messages[index - 1]
-        if (!before || message.at - before.at >= STAMP_GAP_MS) items.push(node('li', 'stamp', formatStamp(message.at)))
-        items.push(messageItem(message, bridge))
+        if (!before || message.at - before.at >= STAMP_GAP_MS) {
+          const text = formatStamp(message.at)
+          items.push(reuse(`stamp:${message.id}`, text, () => node('li', 'stamp', text)))
+        }
+        items.push(reuse(message.id, JSON.stringify(message), () => messageItem(message, bridge)))
       })
-      list.replaceChildren(...items)
+      cache.clear()
+      wanted.forEach((entry, key) => cache.set(key, entry))
+      reconcile(list, items)
+      stop.hidden = !messages.some((message) => message.streaming && message.from === 'ultron')
       if (stickToBottom) list.scrollTop = list.scrollHeight
     },
     setPinned: (pinned) => pin.setAttribute('aria-pressed', String(pinned)),

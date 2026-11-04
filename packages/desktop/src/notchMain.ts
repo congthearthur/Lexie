@@ -97,6 +97,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   // the page only holds the chat while the panel is open
   const exposure = createThreadExposure({
     messages: () => deps.thread.get().messages,
+    roll: () => deps.thread.roll(),
     send: (messages) => alive() && window.webContents.send(CHANNELS.notchThread, { messages }),
   })
 

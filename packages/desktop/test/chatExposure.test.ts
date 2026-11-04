@@ -7,8 +7,19 @@ const message = (id: string): ThreadMessage => ({ id, from: 'ultron', text: `pri
 function setup() {
   let messages: readonly ThreadMessage[] = [message('a')]
   const sent: (readonly ThreadMessage[])[] = []
-  const exposure = createThreadExposure({ messages: () => messages, send: (m) => sent.push(m) })
-  return { exposure, sent, set: (next: readonly ThreadMessage[]) => (messages = next) }
+  const order: string[] = []
+  const exposure = createThreadExposure({
+    messages: () => messages,
+    send: (m) => {
+      order.push('send')
+      sent.push(m)
+    },
+    roll: () => {
+      order.push('roll')
+      messages = messages.filter((item) => item.id !== 'old')
+    },
+  })
+  return { exposure, sent, order, set: (next: readonly ThreadMessage[]) => (messages = next) }
 }
 
 describe('createThreadExposure', () => {
@@ -36,6 +47,14 @@ describe('createThreadExposure', () => {
     expect(sent.at(-1)).toEqual([])
     exposure.changed()
     expect(sent).toHaveLength(2)
+  })
+
+  test("opening first rolls over to today, so yesterday's chat is never shown", () => {
+    const { exposure, sent, order, set } = setup()
+    set([message('old'), message('a')])
+    exposure.setOpen(true)
+    expect(order).toEqual(['roll', 'send'])
+    expect(sent[0]?.map((m) => m.id)).toEqual(['a'])
   })
 
   test('opening twice in a row sends once', () => {

@@ -70,6 +70,9 @@ export const finishMessage = (thread: Thread, id: string, fallback?: string): Th
 export const retireChips = (thread: Thread, id: string, note: string): Thread =>
   mapMessage(thread, id, (message) => ({ ...message, chips: [], note }))
 
+export const setNote = (thread: Thread, id: string, note: string | undefined): Thread =>
+  mapMessage(thread, id, ({ note: _previous, ...rest }) => (note === undefined ? rest : { ...rest, note }))
+
 export const removeChip = (thread: Thread, id: string, chip: ChipId): Thread =>
   mapMessage(thread, id, (message) => ({ ...message, chips: message.chips.filter((item) => item.id !== chip) }))
 

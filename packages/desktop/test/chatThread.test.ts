@@ -11,6 +11,7 @@ import {
   retireChips,
   rollDay,
   setChips,
+  setNote,
   type ThreadMessage,
 } from '../src/chat/thread'
 
@@ -155,5 +156,15 @@ describe('chips', () => {
   test('both leave an unknown id alone', () => {
     expect(removeChip(withChips, 'zzz', 'why')).toBe(withChips)
     expect(setChips(withChips, 'zzz', [])).toBe(withChips)
+  })
+})
+
+describe('setNote', () => {
+  const thread = addMessage(emptyThread(at(4, 9)), message('a', { note: 'Working on it…' }), at(4, 9))
+
+  test('sets and clears a note without touching the chips', () => {
+    expect(setNote(thread, 'a', 'Already handled').messages[0]?.note).toBe('Already handled')
+    expect(setNote(thread, 'a', undefined).messages[0]?.note).toBeUndefined()
+    expect(setNote(thread, 'zzz', 'x')).toBe(thread)
   })
 })

@@ -6,6 +6,7 @@ import { createSuggestionStore } from '../src/awareness/store'
 import type { Suggestion } from '../src/awareness/types'
 import { createSuggestionChat, NO_LONGER_AVAILABLE, NOT_IN_FRONT, OFFERS } from '../src/chat/suggestions'
 import { createThreadStore } from '../src/chat/thread'
+import { ALREADY_HANDLED, WORKING_ON_IT } from '../src/chat/suggestions'
 
 const NOW = new Date(2026, 10, 4, 9, 40).getTime()
 
@@ -236,6 +237,47 @@ describe('a suggestion that goes away while the window is being checked', () => 
     expect(asks).toHaveLength(0)
     expect(offer().note).toBe(NO_LONGER_AVAILABLE)
     expect(offer().chips).toEqual([])
+  })
+})
+
+describe('feedback for presses that do nothing', () => {
+  test('a press on a message whose chips are used up says Already handled', async () => {
+    const { chat, store, offer } = setup()
+    store.add(suggestion('s1'))
+    chat.sync()
+    const id = offer().id
+    await chat.chip(id, 'notNow')
+    await chat.chip(id, 'why')
+    expect(offer().note).toBe(ALREADY_HANDLED)
+  })
+
+  test('a quick second press while the first is being checked shows Working on it, which clears when it finishes', async () => {
+    let press = (): void => {}
+    const { chat, store, offer } = setup({ name: 'Safari', title: 'News' }, () => press())
+    store.add(suggestion('s1'))
+    chat.sync()
+    const id = offer().id
+    let seen: string | undefined
+    // the second press lands while the first is waiting for the window check
+    press = () => {
+      void chat.chip(id, 'action')
+      seen = offer().note
+    }
+    await chat.chip(id, 'action')
+    expect(seen).toBe(WORKING_ON_IT)
+    expect(offer().note).toBeUndefined() // the front window did not match, so the chips are back, without the note
+    expect(offer().chips).toHaveLength(3)
+  })
+})
+
+describe('a suggestion is offered once', () => {
+  test('even after its message was dropped from the thread', () => {
+    const { chat, store, threadStore, messages } = setup()
+    store.add(suggestion('s1'))
+    chat.sync()
+    threadStore.apply((thread) => ({ ...thread, messages: [] }))
+    chat.sync()
+    expect(messages()).toHaveLength(0)
   })
 })
 

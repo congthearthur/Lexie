@@ -10,6 +10,7 @@ import {
   removeChip,
   retireChips,
   setChips,
+  setNote,
   type Chip,
   type ChipId,
   type Thread,
@@ -26,6 +27,8 @@ export const OFFERS: Record<SuggestionKind, { readonly question: string; readonl
 export const NO_LONGER_AVAILABLE = 'No longer available'
 export const NOT_IN_FRONT = (app: string): string => `Bring ${app} back to the front and press again.`
 export const FRONT_UNAVAILABLE = "I can't tell which window is in front right now. Try again in a moment."
+export const ALREADY_HANDLED = 'Already handled'
+export const WORKING_ON_IT = 'Working on it…'
 export const NOT_NOW_ANSWER = "No problem. I'll leave it for now."
 
 const COPY_CHIP: Chip = { id: 'copy', label: 'Copy', primary: false }
@@ -57,6 +60,8 @@ const offerChips = (kind: SuggestionKind): readonly Chip[] => [
 
 export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
   const busy = new Set<string>()
+  /** Every suggestion that was ever put in the thread: one is offered once, even if its message is dropped later. */
+  const offered = new Set<string>()
 
   const say = (from: ThreadMessage['from'], text: string, extra: Partial<ThreadMessage> = {}): string => {
     const id = deps.newId()
@@ -70,9 +75,9 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
 
   function sync(): void {
     const live = deps.store.list(deps.now())
-    const known = new Set(deps.thread.get().messages.map((message) => message.suggestionId))
     for (const suggestion of [...live].reverse()) {
-      if (known.has(suggestion.id)) continue
+      if (offered.has(suggestion.id)) continue
+      offered.add(suggestion.id)
       say('ultron', OFFERS[suggestion.kind].question, {
         context: suggestion.app,
         suggestionId: suggestion.id,
@@ -99,9 +104,14 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
     const front = await deps.reader.front({ ignorePid: deps.ignorePid })
     // the suggestion may have expired or been dropped while the window was checked
     if (!liveSuggestion(suggestion.id)) return change((thread) => retireChips(thread, message.id, NO_LONGER_AVAILABLE))
-    if (!front.ok) return void say('ultron', FRONT_UNAVAILABLE)
+    // the chips stay on a refusal, so the "Working on it" note from a second press must go
+    const refuse = (text: string): void => {
+      change((thread) => setNote(thread, message.id, undefined))
+      say('ultron', text)
+    }
+    if (!front.ok) return refuse(FRONT_UNAVAILABLE)
     const same = front.front.app.name === suggestion.app && front.front.windowTitle === suggestion.windowTitle
-    if (!same) return void say('ultron', NOT_IN_FRONT(suggestion.app))
+    if (!same) return refuse(NOT_IN_FRONT(suggestion.app))
     // the suggestion is spent before anything is read, so a second press finds nothing to do
     change((thread) => retireChips(thread, message.id, ''))
     deps.store.remove(suggestion.id)
@@ -115,10 +125,14 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
       if (message.chips.some((item) => item.id === 'copy')) deps.copy(message.text)
       return
     }
-    if (message.chips.length === 0) return
+    if (message.chips.length === 0) {
+      // used up: say so instead of nothing (a "No longer available" note is left as it is)
+      if (message.suggestionId !== undefined && !message.note) change((thread) => setNote(thread, messageId, ALREADY_HANDLED))
+      return
+    }
     const suggestion = liveSuggestion(message.suggestionId)
     if (!suggestion) return change((thread) => retireChips(thread, messageId, NO_LONGER_AVAILABLE))
-    if (busy.has(suggestion.id)) return
+    if (busy.has(suggestion.id)) return change((thread) => setNote(thread, messageId, WORKING_ON_IT))
     if (which === 'why') {
       change((thread) => removeChip(thread, messageId, 'why'))
       say('me', 'Why?')
