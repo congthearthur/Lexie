@@ -784,7 +784,7 @@ body.notch {
 }
 
 /* the peek's one line, in the strip under the camera */
-.notch-peek-line {
+body.notch .notch-peek-line {
   position: absolute;
   display: none;
   top: 36px;
@@ -798,39 +798,39 @@ body.notch {
   letter-spacing: 0.02em;
 }
 
-.shape.surface-peek .notch-peek-line {
+body.notch .shape.surface-peek .notch-peek-line {
   display: block;
 }
 
-.shape.surface-peek .notch-count {
+body.notch .shape.surface-peek .notch-count {
   top: 10px;
   transform: translate(-50%, 0);
 }
 
-.shape.surface-open .notch-count {
+body.notch .shape.surface-open .notch-count {
   display: none;
 }
 
 /* ---------- The open panel ---------- */
 
-.panel {
+body.notch .panel {
   position: absolute;
   inset: 0;
   color: #f2f2f2;
   font: 400 13.5px/1.42 -apple-system, 'SF Pro Text', 'Inter', system-ui, sans-serif;
 }
 
-.panel[hidden] {
+body.notch .panel[hidden] {
   display: none;
 }
 
-.panel button,
-.panel input {
+body.notch .panel button,
+body.notch .panel input {
   font: inherit;
   color: inherit;
 }
 
-.panel-bar {
+body.notch .panel-bar {
   position: absolute;
   top: 24px;
   left: 16px;
@@ -839,12 +839,12 @@ body.notch {
   justify-content: space-between;
 }
 
-.bar-group {
+body.notch .bar-group {
   display: flex;
   gap: 18px;
 }
 
-.bar-button {
+body.notch .bar-button {
   display: grid;
   place-items: center;
   width: 28px;
@@ -856,7 +856,7 @@ body.notch {
   cursor: pointer;
 }
 
-.bar-button svg {
+body.notch .bar-button svg {
   width: 22px;
   height: 22px;
   fill: none;
@@ -866,27 +866,27 @@ body.notch {
   stroke-linejoin: round;
 }
 
-.bar-button:hover:not(:disabled),
-.bar-button:focus-visible {
+body.notch .bar-button:hover:not(:disabled),
+body.notch .bar-button:focus-visible {
   background: #ffffff1f;
   outline: none;
 }
 
-.bar-button:disabled {
+body.notch .bar-button:disabled {
   cursor: default;
 }
 
-.bar-button:disabled svg,
-.bar-button[aria-disabled='true'] svg {
+body.notch .bar-button:disabled svg,
+body.notch .bar-button[aria-disabled='true'] svg {
   stroke: #8b8b8b;
 }
 
-#pin[aria-pressed='true'] svg {
+body.notch #pin[aria-pressed='true'] svg {
   stroke: #ff7a62;
   fill: #ff7a6244;
 }
 
-.panel-tag {
+body.notch .panel-tag {
   position: absolute;
   top: 94px;
   left: 50%;
@@ -898,7 +898,7 @@ body.notch {
   font-size: 12.5px;
 }
 
-.thread {
+body.notch .thread {
   position: absolute;
   top: 126px;
   left: 10px;
@@ -914,37 +914,37 @@ body.notch {
   scrollbar-width: none;
 }
 
-.thread::-webkit-scrollbar {
+body.notch .thread::-webkit-scrollbar {
   display: none;
 }
 
-.thread > li:first-child {
+body.notch .thread > li:first-child {
   margin-top: auto;
 }
 
-.msg {
+body.notch .msg {
   display: flex;
   flex-direction: column;
   gap: 4px;
   max-width: 78%;
 }
 
-.msg.from-ultron {
+body.notch .msg.from-ultron {
   align-self: flex-start;
 }
 
-.msg.from-me {
+body.notch .msg.from-me {
   align-self: flex-end;
   align-items: flex-end;
 }
 
-.msg .context {
+body.notch .msg .context {
   padding-left: 4px;
   color: #a5a5a5;
   font-size: 11px;
 }
 
-.msg .bubble {
+body.notch .msg .bubble {
   padding: 9px 13px;
   border-radius: 18px;
   white-space: pre-wrap;
@@ -952,11 +952,11 @@ body.notch {
   user-select: text;
 }
 
-.from-ultron .bubble {
+body.notch .from-ultron .bubble {
   background: #262626e6;
 }
 
-.from-me .bubble {
+body.notch .from-me .bubble {
   padding: 7px 14px;
   border-radius: 999px;
   background: #fff;
@@ -964,13 +964,13 @@ body.notch {
   font-weight: 500;
 }
 
-.msg .chips {
+body.notch .msg .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
 }
 
-.chip {
+body.notch .chip {
   padding: 5px 12px;
   border: 1px solid #4a4a4a;
   border-radius: 999px;
@@ -979,36 +979,36 @@ body.notch {
   cursor: pointer;
 }
 
-.chip.primary {
+body.notch .chip.primary {
   border-color: #e0553f;
   background: #e0553f;
   color: #fff;
   font-weight: 600;
 }
 
-.chip:hover,
-.chip:focus-visible {
+body.notch .chip:hover,
+body.notch .chip:focus-visible {
   border-color: #ff7a62;
   outline: none;
 }
 
-.msg .note {
+body.notch .msg .note {
   padding-left: 4px;
   color: #a5a5a5;
   font-size: 11.5px;
 }
 
-.msg .note:empty {
+body.notch .msg .note:empty {
   display: none;
 }
 
-.stamp {
+body.notch .stamp {
   align-self: center;
   color: #a5a5a5;
   font-size: 11px;
 }
 
-.ask {
+body.notch .ask {
   position: absolute;
   left: 12px;
   right: 12px;
@@ -1023,11 +1023,11 @@ body.notch {
   background: #0d0d0d;
 }
 
-.ask:focus-within {
+body.notch .ask:focus-within {
   border-color: #5a5a5a;
 }
 
-.ask input {
+body.notch .ask input {
   flex: 1;
   min-width: 0;
   border: 0;
@@ -1036,15 +1036,15 @@ body.notch {
   user-select: text;
 }
 
-.ask input::placeholder {
+body.notch .ask input::placeholder {
   color: #8a8a8a;
 }
 
-.ask input:focus {
+body.notch .ask input:focus {
   outline: none;
 }
 
-.ask-plus {
+body.notch .ask-plus {
   width: 22px;
   height: 22px;
   padding: 0;
@@ -1055,7 +1055,7 @@ body.notch {
   line-height: 1;
 }
 
-.ask-mic {
+body.notch .ask-mic {
   display: grid;
   place-items: center;
   width: 32px;
@@ -1066,7 +1066,7 @@ body.notch {
   background: #fff;
 }
 
-.ask-mic svg {
+body.notch .ask-mic svg {
   width: 15px;
   height: 15px;
   fill: none;
@@ -1075,8 +1075,8 @@ body.notch {
   stroke-linecap: round;
 }
 
-.ask-plus:disabled,
-.ask-mic:disabled {
+body.notch .ask-plus:disabled,
+body.notch .ask-mic:disabled {
   opacity: 0.55;
 }
 

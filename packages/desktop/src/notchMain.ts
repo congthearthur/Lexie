@@ -1,20 +1,32 @@
 import path from 'node:path'
 import { BrowserWindow, ipcMain, screen, systemPreferences } from 'electron'
+import { parseAskInput } from './ask/input'
+import type { AskService } from './ask/service'
+import { streamIntoMessage } from './chat/streaming'
+import type { SuggestionChat } from './chat/suggestions'
+import { addMessage, type ThreadStore } from './chat/thread'
 import { CHANNELS } from './ipc'
 import { createNotchController, type NotchSource } from './notch/controller'
 import { geometryFor } from './notch/geometry'
 import type { DisplayGeometry, Notch } from './notch/layout'
 import type { DisplayReader } from './screen/displays'
+import { parseChipPayload } from './notchIpc'
 import { hardenWindow } from './security'
 
 export interface NotchMainDeps {
   readonly source: NotchSource
   readonly displays: DisplayReader
-  readonly openUltron: () => void
   readonly rendererFile: (name: string) => string
+  /** Today's chat, the suggestion chips, and asking. */
+  readonly thread: ThreadStore
+  readonly chat: SuggestionChat
+  readonly ask: AskService
+  readonly newId: () => string
 }
 
 export interface NotchMain {
+  /** The quick-ask hotkey: opens the panel with the cursor in the Message box, or closes it. */
+  readonly onHotkey: () => void
   readonly dispose: () => void
 }
 
@@ -108,33 +120,85 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
 
   const fromNotch = (event: Electron.IpcMainEvent): boolean => event.sender.id === window.webContents.id
   const onReady = (event: Electron.IpcMainEvent): void => {
-    if (fromNotch(event)) controller.pageReady()
+    if (!fromNotch(event)) return
+    controller.pageReady()
+    sendThread()
+  }
+  const sendThread = (): void => {
+    if (alive()) window.webContents.send(CHANNELS.notchThread, { messages: deps.thread.get().messages })
   }
   const onClick = (event: Electron.IpcMainEvent): void => {
-    if (fromNotch(event)) deps.openUltron()
+    if (fromNotch(event)) controller.surfaceEvent({ type: 'click' })
+  }
+  const onEscape = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) controller.surfaceEvent({ type: 'escape' })
+  }
+  const onPin = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) controller.surfaceEvent({ type: 'togglePin' })
+  }
+  const onChip = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    if (!fromNotch(event)) return
+    const parsed = parseChipPayload(payload)
+    if (!parsed.ok) return
+    deps.chat.chip(parsed.messageId, parsed.chip).catch((error: unknown) => console.error('[ultron] Chip failed', error instanceof Error ? error.name : 'unknown'))
+  }
+  const onAsk = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    if (!fromNotch(event)) return
+    const parsed = parseAskInput(payload)
+    if (!parsed.ok) return
+    const { text } = parsed.value
+    const answerId = deps.newId()
+    const at = Date.now()
+    deps.thread.apply((t) => addMessage(t, { id: deps.newId(), from: 'me', text, at, chips: [], streaming: false }, at))
+    deps.thread.apply((t) => addMessage(t, { id: answerId, from: 'ultron', text: '', at, chips: [], streaming: true }, at))
+    deps.ask
+      .start(parsed.value, streamIntoMessage(deps.thread, answerId))
+      .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
+  }
+  const onCancel = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) deps.ask.cancel()
   }
   const onDisplays = (): void => {
     void refreshNotches().then((alive) => alive && controller.displaysChanged())
   }
   ipcMain.on(CHANNELS.notchReady, onReady)
   ipcMain.on(CHANNELS.notchClick, onClick)
+  ipcMain.on(CHANNELS.notchEscape, onEscape)
+  ipcMain.on(CHANNELS.notchPin, onPin)
+  ipcMain.on(CHANNELS.notchChip, onChip)
+  ipcMain.on(CHANNELS.notchAsk, onAsk)
+  ipcMain.on(CHANNELS.notchCancel, onCancel)
+  window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
   screen.on('display-removed', onDisplays)
   screen.on('display-metrics-changed', onDisplays)
-  const unsubscribe = deps.source.subscribe(() => controller.update())
+  const unsubscribeThread = deps.thread.subscribe(sendThread)
+  // suggestions turn into messages as the store changes; the 1 s tick also rolls the chat over at midnight
+  const unsubscribe = deps.source.subscribe(() => {
+    controller.update()
+    deps.chat.sync()
+    deps.thread.roll()
+  })
 
   void window.loadFile(deps.rendererFile('notch.html'))
   void refreshNotches().then((alive) => alive && controller.update())
 
   return {
+    onHotkey: () => controller.surfaceEvent({ type: 'hotkey' }),
     dispose() {
       disposed = true
       clearTimeout(retry)
       unsubscribe()
+      unsubscribeThread()
       controller.dispose()
       ipcMain.off(CHANNELS.notchReady, onReady)
       ipcMain.off(CHANNELS.notchClick, onClick)
+      ipcMain.off(CHANNELS.notchEscape, onEscape)
+      ipcMain.off(CHANNELS.notchPin, onPin)
+      ipcMain.off(CHANNELS.notchChip, onChip)
+      ipcMain.off(CHANNELS.notchAsk, onAsk)
+      ipcMain.off(CHANNELS.notchCancel, onCancel)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

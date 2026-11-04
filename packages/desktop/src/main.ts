@@ -1,7 +1,7 @@
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClaudeProvider, fromSdkClient } from '@ultron/core'
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
 import { registerNotch, type NotchMain } from './notchMain'
@@ -11,6 +11,8 @@ import { createSampleProposal } from './approval/sample'
 import type { AskMessage } from './ask/controller'
 import { parseAskInput } from './ask/input'
 import { createAskService } from './ask/service'
+import { createSuggestionChat } from './chat/suggestions'
+import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
 import { createScreenReader } from './screen/readerProcess'
@@ -135,8 +137,14 @@ function dispatchOverlay(event: OverlayEvent): void {
 
 const quickAskEvent = (): OverlayEvent => quickAskHotkeyEvent(approvalMain?.hasPending() ?? false)
 
+/** On a Mac with the notch home the hotkey opens the notch panel, except while an approval waits in the old card. */
+function quickAsk(): void {
+  if (notch && !approvalMain?.hasPending()) return notch.onHotkey()
+  dispatchOverlay(quickAskEvent())
+}
+
 function bindHotkey(hotkey: string): boolean {
-  return globalShortcut.register(hotkey, () => dispatchOverlay(quickAskEvent()))
+  return globalShortcut.register(hotkey, quickAsk)
 }
 
 /** Switches the quick-ask shortcut; keeps the old one if the OS refuses the new one. */
@@ -157,7 +165,7 @@ function openMainWindow(): void {
 }
 
 const menuActions = (): MenuActions => ({
-  quickAsk: () => dispatchOverlay(quickAskEvent()),
+  quickAsk,
   openUltron: openMainWindow,
   previewApproval: () => previewApproval(),
   previewSuggestion: () => awareness?.addSample(),
@@ -249,11 +257,29 @@ app.whenReady().then(async () => {
   })
   awareness = awarenessMain
   if (platform.id === 'macos') {
+    const thread = createThreadStore({ now: () => Date.now() })
+    const chat = createSuggestionChat({
+      thread,
+      store: awarenessMain.suggestionStore,
+      limiter: awarenessMain.limiter,
+      reader: screenReader,
+      ignorePid: process.pid,
+      ask: (prompt, emit) =>
+        void askService
+          .start({ id: crypto.randomUUID(), text: prompt, includeScreen: true, forcePicture: false }, emit)
+          .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown')),
+      copy: (text) => clipboard.writeText(text),
+      now: () => Date.now(),
+      newId: () => crypto.randomUUID(),
+    })
     notch = registerNotch({
       source: awarenessMain.notchSource,
       displays: createDisplayReader(runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'))),
-      openUltron: openMainWindow,
       rendererFile,
+      thread,
+      chat,
+      ask: askService,
+      newId: () => crypto.randomUUID(),
     })
   }
   registerAppIpc({

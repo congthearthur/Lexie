@@ -4,10 +4,9 @@ import type { CallLimiter } from '../awareness/limits'
 import type { SuggestionStore } from '../awareness/store'
 import type { Suggestion, SuggestionKind } from '../awareness/types'
 import type { ScreenReader } from '../screen/readerProcess'
+import { streamIntoMessage } from './streaming'
 import {
   addMessage,
-  appendText,
-  finishMessage,
   removeChip,
   retireChips,
   setChips,
@@ -90,19 +89,9 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
 
   function stream(kind: SuggestionKind, app: string): (message: AskMessage) => void {
     const id = say('ultron', '', { context: app, streaming: true })
-    return (message) => {
-      if (message.type === 'delta') return change((thread) => appendText(thread, id, message.text))
-      if (message.type === 'done') {
-        change((thread) => finishMessage(thread, id))
-        if (kind === 'reply' && message.stopReason !== 'refusal') change((thread) => setChips(thread, id, [COPY_CHIP]))
-        return
-      }
-      const fallback = message.type === 'error' ? message.message : 'Cancelled.'
-      const partial = deps.thread.get().messages.find((item) => item.id === id)?.text ?? ''
-      // an answer that broke off must not look complete
-      if (message.type === 'error' && partial !== '') change((thread) => appendText(thread, id, `\n\n${message.message}`))
-      change((thread) => finishMessage(thread, id, fallback))
-    }
+    return streamIntoMessage(deps.thread, id, (stopReason) => {
+      if (kind === 'reply' && stopReason !== 'refusal') change((thread) => setChips(thread, id, [COPY_CHIP]))
+    })
   }
 
   async function runAction(message: ThreadMessage, suggestion: Suggestion): Promise<void> {
