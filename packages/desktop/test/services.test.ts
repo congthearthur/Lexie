@@ -28,7 +28,7 @@ function setup(env: Record<string, string | undefined> = {}, enc: Encryptor = en
     settingsIo: files.settings,
     spendIo: files.spend,
     appendAudit: (line) => audit.push(line),
-    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset' },
+    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false },
     env,
     now: () => new Date('2026-11-03T14:00:00Z'),
   })
@@ -42,6 +42,7 @@ describe('settings', () => {
       monthlyCapUsd: 10,
       screenExclusions: [],
       awarenessChoice: 'unset',
+      awarenessNoticeSeen: false,
     })
   })
 
@@ -49,10 +50,16 @@ describe('settings', () => {
     const { services, files } = setup()
     expect(services.updateSettings({ monthlyCapUsd: 25 })).toEqual({
       ok: true,
-      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset' },
+      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false },
     })
     expect(services.getSettings().monthlyCapUsd).toBe(25)
     expect(files.settings.content).toContain('25')
+  })
+
+  test('the notice flag is saved and read back', () => {
+    const { services } = setup()
+    expect(services.updateSettings({ awarenessNoticeSeen: true }).ok).toBe(true)
+    expect(services.getSettings().awarenessNoticeSeen).toBe(true)
   })
 
   test('rejects an invalid update without writing anything', () => {
