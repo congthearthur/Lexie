@@ -1,5 +1,6 @@
 import type { ApprovalEvent, ApprovalState } from '@ultron/core'
 import type { AwarenessView } from './awareness/view'
+import type { NotchView } from './notch/view'
 import type { ReviseRequest } from './approval/input'
 import type { AskMessage } from './ask/controller'
 import type { PermissionKind, PermissionSnapshot } from './permissions'
@@ -22,6 +23,10 @@ export const CHANNELS = {
   keyRemove: 'app:key:remove',
   permissionOpen: 'app:permission:open',
   awarenessState: 'app:awareness:state',
+  notchView: 'notch:view',
+  notchPointer: 'notch:pointer',
+  notchClick: 'notch:click',
+  notchReady: 'notch:ready',
 } as const
 
 export type ReviseReply =
@@ -62,4 +67,15 @@ export interface AppBridge {
   readonly removeApiKey: () => Promise<ActionResult>
   readonly openPermission: (kind: PermissionKind) => Promise<void>
   readonly getAwareness: () => Promise<AwarenessView>
+}
+
+/** Pointer position relative to the head in the notch, each axis in -1..1; null when lost. */
+export type NotchPointer = { readonly dx: number; readonly dy: number } | null
+
+/** What the notch preload exposes as `window.notch`. Only view state goes in, only clicks come out. */
+export interface NotchBridge {
+  readonly onView: (listener: (view: NotchView) => void) => () => void
+  readonly onPointer: (listener: (offset: NotchPointer) => void) => () => void
+  readonly click: () => void
+  readonly ready: () => void
 }

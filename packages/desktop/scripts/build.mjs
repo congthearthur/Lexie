@@ -51,6 +51,14 @@ await Promise.all([
     format: 'iife',
     target: 'chrome140',
   }),
+  build({
+    ...shared,
+    entryPoints: ['src/renderer/notch.ts'],
+    outfile: `${outdir}/renderer/notch.js`,
+    platform: 'browser',
+    format: 'iife',
+    target: 'chrome140',
+  }),
 ])
 
 await Promise.all(
@@ -59,12 +67,12 @@ await Promise.all(
 
 // The mascot sheet is inlined so the overlay needs no extra request under its strict CSP.
 const MASCOT_MARKER = '<!-- MASCOT_SHEET -->'
-const [overlayHtml, mascotSheet] = await Promise.all([
-  readFile('src/renderer/overlay.html', 'utf8'),
-  readFile('src/renderer/mascot-sheet.html', 'utf8'),
-])
-if (!overlayHtml.includes(MASCOT_MARKER)) throw new Error('overlay.html is missing the mascot marker')
-await writeFile(`${outdir}/renderer/overlay.html`, overlayHtml.replace(MASCOT_MARKER, () => mascotSheet))
+const mascotSheet = await readFile('src/renderer/mascot-sheet.html', 'utf8')
+for (const page of ['overlay.html', 'notch.html']) {
+  const html = await readFile(`src/renderer/${page}`, 'utf8')
+  if (!html.includes(MASCOT_MARKER)) throw new Error(`${page} is missing the mascot marker`)
+  await writeFile(`${outdir}/renderer/${page}`, html.replace(MASCOT_MARKER, () => mascotSheet))
+}
 
 // Fonts are bundled locally: the overlay CSP allows no remote fonts.
 await mkdir(`${outdir}/renderer/fonts`, { recursive: true })
