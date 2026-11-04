@@ -33,7 +33,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[] }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -49,6 +49,11 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       ask: (id: string, text: string, includeScreen: boolean, forcePicture: boolean) =>
         (w.__calls as { asks: unknown[] }).asks.push({ text, includeScreen, forcePicture }),
       cancelAsk: () => ((w.__calls as { cancels: number }).cancels += 1),
+      approvalEvent: (id: string, event: unknown) => (w.__calls as { approvals: unknown[] }).approvals.push([id, event]),
+      revise: async (request: unknown) => {
+        ;(w.__calls as { revises: unknown[] }).revises.push(request)
+        return (w.__reviseReply as unknown) ?? { ok: true, text: 'Revised text' }
+      },
       escape: () => ((w.__calls as { escapes: number }).escapes += 1),
       togglePin: () => ((w.__calls as { pins: number }).pins += 1),
     }
@@ -67,9 +72,10 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[] } }).__calls,
   )
-type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean }
+type Card = Record<string, unknown>
+type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
 const thread = (page: Page, messages: Msg[]) =>
   page.evaluate((m) => (window as unknown as { __emitThread: (t: unknown) => void }).__emitThread({ messages: m }), messages)
 const msg = (id: string, from: Msg['from'], text: string, extra: Partial<Msg> = {}): Msg => ({ id, from, text, at: 1_000_000, chips: [], streaming: false, ...extra })
@@ -570,4 +576,183 @@ test('peek: the line sits below the camera, wherever the camera ends', async ({ 
   await openNotch(page, PEEK)
   await emit(page, 'pill', { count: 1, cutout: { left: 116, width: 179, height: 44 }, surface: 'peek', shoulders: BOTH, peekText: 'Summarise this document' })
   expect((await box(page, '#peek-line')).top).toBeGreaterThanOrEqual(44)
+})
+
+
+// ---------- approvals in the chat ----------
+
+const DRAFT_FIELDS = [
+  { key: 'to', label: 'To', value: 'marie@acme.com', editable: 'addresses' },
+  { key: 'subject', label: 'Subject', value: 'Re: Contract renewal', editable: 'text' },
+  { key: 'message', label: 'Message', value: "Hi Marie, happy to confirm the new terms.", editable: 'multiline' },
+]
+const card = (extra: Card = {}): Card => ({
+  proposalId: 'p1',
+  version: 1,
+  phase: 'proposed',
+  mode: 'review',
+  eyebrow: 'Needs your care',
+  title: 'May I send this for you?',
+  fields: DRAFT_FIELDS,
+  primaryLabel: 'Send it',
+  canEdit: true,
+  canDeny: true,
+  mood: 'careful',
+  failed: false,
+  ...extra,
+})
+const approvalMsg = (extra: Card = {}, id = 'ap1'): Msg => msg(id, 'ultron', '', { approval: card(extra) })
+
+async function openWithApproval(page: Page, extra: Card = {}) {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg(extra)])
+  await page.clock.runFor(400) // long enough after the page "gained focus" for a click to count
+}
+const approvals = async (page: Page) => (await calls(page)).approvals
+
+test('approval: a review card shows the question, the draft and the three buttons', async ({ page }) => {
+  await openWithApproval(page)
+  const item = page.locator('[data-id="ap1"]')
+  await expect(item.locator('.ac-eyebrow')).toHaveText('Needs your care')
+  await expect(item.locator('.ac-title')).toHaveText('May I send this for you?')
+  await expect(item.locator('.ac-draft dt')).toHaveText(['To', 'Subject', 'Message'])
+  await expect(item.locator('.ac-draft dd').first()).toHaveText('marie@acme.com')
+  await expect(item.locator('.ac-primary')).toHaveText('Send it')
+  await expect(item.locator('.ac-edit')).toBeVisible()
+  await expect(item.locator('.ac-secondary')).toHaveText('Not now')
+})
+
+test('approval: Send it reports approve with the version on the card; Not now reports deny', async ({ page }) => {
+  await openWithApproval(page, { version: 3 })
+  await page.locator('.ac-primary').click()
+  await page.locator('.ac-secondary').click()
+  expect(await approvals(page)).toEqual([
+    ['p1', { type: 'approve', version: 3 }],
+    ['p1', { type: 'deny' }],
+  ])
+})
+
+test('approval: a click on a panel that was not focused only focuses it', async ({ page }) => {
+  await openWithApproval(page)
+  await page.evaluate(() => (document.hasFocus = () => false))
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toEqual([])
+  await page.evaluate(() => delete (document as unknown as { hasFocus?: unknown }).hasFocus)
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toHaveLength(1)
+})
+
+test('approval: a click right after the panel gained focus does not count (a double click aimed at something else)', async ({ page }) => {
+  await openWithApproval(page)
+  await page.evaluate(() => {
+    ;(window as unknown as { __notchTest: { focusSettleMs: number } }).__notchTest.focusSettleMs = 5000
+    window.dispatchEvent(new Event('focus'))
+  })
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toEqual([])
+  await page.clock.runFor(6000)
+  await page.locator('.ac-primary').click()
+  expect(await approvals(page)).toHaveLength(1)
+})
+
+test('approval: Edit shows the form; Review applies the values; Cancel goes back', async ({ page }) => {
+  await openWithApproval(page)
+  await page.locator('.ac-edit').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'startEdit' }])
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  const item = page.locator('[data-id="ap1"]')
+  await expect(item.locator('input[data-key="to"]')).toHaveValue('marie@acme.com')
+  await expect(item.locator('input[data-key="subject"]')).toHaveValue('Re: Contract renewal')
+  await expect(item.locator('textarea[data-key="message"]')).toBeVisible()
+  await expect(item.locator('.draft-chip')).toHaveCount(4)
+  await item.locator('input[data-key="subject"]').fill('Re: Renewal')
+  await item.locator('.ac-primary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'applyEdits', values: { to: 'marie@acme.com', subject: 'Re: Renewal', message: 'Hi Marie, happy to confirm the new terms.' } }])
+  await expect(item.locator('.ac-secondary')).toHaveText('Cancel')
+  await item.locator('.ac-secondary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'cancelEdit' }])
+})
+
+test('approval: Revise sends the draft with the chosen tone and fills in the reply, or shows why it failed', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  const item = page.locator('[data-id="ap1"]')
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('.ac-error')).toHaveText('Pick a tone or tell Ultron what to change.')
+  expect((await calls(page)).revises).toEqual([])
+  await item.locator('.draft-chip', { hasText: 'Shorter' }).click()
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('textarea[data-key="message"]')).toHaveValue('Revised text')
+  expect((await calls(page)).revises).toEqual([{ id: 'p1', message: 'Hi Marie, happy to confirm the new terms.', tone: 'shorter' }])
+  await page.evaluate(() => ((window as unknown as { __reviseReply: unknown }).__reviseReply = { ok: false, reason: 'Monthly spending cap reached.' }))
+  await item.locator('.ac-revise-button').click()
+  await expect(item.locator('.ac-error')).toHaveText('Monthly spending cap reached.')
+})
+
+test('approval: Esc in the edit view cancels the edit; Esc elsewhere still closes the panel', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.locator('input[data-key="subject"]').focus()
+  await page.keyboard.press('Escape')
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'cancelEdit' }])
+  expect((await calls(page)).escapes).toBe(0)
+  await page.locator('#ask-input').focus()
+  await page.keyboard.press('Escape')
+  expect((await calls(page)).escapes).toBe(1)
+})
+
+test('approval: Enter never approves, in the Message box or in a draft field', async ({ page }) => {
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await page.locator('input[data-key="subject"]').press('Enter')
+  await page.locator('#ask-input').press('Enter')
+  expect(await approvals(page)).toEqual([])
+})
+
+test('approval: Command+E starts editing a card that can be edited', async ({ page }) => {
+  await openWithApproval(page)
+  await page.keyboard.press('Meta+e')
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'startEdit' }])
+})
+
+test('approval: working, done and failed cards have no buttons', async ({ page }) => {
+  await openWithApproval(page, { phase: 'working', mode: 'status', eyebrow: 'Ultron is working', primaryLabel: null, canEdit: false, canDeny: false, mood: 'working' })
+  await expect(page.locator('.ac-actions button')).toHaveCount(0)
+  await thread(page, [approvalMsg({ phase: 'done', mode: 'status', eyebrow: 'All done', title: 'Email sent', primaryLabel: null, canEdit: false, canDeny: false, mood: 'done' })])
+  await expect(page.locator('[data-id="ap1"] .ac-title')).toHaveText('Email sent')
+  await thread(page, [approvalMsg({ phase: 'failed', mode: 'status', eyebrow: "That didn't go through", primaryLabel: null, canEdit: false, canDeny: false, failed: true })])
+  await expect(page.locator('[data-id="ap1"] .ac-eyebrow')).toHaveText("That didn't go through")
+  await expect(page.locator('.ac-actions button')).toHaveCount(0)
+})
+
+test('approval: the draft is shown as text, never as HTML', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg({ fields: [{ key: 'message', label: 'Message', value: '<img src=x onerror="window.__pwned=1">', editable: 'multiline' }] })])
+  await expect(page.locator('.ac-draft dd')).toHaveText('<img src=x onerror="window.__pwned=1">')
+  expect(await page.evaluate(() => document.querySelectorAll('.ac-draft img').length)).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('approval: two cards stay separate and each reports its own id', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [approvalMsg({ proposalId: 'p1' }, 'ap1'), approvalMsg({ proposalId: 'p2', title: 'May I delete this?' }, 'ap2')])
+  await page.clock.runFor(400)
+  await page.locator('[data-id="ap2"] .ac-secondary').click()
+  expect(await approvals(page)).toEqual([['p2', { type: 'deny' }]])
+})
+
+test('approval: an edit card opens with its first field in view', async ({ page }) => {
+  await openWithApproval(page)
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  const field = await box(page, '.ac-form input[data-key="to"]')
+  const list = await box(page, '#thread')
+  expect(field.top).toBeGreaterThanOrEqual(list.top + 90) // below the fade under his head
+  expect(field.bottom).toBeLessThanOrEqual(list.bottom)
+})
+
+test('approval: screenshot of a review card and an edit card', async ({ page }) => {
+  await openWithApproval(page)
+  await page.screenshot({ path: path.join(shotDir, 'notch-approval-review.png') })
+  await thread(page, [approvalMsg({ phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false })])
+  await page.screenshot({ path: path.join(shotDir, 'notch-approval-edit.png') })
 })

@@ -24,6 +24,7 @@ const RING_SCALE = 0.72
 interface TestHooks {
   random?: () => number
   pulses?: number
+  focusSettleMs?: number
 }
 
 const bridge = (window as unknown as { notch: NotchBridge }).notch
@@ -53,7 +54,13 @@ let pulseTimer: ReturnType<typeof setTimeout> | undefined
 let lastView: NotchView | undefined
 let focusInputSeen = 0
 
-const panel = mountPanel(bridge)
+// An approval button only counts when the panel has had keyboard focus for a moment: the click that
+// merely focuses the panel, or one aimed at something that was just there, must never approve.
+const FOCUS_SETTLE_MS = hooks?.focusSettleMs ?? 150
+let focusedAt = -Infinity
+window.addEventListener('focus', () => (focusedAt = Date.now()))
+const canAct = (): boolean => document.hasFocus() && Date.now() - focusedAt >= (hooks?.focusSettleMs ?? FOCUS_SETTLE_MS)
+const panel = mountPanel(bridge, canAct)
 const peekLine = element<HTMLElement>('#peek-line')
 const panelSection = element<HTMLElement>('#panel')
 const shoulderLeft = element<HTMLElement>('#shoulder-l')

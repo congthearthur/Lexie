@@ -122,7 +122,7 @@ test('shows the edit view without Send later or Save draft', async ({ page }) =>
   await expect(page.locator('#approval-form input[data-key="to"]')).toBeVisible()
   await expect(page.locator('#approval-form input[data-key="subject"]')).toBeVisible()
   await expect(page.locator('#approval-form textarea[data-key="message"]')).toBeVisible()
-  await expect(page.locator('.approval-chip')).toHaveCount(4)
+  await expect(page.locator('.draft-chip')).toHaveCount(4)
   await expect(page.getByRole('button', { name: 'Revise' })).toBeVisible()
   await expect(page.getByText(/send later|save draft/i)).toHaveCount(0)
 })

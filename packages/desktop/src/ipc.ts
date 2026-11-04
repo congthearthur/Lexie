@@ -34,6 +34,8 @@ export const CHANNELS = {
   notchCancel: 'notch:cancel',
   notchEscape: 'notch:escape',
   notchPin: 'notch:pin',
+  notchApproval: 'notch:approval',
+  notchRevise: 'notch:revise',
 } as const
 
 export type ReviseReply =
@@ -91,6 +93,9 @@ export interface NotchBridge {
   readonly cancelAsk: () => void
   readonly escape: () => void
   readonly togglePin: () => void
+  /** An answer to the approval card with this proposal id. The gate validates it again. */
+  readonly approvalEvent: (id: string, event: ApprovalEvent) => void
+  readonly revise: (request: ReviseRequest) => Promise<ReviseReply>
 }
 
 /** Today's chat as the panel shows it. In memory only. */

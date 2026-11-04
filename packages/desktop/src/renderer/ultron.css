@@ -905,6 +905,7 @@ body.notch .thread {
   flex-direction: column;
   gap: 6px;
   scrollbar-width: none;
+  scroll-padding-top: 96px; /* scrolling to a card lands below the fade under his head */
   /* older messages fade out under the head instead of being cut off */
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
   mask-image: linear-gradient(to bottom, transparent 0, transparent 52px, #000 96px);
@@ -1115,6 +1116,159 @@ body.notch .ask-mic:disabled {
 body.notch .core,
 body.notch .tilt {
   animation: none;
+}
+
+/* ---------- Approval cards in the chat ---------- */
+
+body.notch .msg.approval-msg {
+  align-self: stretch;
+  max-width: 100%;
+}
+
+body.notch .ac {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid #3a3a3d;
+  border-radius: 16px;
+  background: #242427;
+}
+
+body.notch .ac[data-mood='careful'] {
+  border-color: #7a3a30;
+}
+
+body.notch .ac-eyebrow {
+  color: #ff9f8e;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+body.notch .ac-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+body.notch .ac-draft {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+
+body.notch .ac-draft dt {
+  color: #a5a5a7;
+}
+
+body.notch .ac-draft dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+body.notch .ac-form {
+  display: grid;
+  gap: 8px;
+}
+
+body.notch .draft-field {
+  display: grid;
+  gap: 3px;
+  color: #a5a5a7;
+  font-size: 11px;
+}
+
+body.notch .draft-field input,
+body.notch .draft-field textarea,
+body.notch .ac-revise input {
+  padding: 6px 9px;
+  border: 1px solid #3a3a3c;
+  border-radius: 10px;
+  background: #121214;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12.5px;
+  user-select: text;
+}
+
+body.notch .draft-field textarea {
+  resize: none;
+}
+
+body.notch .draft-field input:focus,
+body.notch .draft-field textarea:focus,
+body.notch .ac-revise input:focus {
+  border-color: #6a6a6e;
+  outline: none;
+}
+
+body.notch .draft-chips,
+body.notch .ac-revise,
+body.notch .ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+body.notch .ac-revise input {
+  flex: 1;
+  min-width: 0;
+}
+
+body.notch .draft-chip,
+body.notch .ac-revise-button,
+body.notch .ac-edit,
+body.notch .ac-secondary {
+  padding: 4px 11px;
+  border: 1px solid #48484a;
+  border-radius: 999px;
+  background: #1c1c1e;
+  color: #f2f2f2;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+body.notch .draft-chip[aria-pressed='true'] {
+  border-color: #ff7a62;
+  background: #3a1d19;
+}
+
+body.notch .ac-primary {
+  padding: 4px 13px;
+  border: 1px solid #e0553f;
+  border-radius: 999px;
+  background: #e0553f;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+body.notch .ac-edit:hover,
+body.notch .ac-secondary:hover,
+body.notch .draft-chip:hover,
+body.notch .ac-revise-button:hover,
+body.notch .ac-primary:hover,
+body.notch .ac button:focus-visible {
+  border-color: #ff7a62;
+  outline: none;
+}
+
+body.notch .ac-error {
+  margin: 0;
+  color: #ff9f8e;
+  font-size: 11.5px;
+}
+
+body.notch .ac-error[hidden] {
+  display: none;
 }
 
 /* the head sits above the fading thread, not under it */

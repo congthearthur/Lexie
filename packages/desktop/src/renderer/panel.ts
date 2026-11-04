@@ -1,5 +1,6 @@
 import type { ChipId, ThreadMessage } from '../chat/thread'
 import type { NotchBridge } from '../ipc'
+import { mountApprovalCard } from './approvalCard'
 
 /** A time stamp is shown before the first message and after a quiet half hour. */
 const STAMP_GAP_MS = 30 * 60_000
@@ -20,7 +21,8 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string,
 const formatStamp = (at: number): string =>
   `Today ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
 
-function messageItem(message: ThreadMessage, bridge: NotchBridge): HTMLLIElement {
+function messageItem(message: ThreadMessage, bridge: NotchBridge, canAct: () => boolean): HTMLLIElement {
+  if (message.approval) return mountApprovalCard(message, bridge, canAct)
   const item = node('li', `msg from-${message.from}`)
   item.dataset.id = message.id
   if (message.context) item.append(node('span', 'context', message.context))
@@ -60,7 +62,7 @@ export interface Panel {
 }
 
 /** The open panel: today's chat, the header buttons and the Message box. */
-export function mountPanel(bridge: NotchBridge): Panel {
+export function mountPanel(bridge: NotchBridge, canAct: () => boolean): Panel {
   const list = element<HTMLOListElement>('#thread')
   const input = element<HTMLInputElement>('#ask-input')
   const form = element<HTMLFormElement>('#ask-form')
@@ -87,6 +89,14 @@ export function mountPanel(bridge: NotchBridge): Panel {
   })
   pin.addEventListener('click', () => bridge.togglePin())
   stop.addEventListener('click', () => bridge.cancelAsk())
+  document.addEventListener('keydown', (event) => {
+    if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== 'e') return
+    const edits = list.querySelectorAll<HTMLButtonElement>('.approval-msg .ac-edit')
+    const last = edits[edits.length - 1]
+    if (!last) return
+    event.preventDefault()
+    last.click()
+  })
   element<HTMLButtonElement>('#suggestions').addEventListener('click', () => {
     list.querySelector('.msg:has(.chip)')?.scrollIntoView({ block: 'start' })
   })
@@ -102,19 +112,24 @@ export function mountPanel(bridge: NotchBridge): Panel {
         return entry.node
       }
       const items: HTMLLIElement[] = []
+      let freshEdit: HTMLLIElement | undefined
       messages.forEach((message, index) => {
         const before = messages[index - 1]
         if (!before || message.at - before.at >= STAMP_GAP_MS) {
           const text = formatStamp(message.at)
           items.push(reuse(`stamp:${message.id}`, text, () => node('li', 'stamp', text)))
         }
-        items.push(reuse(message.id, JSON.stringify(message), () => messageItem(message, bridge)))
+        const isNew = !cache.has(message.id) || cache.get(message.id)?.sig !== JSON.stringify(message)
+        const item = reuse(message.id, JSON.stringify(message), () => messageItem(message, bridge, canAct))
+        if (isNew && message.approval?.mode === 'edit') freshEdit = item
+        items.push(item)
       })
       cache.clear()
       wanted.forEach((entry, key) => cache.set(key, entry))
       reconcile(list, items)
       stop.hidden = !messages.some((message) => message.streaming && message.from === 'ultron')
-      if (stickToBottom) list.scrollTop = list.scrollHeight
+      if (freshEdit) freshEdit.scrollIntoView({ block: 'start' }) // the form is taller than the thread: show it from the top
+      else if (stickToBottom) list.scrollTop = list.scrollHeight
     },
     setPinned: (pinned) => pin.setAttribute('aria-pressed', String(pinned)),
     focusInput: () => input.focus(),

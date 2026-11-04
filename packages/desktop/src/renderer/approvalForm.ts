@@ -1,4 +1,4 @@
-import type { ActionProposal, ProposalField } from '@ultron/core/policy'
+import type { ProposalField } from '@ultron/core/policy'
 import { TONES, type Tone } from '../approval/input'
 
 const TONE_LABELS: Readonly<Record<Tone, string>> = {
@@ -23,7 +23,7 @@ export interface EditForm {
 
 function buildField(field: ProposalField): { label: HTMLLabelElement; control: FieldControl } {
   const label = document.createElement('label')
-  label.className = 'approval-field'
+  label.className = 'draft-field'
   const caption = document.createElement('span')
   caption.textContent = field.label
   const control: FieldControl =
@@ -37,17 +37,17 @@ function buildField(field: ProposalField): { label: HTMLLabelElement; control: F
 
 function buildChips(onChange: (tone: Tone | undefined) => void): HTMLDivElement {
   const row = document.createElement('div')
-  row.className = 'approval-chips'
+  row.className = 'draft-chips'
   for (const tone of TONES) {
     const chip = document.createElement('button')
     chip.type = 'button'
-    chip.className = 'approval-chip'
+    chip.className = 'draft-chip'
     chip.textContent = TONE_LABELS[tone]
     chip.dataset.tone = tone
     chip.setAttribute('aria-pressed', 'false')
     chip.addEventListener('click', () => {
       const turningOn = chip.getAttribute('aria-pressed') !== 'true'
-      row.querySelectorAll('.approval-chip').forEach((other) => other.setAttribute('aria-pressed', 'false'))
+      row.querySelectorAll('.draft-chip').forEach((other) => other.setAttribute('aria-pressed', 'false'))
       chip.setAttribute('aria-pressed', String(turningOn))
       onChange(turningOn ? tone : undefined)
     })
@@ -57,7 +57,7 @@ function buildChips(onChange: (tone: Tone | undefined) => void): HTMLDivElement 
 }
 
 /** Builds the edit view for a proposal's editable fields, tone chips and the Revise row. */
-export function buildEditForm(proposal: ActionProposal): EditForm {
+export function buildEditForm(proposal: { readonly fields: readonly ProposalField[] }): EditForm {
   const element = document.createElement('form')
   element.addEventListener('submit', (event) => event.preventDefault())
 
@@ -73,14 +73,14 @@ export function buildEditForm(proposal: ActionProposal): EditForm {
   element.append(buildChips((next) => (tone = next)))
 
   const row = document.createElement('div')
-  row.className = 'approval-revise'
+  row.className = 'ac-revise'
   const instruction = document.createElement('input')
   instruction.type = 'text'
   instruction.placeholder = 'Tell Ultron what to change…'
   instruction.setAttribute('aria-label', 'Tell Ultron what to change')
   const reviseButton = document.createElement('button')
   reviseButton.type = 'button'
-  reviseButton.className = 'btn btn-no'
+  reviseButton.className = 'ac-revise-button'
   reviseButton.textContent = 'Revise'
   row.append(instruction, reviseButton)
   element.append(row)
