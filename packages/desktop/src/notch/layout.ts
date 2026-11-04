@@ -77,3 +77,15 @@ function plainLayout(mode: Exclude<NotchMode, 'hidden'>, display: DisplayGeometr
 export function computeNotchLayout(mode: Exclude<NotchMode, 'hidden'>, display: DisplayGeometry): NotchLayout {
   return display.notch ? notchedLayout(mode, display, display.notch) : plainLayout(mode, display)
 }
+
+/** Matches the head size and position on the notch page (renderer/notch.ts). */
+const OFF_NOTCH_HEAD_LEFT = 8
+const HEAD_WIDTH = (25 * 144) / 82
+
+/** Where Ultron's head is on screen, so the pointer can be measured from it. */
+export function headCentre(layout: NotchLayout): { readonly x: number; readonly y: number } {
+  const { rect, cutout } = layout
+  const x = cutout ? rect.x + cutout.left / 2 : rect.x + OFF_NOTCH_HEAD_LEFT + HEAD_WIDTH / 2
+  return { x, y: rect.y + rect.height / 2 }
+}
+

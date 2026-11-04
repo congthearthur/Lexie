@@ -443,3 +443,38 @@ describe('failures never escape', () => {
     expect(reader.read).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('what the notch is told', () => {
+  test('judging is true only while the model call is in flight', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => (release = resolve))
+    const { tick, loop, calls } = setup({ gate })
+    expect(loop.stats().judging).toBe(false)
+    await tick(0)
+    const second = tick(SETTLE_MS)
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(loop.stats().judging).toBe(true)
+    release()
+    await second
+    expect(loop.stats().judging).toBe(false)
+  })
+
+  test('judging goes back to false after a failed call', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { tick, loop } = setup({ providerThrows: true })
+    await settle(tick)
+    expect(loop.stats().judging).toBe(false)
+  })
+
+  test('remembers when the spending cap began blocking, and forgets once it no longer does', async () => {
+    const { tick, world, loop } = setup({ overCap: true })
+    await settle(tick)
+    expect(loop.stats().cappedSince).toBe(0)
+    await tick(5000)
+    expect(loop.stats().cappedSince).toBe(0) // still the moment it began
+    world.overCap = false
+    await tick(7000)
+    expect(loop.stats().cappedSince).toBeUndefined()
+  })
+})
+

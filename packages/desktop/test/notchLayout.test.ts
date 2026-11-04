@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { computeNotchLayout, EAR_WIDTH, OFF_NOTCH_EMBER, OFF_NOTCH_PILL_WIDTH, WING_WIDTH, type DisplayGeometry } from '../src/notch/layout'
+import { computeNotchLayout, EAR_WIDTH, headCentre, OFF_NOTCH_EMBER, OFF_NOTCH_PILL_WIDTH, WING_WIDTH, type DisplayGeometry } from '../src/notch/layout'
 
 const owner: DisplayGeometry = {
   bounds: { x: 0, y: 0, width: 1470, height: 956 },
@@ -83,3 +83,19 @@ test('every rectangle is made of whole points', () => {
     }
   }
 })
+
+describe('headCentre', () => {
+  test('is the middle of the left wing on a notched display', () => {
+    const layout = computeNotchLayout('pill', owner)
+    expect(headCentre(layout)).toEqual({ x: 565 + 75 / 2, y: 33 / 2 })
+  })
+
+  test('is near the left end of the pill without a notch', () => {
+    const layout = computeNotchLayout('pill', external)
+    const centre = headCentre(layout)
+    expect(centre.x).toBeGreaterThan(layout.rect.x)
+    expect(centre.x).toBeLessThan(layout.rect.x + 60)
+    expect(centre.y).toBe(layout.rect.y + layout.rect.height / 2)
+  })
+})
+

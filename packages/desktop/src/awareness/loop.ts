@@ -48,6 +48,10 @@ export interface AwarenessStats {
   readonly modelCalls: number
   readonly spentUsd: number
   readonly pausedUntil: number | undefined
+  /** True while a judge call to the model is in flight. */
+  readonly judging: boolean
+  /** When the spending cap began blocking awareness, if it currently does. */
+  readonly cappedSince: number | undefined
 }
 
 export interface AwarenessLoop {
@@ -73,6 +77,8 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
   let lastReadAt: number | undefined
   let modelCalls = 0
   let spentUsd = 0
+  let judging = false
+  let cappedSince: number | undefined
 
   const isPaused = (now: number): boolean => pausedUntil !== undefined && now < pausedUntil
   const isActive = (now: number): boolean => deps.isEnabled() && !isPaused(now)
@@ -142,10 +148,12 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
     deps.limiter.record([content, ...candidates.map(({ key }) => key)], now)
     const call = new AbortController()
     controller = call
+    judging = true
     const judged = await judgeScreen(
       { provider: setup.provider, pricing: setup.pricing, signal: call.signal },
       { modelId: setup.modelId, read, candidates: candidates.map(({ kind }) => kind) },
     )
+    judging = false
     if (controller === call) controller = undefined
     modelCalls += 1
     spentUsd += judged.costUsd ?? 0
@@ -172,7 +180,11 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
     wasActive = true
     if (isPaused(now) || deps.isIdle() || deps.isBusy()) return
     if (!(await watchFront(now))) return
-    if (deps.isOverCapFraction(AWARENESS_CAP_FRACTION)) return
+    if (deps.isOverCapFraction(AWARENESS_CAP_FRACTION)) {
+      cappedSince ??= now
+      return
+    }
+    cappedSince = undefined
     if (deps.limiter.canCallNow(now) !== 'ok') return
     if (!isReadDue(now)) return
     // No point reading text that can never be sent (no key, no price): check before reading.
@@ -210,6 +222,6 @@ export function createAwarenessLoop(deps: AwarenessLoopDeps): AwarenessLoop {
       wasActive = false
     },
 
-    stats: () => ({ lastReadAt, modelCalls, spentUsd, pausedUntil }),
+    stats: () => ({ lastReadAt, modelCalls, spentUsd, pausedUntil, judging, cappedSince }),
   }
 }

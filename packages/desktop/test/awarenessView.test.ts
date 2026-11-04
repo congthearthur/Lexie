@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { buildAwarenessView, describeAwarenessStatus } from '../src/awareness/view'
 import type { Suggestion } from '../src/awareness/types'
 
-const stats = { lastReadAt: undefined, modelCalls: 0, spentUsd: 0, pausedUntil: undefined }
+const stats = { lastReadAt: undefined, modelCalls: 0, spentUsd: 0, pausedUntil: undefined, judging: false, cappedSince: undefined }
 const suggestion: Suggestion = {
   id: 's1',
   itemKey: 'k',

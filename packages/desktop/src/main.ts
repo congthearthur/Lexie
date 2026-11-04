@@ -10,6 +10,8 @@ import {
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
+import { registerNotch, type NotchMain } from './notchMain'
+import { createDisplayReader } from './screen/displays'
 import { registerApproval, type ApprovalMain } from './approvalMain'
 import { createSampleProposal } from './approval/sample'
 import { runAsk, type AskMessage } from './ask/controller'
@@ -65,6 +67,7 @@ let services: Services | null = null
 let activeHotkey = platform.quickAskHotkey
 let approvalMain: ApprovalMain | null = null
 let awareness: AwarenessMain | null = null
+let notch: NotchMain | null = null
 let currentAsk: { readonly id: string; readonly controller: AbortController } | null = null
 
 function createMainWindow(): BrowserWindow {
@@ -402,6 +405,14 @@ app.whenReady().then(async () => {
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
+  if (platform.id === 'macos') {
+    notch = registerNotch({
+      source: awarenessMain.notchSource,
+      displays: createDisplayReader(runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'))),
+      openUltron: openMainWindow,
+      rendererFile,
+    })
+  }
   registerAppIpc({
     services,
     platformId: platform.id,
@@ -457,6 +468,7 @@ app.on('window-all-closed', () => {
 })
 
 app.on('will-quit', () => {
+  notch?.dispose()
   awareness?.dispose()
   cancelCurrentAsk()
   globalShortcut.unregisterAll()
