@@ -11,7 +11,7 @@ Stages 1 and 2 give Ultron eyes (reading the screen as text) and judgement (the 
 
 ## What the owner decided
 
-1. **Home is the notch.** Idle: the plain notch plus a small black "ear" on its right holding a red ember ("Ultron is looking"). The notch itself is the camera cutout and has no pixels, so nothing can be drawn on it (owner decision 2026-11-04, option A of the ember mockup). Something to say: the notch widens into a pill showing Ultron's head and a red count. No popup, no sound, no timer.
+1. **Home is the notch.** Always the same two-wing black shape around the camera cutout (owner decision 2026-11-04, replacing the right-hand ear): a small animated Ultron head on the left and a small red dot on the right. The dot becomes the number of suggestions waiting (1, 2, 3, up to 9+). The notch itself is the camera cutout and has no pixels, so nothing is ever drawn on it. With nothing waiting he only blinks (cheap); with a suggestion, a peek or the panel he is fully alive. Paused: head and dot dim. No popup, no sound, no timer.
 2. **Click only.** Nothing opens unless the user clicks the notch or the pill (hover does not open it).
 3. **One shape.** The opened panel is the same black as the notch, grows downward from it like one object (no cream card against the black notch), cream text, the metallic-red headings, and Ultron's red glow.
 4. **One place for everything.** The panel replaces the quick-ask bar and the cream approval card: suggestions, things the user types, and approval requests are all messages in it.

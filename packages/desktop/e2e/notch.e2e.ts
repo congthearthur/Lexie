@@ -6,8 +6,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const notchUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'notch.html')).href
 const shotDir = path.join(here, 'screenshots')
 
-// The owner's real notch: the window is 38 x 32 for the ember (12 over the camera) and 329 x 32 for the pill.
-const EMBER = { width: 38, height: 32, cutout: { left: 0, width: 12, height: 32 } }
+// The owner's real notch (without shoulders): at rest the window is the same 329 x 32 two-wing shape, with the dot or the count in the right wing.
+const EMBER = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 const PILL = { width: 329, height: 32, cutout: { left: 75, width: 179, height: 32 } }
 // With shoulders (16 each side): the peek is 411 x 58, the open panel 432 x 430, both over the same 179-wide camera.
 const PEEK = { width: 411, height: 58, cutout: { left: 116, width: 179, height: 32 } }
@@ -107,18 +107,27 @@ test('tells the app it is ready once', async ({ page }) => {
   expect((await calls(page)).ready).toBe(1)
 })
 
-test('ember: the dot sits in the ear, outside the camera, and nothing animates', async ({ page }) => {
+test('ember: his head on the left, the dot on the right, both outside the camera, and he only blinks', async ({ page }) => {
   await openNotch(page, EMBER)
   await emit(page, 'ember', { cutout: EMBER.cutout })
   await expect(page.locator('#ember')).toBeVisible()
-  await expect(page.locator('#face')).toBeHidden()
+  await expect(page.locator('#face')).toBeVisible()
+  await expect(page.locator('#count')).toBeHidden()
   const dot = await box(page, '#ember')
-  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.width)
+  expect(dot.left).toBeGreaterThanOrEqual(EMBER.cutout.left + EMBER.cutout.width)
   expect(dot.right).toBeLessThanOrEqual(EMBER.width)
+  expect((await box(page, '#face')).right).toBeLessThanOrEqual(EMBER.cutout.left)
   const before = await frames(page)
   await page.clock.runFor(3000)
-  expect((await frames(page)) - before).toBe(0)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+})
+
+test('paused: the head and the dot are dim', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#face')!).opacity))).toBeLessThan(0.6)
+  expect(Number(await page.evaluate(() => getComputedStyle(document.querySelector('#ember')!).opacity))).toBeLessThan(0.6)
 })
 
 test('ember: a short pulse comes now and then and goes away again', async ({ page }) => {
@@ -161,7 +170,7 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
   expect(ran).toBeLessThanOrEqual(64) // requestAnimationFrame fires at 60 Hz (60-63 per second depending on alignment); drawing is capped at 30 fps
 })
 
-test('leaving the pill stops every frame', async ({ page }) => {
+test('leaving the pill calms him down to blinks only', async ({ page }) => {
   await openNotch(page, PILL)
   await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
   await page.clock.runFor(500)
@@ -169,7 +178,7 @@ test('leaving the pill stops every frame', async ({ page }) => {
   await page.clock.runFor(100)
   const before = await frames(page)
   await page.clock.runFor(2000)
-  expect((await frames(page)) - before).toBe(0)
+  expect((await frames(page)) - before).toBeLessThan(30) // continuous would be about 120
 })
 
 test('the head never leaves the window or crosses the camera, in any expression', async ({ page }) => {

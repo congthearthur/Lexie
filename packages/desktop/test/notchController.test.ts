@@ -91,7 +91,7 @@ describe('the indicator tells the truth', () => {
   test('awareness on: the ember shows without ever activating the app', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.calls).toEqual(['bounds 813,54', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
@@ -359,7 +359,7 @@ describe('the peek', () => {
   test('the view says which shoulders to draw', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.sent.at(-1)?.shoulders).toEqual({ left: false, right: true })
+    expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
     controller.surfaceEvent({ type: 'click' })
     expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
@@ -388,7 +388,7 @@ describe('the open panel', () => {
     controller.surfaceEvent({ type: 'click' })
     controller.surfaceEvent({ type: 'escape' })
     expect(window.calls).toContain('focusable false')
-    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 813,54')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 

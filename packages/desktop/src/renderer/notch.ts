@@ -105,6 +105,9 @@ function schedulePulse(): void {
   }, PULSE_MIN_GAP_MS + random() * (PULSE_MAX_GAP_MS - PULSE_MIN_GAP_MS))
 }
 
+const systemReducedMotion = (): boolean => reducedMotion.matches
+const isCalm = (view: NotchView): boolean => (view.mode === 'ember' || view.mode === 'paused') && view.surface === 'rest'
+
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
   lastView = view
@@ -124,7 +127,9 @@ function render(view: NotchView): void {
     driven = view.expression
     face.drive(view.expression)
   }
-  if (mode === 'pill' || view.surface !== 'rest') face.start()
+  // with nothing waiting he only blinks (cheap); with a suggestion, a peek or the panel he is fully alive
+  face.setReducedMotion(systemReducedMotion() || isCalm(view))
+  if (mode !== 'hidden' || isOpen) face.start()
   else face.stop()
   panel.setPinned(view.pinned)
   if (isOpen && (!wasOpen || view.focusInput !== focusInputSeen)) panel.focusInput()
@@ -141,7 +146,7 @@ bridge.onView(render)
 window.addEventListener('resize', () => {
   if (lastView) place(lastView)
 })
-reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches))
+reducedMotion.addEventListener('change', (event) => face.setReducedMotion(event.matches || (lastView !== undefined && isCalm(lastView))))
 bridge.onPointer((offset) => face.pointer(offset))
 bridge.onThread((thread) => panel.renderThread(thread.messages))
 document.addEventListener('keydown', (event) => {

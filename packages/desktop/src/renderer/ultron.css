@@ -737,6 +737,12 @@ body.notch {
   box-shadow: none;
 }
 
+/* paused: he is still there, but dim */
+.shape.mode-paused.surface-rest .notch-face {
+  opacity: 0.45;
+  filter: grayscale(0.6);
+}
+
 .notch-ember.pulse {
   animation: ember-pulse 1s ease-in-out 1;
 }
@@ -760,6 +766,8 @@ body.notch {
 }
 
 .shape.mode-pill .notch-face,
+.shape.mode-ember .notch-face,
+.shape.mode-paused .notch-face,
 .shape.surface-peek .notch-face,
 .shape.surface-open .notch-face {
   display: block;
