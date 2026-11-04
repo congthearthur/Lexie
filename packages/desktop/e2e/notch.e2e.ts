@@ -920,3 +920,34 @@ test('poke: three clicks elsewhere in the panel are no poke', async ({ page }) =
   await page.locator('[data-id="a"] .bubble').click({ clickCount: 3 })
   expect((await calls(page)).pokes).toBe(0)
 })
+
+
+// ---------- the first hello ----------
+
+const HELLO = 'Hi, I will look at the text of the window you are working in, only on this Mac.'
+
+test('hello: the first message is his, with a single Turn off chip that reports turnOff', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { count: 1, cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('first-start-notice', 'ultron', HELLO, { chips: [{ id: 'turnOff', label: 'Turn off', primary: false }] })])
+  await expect(page.locator('[data-id="first-start-notice"] .bubble')).toHaveText(HELLO)
+  await expect(page.locator('[data-id="first-start-notice"] .chip')).toHaveText(['Turn off'])
+  await page.locator('[data-id="first-start-notice"] .chip').click()
+  expect((await calls(page)).chips).toEqual([['first-start-notice', 'turnOff']])
+})
+
+test('hello: after Turn off the chip is gone and the note says how to turn him back on', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('first-start-notice', 'ultron', HELLO, { note: "Okay, I won't look. You can turn me on in Settings." })])
+  await expect(page.locator('[data-id="first-start-notice"] .note')).toHaveText("Okay, I won't look. You can turn me on in Settings.")
+  await expect(page.locator('[data-id="first-start-notice"] .chip')).toHaveCount(0)
+})
+
+test('hello: while it is waiting the notch shows a count of one and the peek line, and the panel stays closed', async ({ page }) => {
+  await openNotch(page, PEEK)
+  await emit(page, 'pill', { count: 1, cutout: PEEK.cutout, surface: 'peek', shoulders: BOTH, peekText: 'Ultron has a quick hello' })
+  await expect(page.locator('#peek-line')).toHaveText('Ultron has a quick hello · click')
+  await expect(page.locator('#count')).toHaveText('1')
+  await expect(page.locator('#panel')).toBeHidden()
+})

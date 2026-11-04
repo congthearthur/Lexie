@@ -5,9 +5,9 @@ import { expect, test, type Page } from '@playwright/test'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const settingsUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'index.html')).href
 
-const appState = (awarenessChoice: string) => ({
+const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   platform: 'macos',
-  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice },
+  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen },
   keySource: 'keychain',
   secureStorageAvailable: true,
   month: '2026-11',
@@ -15,7 +15,7 @@ const appState = (awarenessChoice: string) => ({
   permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted' },
 })
 
-async function openSettings(page: Page, view: Record<string, unknown>, choice = 'unset'): Promise<void> {
+async function openSettings(page: Page, view: Record<string, unknown>, choice = 'unset', noticeSeen = false): Promise<void> {
   await page.addInitScript(
     ({ view, choice, state }) => {
       const w = window as unknown as Record<string, unknown>
@@ -36,7 +36,7 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
       }
       void choice
     },
-    { view, choice, state: appState(choice) },
+    { view, choice, state: appState(choice, noticeSeen) },
   )
   await page.goto(settingsUrl)
 }
@@ -113,4 +113,26 @@ test('the debug list shows the title and the reason separately', async ({ page }
   await expect(item.locator('.debug-reason')).toHaveText('A long French PDF is open')
   await expect(item.locator('.debug-meta')).toContainText('Preview')
   await expect(item).not.toContainText('(A long French')
+})
+
+
+test('the switch follows the first hello: off until it has been shown, then on, and an explicit choice always wins', async ({ page }) => {
+  const cases: [string, boolean, boolean][] = [
+    ['unset', false, false],
+    ['unset', true, true],
+    ['on', false, true],
+    ['off', true, false],
+  ]
+  for (const [choice, seen, checked] of cases) {
+    await openSettings(page, { on: checked, paused: false, debug: false, stats }, choice, seen)
+    if (checked) await expect(page.locator('#awareness-toggle')).toBeChecked()
+    else await expect(page.locator('#awareness-toggle')).not.toBeChecked()
+  }
+})
+
+test('the hint tells people he says hello first and is on after that, not "off by default"', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  const hint = await page.locator('#awareness-toggle').locator('xpath=ancestor::section').locator('.panel-hint').first().innerText()
+  expect(hint).toMatch(/says hello first/i)
+  expect(hint).not.toMatch(/off by default/i)
 })
