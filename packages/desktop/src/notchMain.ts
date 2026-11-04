@@ -41,10 +41,13 @@ export interface NotchMain {
   readonly dispose: () => void
 }
 
+const IS_MAC = process.platform === 'darwin'
+
 /** A non-activating panel at the top of the screen: it never takes focus or activates Ultron. */
 function createNotchWindow(): BrowserWindow {
   const window = new BrowserWindow({
-    type: 'panel',
+    // a non-activating panel is a macOS thing; elsewhere it is a plain frameless, non-focusable window
+    ...(IS_MAC ? { type: 'panel' as const } : {}),
     width: 38,
     height: 32,
     show: false,
@@ -72,8 +75,9 @@ function createNotchWindow(): BrowserWindow {
   })
   hardenWindow(window)
   window.setContentProtection(true) // stays out of screenshots and recordings
-  window.setAlwaysOnTop(true, 'pop-up-menu') // above the menu bar
-  window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  window.setAlwaysOnTop(true, IS_MAC ? 'pop-up-menu' : 'screen-saver') // above the menu bar
+  if (IS_MAC) window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
+  else window.setVisibleOnAllWorkspaces(true)
   return window
 }
 

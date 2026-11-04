@@ -39,6 +39,7 @@ function entryText(record: Record<string, unknown>): string | undefined {
       return record.outcome === 'suggested' && kind ? `Suggested ${kind}` : undefined
     }
     case 'ask':
+      if (record.purpose === 'revise') return undefined // rewriting a draft is not a question; its cost still counts
       if (record.outcome === 'done') return 'Answered a question'
       return record.outcome === 'blocked' ? 'Stopped by the spending cap' : undefined
     case 'approval':
@@ -72,4 +73,18 @@ export function summariseDay(lines: readonly string[], now: number): DaySummary 
   }
   entries.sort((a, b) => b.at - a.at)
   return { entries: entries.slice(0, MAX_DAY_ENTRIES), spentUsd }
+}
+
+/** What the Home view gets: today's summary and when the user's pause ends. An unreadable audit file is an empty day, never a crash. */
+export function buildDayReply(
+  readLines: () => readonly string[],
+  now: number,
+  pausedUntil: number | undefined,
+): DaySummary & { readonly pausedUntil: number | null } {
+  try {
+    return { ...summariseDay(readLines(), now), pausedUntil: pausedUntil ?? null }
+  } catch (error) {
+    console.error('[ultron] Could not read the audit file', error instanceof Error ? error.name : 'unknown')
+    return { entries: [], spentUsd: 0, pausedUntil: pausedUntil ?? null }
+  }
 }

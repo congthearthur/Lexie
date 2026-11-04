@@ -509,6 +509,7 @@ describe('poking him', () => {
     const { controller, window, advance } = setup()
     advance(5000)
     controller.update()
+    controller.surfaceEvent({ type: 'click' })
     controller.poke()
     expect(window.sent.at(-1)?.expression).toBe('angry')
     advance(2499)
@@ -521,13 +522,22 @@ describe('poking him', () => {
     const { controller, window, state } = setup()
     state.judging = true
     controller.update()
+    controller.surfaceEvent({ type: 'click' })
     controller.poke()
     expect(window.sent.at(-1)?.expression).toBe('thinking')
+  })
+
+  test('a poke while he is only resting or peeking does nothing (only the open panel can poke him)', () => {
+    const { controller, window } = setup()
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('auto')
   })
 
   test('a poke while paused does nothing', () => {
     const { controller, window } = setup({ paused: true })
     controller.update()
+    controller.surfaceEvent({ type: 'click' })
     controller.poke()
     expect(window.sent.at(-1)?.expression).toBe('auto')
   })
@@ -536,6 +546,7 @@ describe('poking him', () => {
     const { controller, window, advance } = setup()
     advance(5000)
     controller.update()
+    controller.surfaceEvent({ type: 'click' })
     controller.poke()
     advance(2000)
     controller.poke()

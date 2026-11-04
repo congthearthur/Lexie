@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { summariseDay } from '../src/chat/daySummary'
+import { buildDayReply, summariseDay } from '../src/chat/daySummary'
 import { formatAuditLine, type AuditEntry } from '../src/store/audit'
 
 const at = (day: number, hour: number, minute = 0): Date => new Date(2026, 10, day, hour, minute)
@@ -82,5 +82,47 @@ describe('summariseDay', () => {
     const summary = summariseDay(lines, NOW)
     expect(summary.entries).toHaveLength(30)
     expect(summary.entries[0]?.at).toBe(at(5, 6, 49).getTime())
+  })
+})
+
+describe('a revision of a draft', () => {
+  test('is not shown as a question he answered, but its cost still counts', () => {
+    const summary = summariseDay(
+      [
+        line({ type: 'ask', id: 'r', modelId: 'm', outcome: 'done', purpose: 'revise', costUsd: 0.003 }, at(5, 9)),
+        line({ type: 'ask', id: 'q', modelId: 'm', outcome: 'done', costUsd: 0.02 }, at(5, 10)),
+      ],
+      NOW,
+    )
+    expect(summary.entries.map((e) => e.text)).toEqual(['Answered a question'])
+    expect(summary.spentUsd).toBeCloseTo(0.023, 6)
+  })
+})
+
+describe('buildDayReply', () => {
+  test('is the summary plus when the pause ends', () => {
+    const lines = [line({ type: 'ask', id: 'q', modelId: 'm', outcome: 'done', costUsd: 0.01 }, at(5, 10))]
+    expect(buildDayReply(() => lines, NOW, 123)).toMatchObject({ spentUsd: 0.01, pausedUntil: 123 })
+    expect(buildDayReply(() => lines, NOW, undefined).pausedUntil).toBeNull()
+  })
+
+  test('an audit file that cannot be read gives an empty day, and logs only the error name', () => {
+    const errors: unknown[][] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => errors.push(args)
+    try {
+      const reply = buildDayReply(
+        () => {
+          throw Object.assign(new Error('EACCES: /Users/someone/audit.jsonl'), { name: 'Error' })
+        },
+        NOW,
+        undefined,
+      )
+      expect(reply).toEqual({ entries: [], spentUsd: 0, pausedUntil: null })
+    } finally {
+      console.error = original
+    }
+    expect(JSON.stringify(errors)).not.toContain('someone')
+    expect(errors).toHaveLength(1)
   })
 })

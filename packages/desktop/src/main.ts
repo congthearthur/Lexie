@@ -12,7 +12,7 @@ import { createSampleProposal } from './approval/sample'
 import { createAskService } from './ask/service'
 import { createSuggestionChat } from './chat/suggestions'
 import { createApprovalThread } from './chat/approvalThread'
-import { summariseDay } from './chat/daySummary'
+import { buildDayReply } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
@@ -220,10 +220,12 @@ app.whenReady().then(async () => {
       chat,
       approvals,
       home: {
-        day: () => ({
-          ...summariseDay(readTailLines(path.join(app.getPath('userData'), AUDIT_FILE), AUDIT_TAIL_BYTES), Date.now()),
-          pausedUntil: awarenessMain.userPausedUntil() ?? null,
-        }),
+        day: () =>
+          buildDayReply(
+            () => readTailLines(path.join(app.getPath('userData'), AUDIT_FILE), AUDIT_TAIL_BYTES),
+            Date.now(),
+            awarenessMain.userPausedUntil(),
+          ),
         pause: awarenessMain.pause,
         resume: awarenessMain.resume,
         openSettings: openMainWindow,

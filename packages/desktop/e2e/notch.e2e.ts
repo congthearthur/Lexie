@@ -52,6 +52,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       approvalEvent: (id: string, event: unknown) => (w.__calls as { approvals: unknown[] }).approvals.push([id, event]),
       getDay: async () => {
         ;(w.__calls as { days: number }).days += 1
+        if (w.__dayFails) throw new Error('read failed')
         return (w.__day as unknown) ?? { entries: [], spentUsd: 0, pausedUntil: null }
       },
       poke: () => ((w.__calls as { pokes: number }).pokes += 1),
@@ -819,6 +820,20 @@ test('home: an empty day says so', async ({ page }) => {
   await openHome(page, { entries: [], spentUsd: 0, pausedUntil: null })
   await expect(page.locator('#day-empty')).toBeVisible()
   await expect(page.locator('#day-spent')).toHaveText('Spent today: $0.00')
+})
+
+test('home: when today cannot be read it says so instead of staying silent or stale', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await page.evaluate(() => ((window as unknown as { __dayFails: boolean }).__dayFails = true))
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  const errors: string[] = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  await page.locator('#home').click()
+  await expect(page.locator('#day-empty')).toHaveText("Couldn't read today's activity.")
+  expect(errors).toEqual([])
+  await page.evaluate(() => ((window as unknown as { __dayFails: boolean }).__dayFails = false))
+  await page.locator('.pause-option').first().click()
+  await expect(page.locator('#day-empty')).toHaveText('Nothing yet today.')
 })
 
 test('home: Home again goes back to the chat, and closing the panel does too', async ({ page }) => {

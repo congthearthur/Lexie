@@ -54,6 +54,7 @@ export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
       id: crypto.randomUUID(),
       modelId,
       outcome: result.ok ? 'done' : 'error',
+      purpose: 'revise',
       ...(result.costUsd === undefined ? {} : { costUsd: result.costUsd }),
     })
     return result.ok ? { ok: true, text: result.text } : { ok: false, reason: result.reason }

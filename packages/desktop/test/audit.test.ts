@@ -20,6 +20,12 @@ describe('formatAuditLine', () => {
     })
   })
 
+  test('a revision of a draft is marked as one, and nothing else is added', () => {
+    const line = formatAuditLine({ type: 'ask', id: 'r1', modelId: 'm', outcome: 'done', purpose: 'revise', costUsd: 0.001 }, now)
+    expect(JSON.parse(line)).toMatchObject({ type: 'ask', purpose: 'revise', costUsd: 0.001 })
+    expect(JSON.parse(formatAuditLine({ type: 'ask', id: 'q', modelId: 'm', outcome: 'done' }, now))).not.toHaveProperty('purpose')
+  })
+
   test('never includes content fields, even if a caller passes them', () => {
     const line = formatAuditLine(
       { type: 'ask', id: 'q1', modelId: 'm', outcome: 'done', text: 'my secret question' } as never,

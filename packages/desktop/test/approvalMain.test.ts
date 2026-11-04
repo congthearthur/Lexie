@@ -97,7 +97,7 @@ describe('registerApproval', () => {
     const reply = await approvals.revise({ id: 'p1', message: 'Hi Marie, long long draft.', tone: 'shorter' })
     expect(reply).toEqual({ ok: true, text: 'Shorter draft.' })
     expect(audit).toHaveLength(1)
-    expect(audit[0]).toMatchObject({ type: 'ask', outcome: 'done' })
+    expect(audit[0]).toMatchObject({ type: 'ask', outcome: 'done', purpose: 'revise' })
     expect(JSON.stringify(audit)).not.toContain('Marie')
   })
 

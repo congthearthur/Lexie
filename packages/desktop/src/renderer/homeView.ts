@@ -51,8 +51,20 @@ export function mountHome(bridge: NotchBridge): Home {
     resume.hidden = day.pausedUntil === null
   }
 
+  const NOTHING_YET = 'Nothing yet today.'
+  const UNREADABLE = "Couldn't read today's activity."
+
   async function refresh(): Promise<void> {
-    render(await bridge.getDay())
+    try {
+      empty.textContent = NOTHING_YET
+      render(await bridge.getDay())
+    } catch {
+      // never leave a stale list that looks current
+      list.replaceChildren()
+      empty.textContent = UNREADABLE
+      empty.hidden = false
+      spent.textContent = ''
+    }
   }
 
   function setOpen(next: boolean): void {

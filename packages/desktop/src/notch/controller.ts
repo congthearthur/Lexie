@@ -330,7 +330,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     update,
     surfaceEvent,
     poke() {
-      if (mode === 'paused') return
+      if (mode === 'paused' || surfaceState.surface !== 'open') return // only the open panel can poke him
       pokedAt = deps.now()
       later(CAPPED_ANGRY_MS)
       update()
