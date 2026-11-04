@@ -1,0 +1,243 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap');
+.ch { font-family:-apple-system,'SF Pro Text','Inter',system-ui,sans-serif; }
+.ch * { box-sizing:border-box; }
+.ch .desk { position:relative; height:560px; border-radius:14px; overflow:hidden; background:linear-gradient(170deg,#cfe3f2,#b9d4ea); box-shadow:0 10px 30px -14px #0006; }
+.ch .bar { position:absolute; top:0; left:0; right:0; height:33px; background:#ffffffc4; display:flex; align-items:center; gap:18px; padding:0 18px; font-size:13px; color:#111; }
+.ch .bar .r { margin-left:auto; display:flex; gap:14px; opacity:.6; }
+.ch .win { position:absolute; left:4%; right:4%; top:44px; bottom:24px; background:#fff; border-radius:12px; box-shadow:0 10px 30px -12px #0004; padding:40px 5%; display:grid; gap:12px; align-content:start; }
+.ch .win b { height:9px; background:#e3e3e8; border-radius:5px; display:block; }
+/* the panel: grows out of the notch, black at the top so the camera disappears into it */
+.ch .panel { position:absolute; top:0; left:50%; transform:translateX(-50%); width:400px; height:430px; z-index:3;
+  background:linear-gradient(180deg,#000 0,#0b0b0b 80px,#2a2a2a 60%,#444 100%);
+  border-radius:0 0 30px 30px; box-shadow:0 26px 50px -20px #000b; color:#f2f2f2; overflow:hidden; }
+.ch .icons { z-index:3; position:absolute; top:24px; left:16px; right:16px; display:flex; align-items:center; }
+.ch .icons svg { width:22px; height:22px; fill:none; stroke:#e9e9e9; stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.ch .icons .l { display:flex; gap:22px; } .ch .icons .rr { margin-left:auto; display:flex; gap:18px; }
+.ch .icons .dim svg { stroke:#8b8b8b; }
+.ch .who { position:absolute; top:10px; z-index:3; left:50%; transform:translateX(-50%); display:grid; justify-items:center; z-index:2; }
+.ch .who .disc { width:96px; height:62px; display:grid; place-items:center; }
+.ch .who .disc svg { width:96px; height:55px; }
+.ch .who .tag { margin-top:-2px; background:#1a1a1a; border:1px solid #2d2d2d; border-radius:999px; font-size:12.5px; padding:3px 12px; color:#e8e8e8; }
+.ch .thread { position:absolute; overflow:hidden; top:108px; left:10px; right:10px; bottom:70px; display:flex; flex-direction:column; gap:8px; justify-content:flex-end; font-size:13.5px; line-height:1.42; }
+.ch .fade { position:absolute; top:100px; left:0; right:0; height:36px; background:linear-gradient(#0d0d0d,#0d0d0d00); z-index:2; pointer-events:none; }
+.ch .them { align-self:flex-start; max-width:72%; background:#262626e6; border-radius:18px; padding:9px 13px; }
+.ch .them ul { margin:4px 0 4px 2px; padding-left:12px; }
+.ch .me { align-self:flex-end; background:#fff; color:#111; border-radius:999px; padding:7px 14px; font-weight:500; }
+.ch .stamp { align-self:center; font-size:11px; color:#a5a5a5; margin:2px 0; }
+.ch .read { align-self:flex-end; font-size:10.5px; color:#a5a5a5; margin:-4px 4px 0; }
+.ch .chips { align-self:flex-start; display:flex; gap:6px; flex-wrap:wrap; margin-top:-2px; }
+.ch .chip { font-size:12.5px; border:1px solid #4a4a4a; background:#1b1b1b; color:#eee; border-radius:999px; padding:5px 12px; }
+.ch .chip.go { background:#e0553f; border-color:#e0553f; color:#fff; font-weight:600; }
+.ch .ask { position:absolute; left:12px; right:12px; bottom:14px; height:44px; border-radius:999px; background:#0d0d0d; border:1px solid #2a2a2a; display:flex; align-items:center; gap:10px; padding:0 6px 0 12px; color:#8a8a8a; font-size:14px; }
+.ch .ask .plus { width:22px; height:22px; border-radius:50%; border:1.6px solid #9a9a9a; display:grid; place-items:center; color:#bbb; font-size:16px; line-height:1; }
+.ch .ask .mic { margin-left:auto; width:32px; height:32px; border-radius:50%; background:#fff; display:grid; place-items:center; }
+.ch .ask .mic svg { width:15px; height:15px; fill:#111; }
+/* the shoulders: the black flares out into the top edge of the screen with an inward curve, like the real notch */
+.ch .shoulder { position:absolute; top:0; width:16px; height:16px; z-index:3; }
+.ch .shoulder.l { left:calc(50% - 200px - 16px); background:radial-gradient(circle at 0 100%, transparent 15.5px, #000 16px); }
+.ch .shoulder.r { left:calc(50% + 200px); background:radial-gradient(circle at 100% 100%, transparent 15.5px, #000 16px); }
+.ch .note { font-size:12.5px; color:#8a6f63; margin:10px 2px 0; line-height:1.55; }
+</style>
+
+<svg class="mascot-sheet" width="0" height="0" aria-hidden="true">
+  <defs>
+    <linearGradient id="metal" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eceef3"/><stop offset=".4" stop-color="#a3a5b2"/><stop offset="1" stop-color="#585a6e"/>
+    </linearGradient>
+    <linearGradient id="metalV" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d9dbe2"/><stop offset=".5" stop-color="#8d8fa0"/><stop offset="1" stop-color="#4a4b5c"/>
+    </linearGradient>
+    <linearGradient id="dark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7d7e8c"/><stop offset="1" stop-color="#2f303b"/>
+    </linearGradient>
+    <linearGradient id="recess" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#40202c"/><stop offset="1" stop-color="#170b13"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="1.5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+
+    <!-- swept blade-ear (left); right is mirrored -->
+    <g id="p-ear" stroke="#1d1a26" stroke-width="1.5" stroke-linejoin="miter" stroke-miterlimit="8" stroke-linecap="round">
+      <path d="M20 20 C2 18 -14 28 -16 44 C-17 56 -6 64 22 67 C8 58 3 52 3 44 C3 37 9 33 20 33 Z" fill="url(#metalV)"/>
+      <path d="M19 24 C5 23 -9 31 -11 44 C-12 54 -3 60 14 63" fill="none" stroke="#1d1a26" stroke-width="1.1"/>
+      <path d="M18 21 C4 20 -11 29 -14 43" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M17 37 C10 38 6 41 6 45" fill="none" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M20 65 C8 58 3 52 3 44" fill="none" stroke="#ff5a5a" stroke-width="1.3" filter="url(#glow)"/>
+    </g>
+
+    <!-- legs: thigh, knee, shin and boot -->
+    <g id="p-leg" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M31 132 L49 132 L48 145 L30 145 Z" fill="url(#metal)"/>
+      <path d="M33 135 L44 135" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>
+      <path d="M46 136 L46.5 143" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+      <path d="M29 144 L49 144 L47 152 L32 152 Z" fill="url(#dark)"/>
+      <circle cx="39" cy="148" r="2.2" fill="#9b9ca8"/>
+      <path d="M32 152 L47 152 L49 158 L55 164 L23 164 L28 158 Z" fill="url(#metalV)"/>
+      <path d="M26 164 H54" stroke="#1d1a26" stroke-width="2"/>
+      <path d="M38 155 L40 161" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+    </g>
+
+    <!-- torso, belt, hips, legs -->
+    <g id="p-body" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#p-leg"/>
+      <use href="#p-leg" transform="translate(100 0) scale(-1 1)"/>
+      <path d="M31 120 L69 120 L71 134 L29 134 Z" fill="url(#metal)"/>
+      <path d="M34 108 L66 108 L64 114 L36 114 Z" fill="url(#dark)"/>
+      <path d="M36 114 L64 114 L62 120 L38 120 Z" fill="url(#dark)"/>
+      <path d="M40 111 H60 M41 117 H59" stroke="#9b9ca8" stroke-width="1"/>
+      <path d="M44 119 L56 119 L54 129 L46 129 Z" fill="url(#metalV)"/>
+      <path d="M50 121 V127" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+      <rect x="42" y="66" width="16" height="10" rx="2" fill="url(#dark)"/>
+      <path d="M46 67 V75 M50 67 V75 M54 67 V75" stroke="#1d1a26" stroke-width=".8"/>
+      <path d="M26 78 Q50 70 74 78 L79 100 L66 110 L34 110 L21 100 Z" fill="url(#metalV)"/>
+      <path d="M27 79 L48 80 L47 97 L33 99 L25 90 Z" fill="url(#metal)"/>
+      <path d="M73 79 L52 80 L53 97 L67 99 L75 90 Z" fill="url(#metal)"/>
+      <path d="M29 81 Q38 79 46 81" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>
+      <path d="M71 81 Q62 79 54 81" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.2"/>
+      <path d="M44 82 L56 82 L58 103 L50 112 L42 103 Z" fill="url(#recess)"/>
+      <path d="M47 84 L53 84 L52.5 92 L47.5 92 Z" class="core" fill="#ff5a5a" stroke="none" filter="url(#glow)"/>
+      <path d="M43.5 93 L50 97 L56.5 93 M43.5 98 L50 102 L56.5 98 M45 103 L50 107 L55 103" fill="none" stroke="#f1b8a8" stroke-width="1.3"/>
+      <path d="M30 85 L41 89" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+      <path d="M70 85 L59 89" stroke="#ff5a5a" stroke-width="2" filter="url(#glow)"/>
+    </g>
+
+    <!-- one arm incl. layered shoulder pad, pivot (20,82) -->
+    <g id="p-arm" stroke="#1d1a26" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round">
+      <path d="M6 96 L4 109 L23 111 L25 96 Z" fill="url(#dark)"/>
+      <path d="M6 101 L24 102" stroke="#ff5a5a" stroke-width="1.6" filter="url(#glow)"/>
+      <circle cx="13" cy="109" r="4.4" fill="url(#metal)"/>
+      <path d="M13 105 V109" stroke="#1d1a26" stroke-width="1.2"/>
+      <path d="M2 110 L-3 129 L7 138 L25 133 L26 112 Z" fill="url(#metalV)"/>
+      <path d="M4 114 L1 126" stroke="#ff5a5a" stroke-width="1.8" filter="url(#glow)"/>
+      <path d="M8 113 L22 115" stroke="#fff" stroke-opacity=".7" stroke-width="1"/>
+      <path d="M-3 129 L-5 141 Q8 150 25 141 L25 133 Z" fill="url(#dark)"/>
+      <path d="M4 136 V143 M11 138 V146 M18 137 V144" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M26 78 L10 74 L-2 84 L-1 98 L25 97 Z" fill="url(#metalV)"/>
+      <path d="M24 79 L11 76 L2 85 L24 86 Z" fill="url(#metal)"/>
+      <path d="M4 84 Q2 90 3 95" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3"/>
+      <circle cx="9" cy="91" r="2.8" fill="#ff5a5a" filter="url(#glow)" stroke="none"/>
+    </g>
+
+    <!-- head -->
+    <g id="p-head" stroke="#1d1a26" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round">
+      <use href="#p-ear"/>
+      <use href="#p-ear" transform="translate(100 0) scale(-1 1)"/>
+      <path d="M50 0 C74 0 88 14 88 34 L88 46 C88 60 72 71 50 71 C28 71 12 60 12 46 L12 34 C12 14 26 0 50 0 Z" fill="url(#metal)"/>
+      <ellipse cx="33" cy="12" rx="11" ry="5.5" transform="rotate(-28 33 12)" fill="#fff" fill-opacity=".6" stroke="none"/>
+      <path d="M40 2 C34 14 37 25 47 33" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M60 2 C66 14 63 25 53 33" fill="none" stroke="#fff" stroke-opacity=".9" stroke-width="1.8"/>
+      <path d="M44 3 C40 13 42 22 50 28 C58 22 60 13 56 3" fill="none" stroke="#ff5a5a" stroke-width="1.2" filter="url(#glow)"/>
+      <path d="M14 30 C18 20 24 12 33 6 M86 30 C82 20 76 12 67 6" fill="none" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M13 38 L46 28 L50 34 L54 28 L87 38 L85 45 L50 40 L15 45 Z" fill="url(#dark)"/>
+      <path d="M18 42 L46 38 L50 42 L54 38 L82 42 L80 56 L66 67 L50 63 L34 67 L20 56 Z" fill="url(#recess)"/>
+      <path d="M22 54 L36 60 L33 49 Z" fill="#ff5a5a" opacity=".9" filter="url(#glow)" stroke="none"/>
+      <path d="M78 54 L64 60 L67 49 Z" fill="#ff5a5a" opacity=".9" filter="url(#glow)" stroke="none"/>
+      <path d="M34 64 L50 72 L66 64 L62 59 L50 66 L38 59 Z" fill="#8e1a22"/>
+      <path d="M41 62 L59 62 L57 78 L43 78 Z" fill="url(#metalV)"/>
+      <path d="M43 67 H57 M44 72 H56" stroke="#1d1a26" stroke-width="1"/>
+      <path d="M42 63 H58" stroke="#fff" stroke-opacity=".8" stroke-width="1"/>
+    </g>
+  </defs>
+</svg>
+<svg class="mascot-sheet" width="0" height="0" aria-hidden="true">
+  <defs>
+    <!-- moods: body + arms (pose) + head + eyes. Eyes sit in the recess at (35,48) and (65,48) -->
+    <symbol id="m-ask" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(4 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(40 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)">
+        <g transform="rotate(10 35 49)"><ellipse cx="35" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="35" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="35" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+        <g transform="rotate(-10 65 49)"><ellipse cx="65" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="65" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="65" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+      </g>
+      <path d="M22 43 L46 46.5 M78 43 L54 46.5" stroke="#1d1a26" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="32" cy="46.8" r="1.5" fill="#fff"/><circle cx="62" cy="46.8" r="1.5" fill="#fff"/>
+    </symbol>
+
+    <symbol id="m-worried" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(14 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(14 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)">
+        <g transform="rotate(-14 35 50)"><ellipse cx="35" cy="50" rx="7.2" ry="5" fill="#5a2410"/><ellipse cx="35" cy="50" rx="7.2" ry="5" fill="none" stroke="#ff9a5e" stroke-width="2"/><ellipse cx="35" cy="50" rx="3.4" ry="2.6" fill="#ffd0a0"/></g>
+        <g transform="rotate(14 65 50)"><ellipse cx="65" cy="50" rx="7.2" ry="5" fill="#5a2410"/><ellipse cx="65" cy="50" rx="7.2" ry="5" fill="none" stroke="#ff9a5e" stroke-width="2"/><ellipse cx="65" cy="50" rx="3.4" ry="2.6" fill="#ffd0a0"/></g>
+      </g>
+      <path d="M22 47 L46 42 M78 47 L54 42" stroke="#1d1a26" stroke-width="3.2" stroke-linecap="round"/>
+    </symbol>
+
+    <symbol id="m-work" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(-6 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(-6 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)" stroke="#ff6b78" stroke-width="3.6" stroke-linecap="round">
+        <path d="M26 49 H44"/><path d="M56 49 H74"/>
+      </g>
+      <path d="M30 54 H40 M60 54 H70" stroke="#ff5a5a" stroke-width="1.4" stroke-linecap="round" opacity=".7"/>
+    </symbol>
+
+    <symbol id="m-happy" viewBox="-50 -4 200 170">
+      <use href="#p-body"/>
+      <use href="#p-arm" transform="rotate(50 20 82)"/>
+      <use href="#p-arm" transform="translate(100 0) scale(-1 1) rotate(50 20 82)"/>
+      <use href="#p-head"/>
+      <g filter="url(#glow)" fill="none" stroke="#ff7b86" stroke-width="3.8" stroke-linecap="round">
+        <path d="M27 54 Q35 41 43 54"/><path d="M57 54 Q65 41 73 54"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+<svg class="mascot-sheet" width="0" height="0" aria-hidden="true" style="position:absolute"><defs><symbol id="head-ask" viewBox="-22 -2 144 82"><use href="#p-head"/>
+      <g filter="url(#glow)">
+        <g transform="rotate(10 35 49)"><ellipse cx="35" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="35" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="35" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+        <g transform="rotate(-10 65 49)"><ellipse cx="65" cy="49" rx="9" ry="6" fill="#6b1420"/><ellipse cx="65" cy="49" rx="9" ry="6" fill="none" stroke="#ff5a5a" stroke-width="2"/><ellipse cx="65" cy="49" rx="4.4" ry="3.2" fill="#ff8a8a"/></g>
+      </g>
+      <path d="M22 43 L46 46.5 M78 43 L54 46.5" stroke="#1d1a26" stroke-width="3.2" stroke-linecap="round"/>
+      <circle cx="32" cy="46.8" r="1.5" fill="#fff"/><circle cx="62" cy="46.8" r="1.5" fill="#fff"/>
+    </symbol></defs></svg>
+
+<div class="ch">
+<h2>The open notch, like your screenshot</h2>
+<p class="subtitle">Same shape, layout and greys as the screenshot, with Ultron's head and name. His suggestion buttons sit under his message as chips; what you press shows as your white reply.</p>
+
+<div class="desk">
+  <div class="bar"><b></b><b>Preview</b><span>File</span><span>Edit</span><span>View</span><span>Window</span><span class="r"><span>✦</span><span>◐</span><span>wifi</span><span>Wed Nov 4 11:40</span></span></div>
+  <div class="win"><b style="width:60%"></b><b style="width:92%"></b><b style="width:84%"></b><b style="width:90%"></b><b style="width:70%"></b><b style="width:88%"></b></div>
+
+  <div class="shoulder l"></div><div class="shoulder r"></div>
+  <div class="panel">
+    <div class="icons">
+      <span class="l">
+        <svg viewBox="0 0 24 24" aria-label="Home"><path d="M4 11 L12 4 L20 11 V20 H14.5 V14.5 H9.5 V20 H4 Z"/></svg>
+        <svg viewBox="0 0 24 24" aria-label="Suggestions"><path d="M5 5 H19 A1.5 1.5 0 0 1 20.5 6.5 V15 A1.5 1.5 0 0 1 19 16.5 H10 L6 20 V16.5 H5 A1.5 1.5 0 0 1 3.5 15 V6.5 A1.5 1.5 0 0 1 5 5 Z"/><path d="M13 7.5 L10 11.5 H13.5 L11 14.5"/></svg>
+      </span>
+      <span class="rr">
+        <span class="dim"><svg viewBox="0 0 24 24" aria-label="Voice (later)"><path d="M5 10 V14 M9 7 V17 M13 4 V20 M17 8 V16 M21 11 V13"/></svg></span>
+        <svg viewBox="0 0 24 24" aria-label="Pin open"><path d="M14 4 L20 10 L17 11 L13.5 14.5 L13 19 L5 11 L9.5 10.5 L13 7 Z M9 15 L4 20"/></svg>
+      </span>
+    </div>
+    <div class="who"><div class="disc"><svg viewBox="0 0 144 82"><use href="#head-ask" width="144" height="82"/></svg></div><span class="tag">Ultron</span></div>
+
+    <div class="fade"></div>
+    <div class="thread">
+      <div class="them">You've been on this 14-page report for a while. Want me to summarise it?</div>
+      <div class="me">Why?</div>
+      <div class="read">Read 9:41 AM</div>
+      <div class="them">You've stayed on the same long document for over 6 minutes and scrolled slowly, which usually means careful reading.</div>
+      <div class="stamp">Today 9:42 AM</div>
+      <div class="me">Summarise</div>
+      <div class="them">Here's the short version:
+        <ul><li>Revenue up 12% on the quarter</li><li>Two hires delayed to January</li><li>Decision needed on the new office by Friday</li></ul>
+        Want me to keep an eye on that Friday decision?</div>
+      <div class="chips"><span class="chip go">Yes, remind me</span><span class="chip">Not now</span><span class="chip">Why?</span></div>
+    </div>
+
+    <div class="ask"><span class="plus">+</span>Message Ultron<span class="mic"><svg viewBox="0 0 24 24"><path d="M12 3 A3 3 0 0 1 15 6 V12 A3 3 0 0 1 9 12 V6 A3 3 0 0 1 12 3 Z M6 11 A6 6 0 0 0 18 11 M12 17 V21" stroke="#111" stroke-width="2" fill="none" stroke-linecap="round"/></svg></span></div>
+  </div>
+</div>
+<p class="note">Top left: Home (your day, What I did today) and Suggestions. Top right: voice (greyed, later) and Pin (keeps it open while you work). The head pokes down from the notch exactly as in your screenshot and keeps all his expressions and his gaze. Click outside or press Esc to fold it back into the ear.</p>
+</div>
