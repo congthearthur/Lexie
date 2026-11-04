@@ -106,7 +106,8 @@ function schedulePulse(): void {
 }
 
 const systemReducedMotion = (): boolean => reducedMotion.matches
-const isCalm = (view: NotchView): boolean => (view.mode === 'ember' || view.mode === 'paused') && view.surface === 'rest'
+/** Only paused is calm; every other state he is fully alive (blinks, glances, moods, following the pointer). */
+const isCalm = (view: NotchView): boolean => view.mode === 'paused' && view.surface === 'rest'
 
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
@@ -127,7 +128,6 @@ function render(view: NotchView): void {
     driven = view.expression
     face.drive(view.expression)
   }
-  // with nothing waiting he only blinks (cheap); with a suggestion, a peek or the panel he is fully alive
   face.setReducedMotion(systemReducedMotion() || isCalm(view))
   if (mode !== 'hidden' || isOpen) face.start()
   else face.stop()

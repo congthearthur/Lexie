@@ -207,12 +207,8 @@ describe('the page', () => {
 })
 
 describe('pointer following', () => {
-  test('samples the pointer only in pill mode and sends only changes', () => {
-    const { controller, window, state, advance, moveCursor } = setup()
-    controller.update()
-    advance(500)
-    expect(window.pointers).toHaveLength(0)
-    state.count = 1
+  test('follows the pointer whenever he is on screen, and sends only changes', () => {
+    const { controller, window, advance, moveCursor } = setup()
     controller.update()
     advance(POINTER_SAMPLE_MS)
     expect(window.pointers).toHaveLength(1)
@@ -226,11 +222,18 @@ describe('pointer following', () => {
     expect(Math.abs(last.dx)).toBeLessThanOrEqual(1)
   })
 
-  test('stops sampling when the pill goes away', () => {
+  test('does not follow the pointer while paused', () => {
+    const { controller, window, advance } = setup({ paused: true })
+    controller.update()
+    advance(2000)
+    expect(window.pointers).toHaveLength(0)
+  })
+
+  test('stops following when awareness turns off', () => {
     const { controller, window, state, advance, moveCursor } = setup({ count: 1 })
     controller.update()
     advance(POINTER_SAMPLE_MS)
-    state.count = 0
+    state.on = false
     controller.update()
     const count = window.pointers.length
     moveCursor(10, 10)

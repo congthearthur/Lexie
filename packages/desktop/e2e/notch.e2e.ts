@@ -107,7 +107,7 @@ test('tells the app it is ready once', async ({ page }) => {
   expect((await calls(page)).ready).toBe(1)
 })
 
-test('ember: his head on the left, the dot on the right, both outside the camera, and he only blinks', async ({ page }) => {
+test('ember: his head on the left, the dot on the right, both outside the camera, and he is alive', async ({ page }) => {
   await openNotch(page, EMBER)
   await emit(page, 'ember', { cutout: EMBER.cutout })
   await expect(page.locator('#ember')).toBeVisible()
@@ -118,9 +118,33 @@ test('ember: his head on the left, the dot on the right, both outside the camera
   expect(dot.right).toBeLessThanOrEqual(EMBER.width)
   expect((await box(page, '#face')).right).toBeLessThanOrEqual(EMBER.cutout.left)
   const before = await frames(page)
-  await page.clock.runFor(3000)
-  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
+  await page.clock.runFor(1000)
+  const ran = (await frames(page)) - before
+  expect(ran).toBeGreaterThan(10) // he moves continuously, capped at 30 drawings a second
+  expect(ran).toBeLessThanOrEqual(64)
   expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
+})
+
+test('ember: his eyes follow the pointer too', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'ember', { cutout: EMBER.cutout })
+  await page.evaluate(() => (window as unknown as { __emitPointer: (o: unknown) => void }).__emitPointer({ dx: 1, dy: 0 }))
+  await page.clock.runFor(600)
+  const gaze = await page.evaluate(() => document.querySelector('#face [data-part="gaze"]')!.getAttribute('transform'))
+  expect(gaze).not.toBe('translate(0.00 0.00)')
+})
+
+test('every resting shape has a round bottom-left and bottom-right corner, like the real notch', async ({ page }) => {
+  await openNotch(page, EMBER)
+  for (const mode of ['ember', 'paused', 'pill'] as const) {
+    await emit(page, mode, { cutout: EMBER.cutout, count: mode === 'pill' ? 2 : 0 })
+    const radii = await page.evaluate(() => {
+      const style = getComputedStyle(document.querySelector('#shape')!)
+      return [style.borderBottomLeftRadius, style.borderBottomRightRadius]
+    })
+    expect(radii[0], mode).toBe(radii[1])
+    expect(parseFloat(radii[0]!), mode).toBeGreaterThanOrEqual(14)
+  }
 })
 
 test('paused: the head and the dot are dim', async ({ page }) => {
@@ -170,15 +194,12 @@ test('pill: head in the left wing, count in the right wing, and he moves', async
   expect(ran).toBeLessThanOrEqual(64) // requestAnimationFrame fires at 60 Hz (60-63 per second depending on alignment); drawing is capped at 30 fps
 })
 
-test('leaving the pill calms him down to blinks only', async ({ page }) => {
-  await openNotch(page, PILL)
-  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
-  await page.clock.runFor(500)
-  await emit(page, 'ember', { cutout: EMBER.cutout })
-  await page.clock.runFor(100)
+test('paused: he is calm, blinking only', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'paused', { cutout: EMBER.cutout })
   const before = await frames(page)
-  await page.clock.runFor(2000)
-  expect((await frames(page)) - before).toBeLessThan(30) // continuous would be about 120
+  await page.clock.runFor(3000)
+  expect((await frames(page)) - before).toBeLessThan(80) // a blink or two (about 24 frames each); continuous would be about 180
 })
 
 test('the head never leaves the window or crosses the camera, in any expression', async ({ page }) => {

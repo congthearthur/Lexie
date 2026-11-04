@@ -138,8 +138,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   }
 
   const isVisible = (): boolean => mode !== 'hidden'
-  /** The head follows the pointer whenever it is on screen as the pill, the peek or the panel. */
-  const tracksFace = (): boolean => mode === 'pill' || surfaceState.surface !== 'rest'
+  /** The head follows the pointer whenever he is alive on screen: resting, peeking or open. Paused he is calm. */
+  const tracksFace = (): boolean => mode === 'pill' || mode === 'ember' || surfaceState.surface !== 'rest'
 
   function sendPointer(at: { readonly x: number; readonly y: number }): void {
     if (!layout || !tracksFace() || deps.reducedMotion()) return

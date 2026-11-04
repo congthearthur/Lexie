@@ -691,10 +691,7 @@ body.notch {
 }
 
 .shape.mode-ember,
-.shape.mode-paused {
-  border-radius: 0 0 10px 0;
-}
-
+.shape.mode-paused,
 .shape.mode-pill {
   border-radius: 0 0 16px 16px;
 }
