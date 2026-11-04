@@ -27,6 +27,8 @@ export interface NotchMainDeps {
   readonly onPanelOpened: () => void
   /** The page confirms the first hello has been on screen long enough to read. */
   readonly onNoticeShown: () => void
+  /** Three quick clicks on the sleeping bar: wake him for good (awareness on). */
+  readonly onWake: () => void
   readonly approvals: Pick<ApprovalMain, 'handleEvent' | 'revise'>
   /** Home: today's activity and the user's pause. */
   readonly home: {
@@ -206,6 +208,9 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const onNoticeShown = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.onNoticeShown()
   }
+  const onWake = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) deps.onWake()
+  }
   const onCancel = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.ask.cancel()
   }
@@ -227,6 +232,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   ipcMain.on(CHANNELS.notchSettings, onSettings)
   ipcMain.on(CHANNELS.notchPoke, onPoke)
   ipcMain.on(CHANNELS.notchNoticeShown, onNoticeShown)
+  ipcMain.on(CHANNELS.notchWake, onWake)
   window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
@@ -266,6 +272,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       ipcMain.off(CHANNELS.notchSettings, onSettings)
       ipcMain.off(CHANNELS.notchPoke, onPoke)
       ipcMain.off(CHANNELS.notchNoticeShown, onNoticeShown)
+      ipcMain.off(CHANNELS.notchWake, onWake)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

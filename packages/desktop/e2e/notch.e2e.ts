@@ -34,7 +34,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0, notices: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0, notices: 0, wakes: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -58,6 +58,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
       },
       poke: () => ((w.__calls as { pokes: number }).pokes += 1),
       noticeShown: () => ((w.__calls as { notices: number }).notices += 1),
+      wake: () => ((w.__calls as { wakes: number }).wakes += 1),
       pause: (option: string) => (w.__calls as { pauses: unknown[] }).pauses.push(option),
       resume: () => ((w.__calls as { resumes: number }).resumes += 1),
       openSettings: () => ((w.__calls as { settings: number }).settings += 1),
@@ -84,7 +85,7 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number; notices: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number; notices: number; wakes: number } }).__calls,
   )
 type Card = Record<string, unknown>
 type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
@@ -154,8 +155,9 @@ test('ember: his eyes follow the pointer too', async ({ page }) => {
 
 test('every resting shape has a round bottom-left and bottom-right corner, like the real notch', async ({ page }) => {
   await openNotch(page, EMBER)
-  for (const mode of ['ember', 'paused', 'pill'] as const) {
+  for (const mode of ['ember', 'paused', 'pill', 'asleep'] as const) {
     await emit(page, mode, { cutout: EMBER.cutout, count: mode === 'pill' ? 2 : 0 })
+    await page.waitForTimeout(300) // the corner radius eases over 160 ms (real time, not the page clock); read it once settled
     const radii = await page.evaluate(() => {
       const style = getComputedStyle(document.querySelector('#shape')!)
       return [style.borderBottomLeftRadius, style.borderBottomRightRadius]
@@ -1126,10 +1128,10 @@ test('asleep: under reduced motion there is no breathing and no z', async ({ pag
   await expect(page.locator('#zzz')).toBeHidden()
 })
 
-test('asleep: peeking says Zzz, click to wake up, and wakes him: no breathing, no z, a live face', async ({ page }) => {
+test('asleep: peeking says how to talk and how to wake him, and wakes him: no breathing, no z, a live face', async ({ page }) => {
   await openNotch(page, PEEK)
   await emit(page, 'asleep', { cutout: PEEK.cutout, shoulders: BOTH, surface: 'peek', calm: true, expression: 'auto', peekText: null })
-  await expect(page.locator('#peek-line')).toHaveText('Zzz… click to wake up')
+  await expect(page.locator('#peek-line')).toHaveText('Zzz… click to talk · 3 clicks to wake')
   await expect(page.locator('#zzz')).toBeHidden()
   expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
   const before = await frames(page)
@@ -1152,4 +1154,86 @@ test('asleep: waking him (awareness on) stops the breathing and the z at once', 
   await emit(page, 'ember', { cutout: EMBER.cutout, calm: false, expression: 'auto' })
   expect(await animationNames(page, '#face')).not.toContain('sleep-breathe')
   await expect(page.locator('#zzz')).toBeHidden()
+})
+
+
+// ---------- three clicks wake him for good ----------
+
+const WAKE_GAP = 350
+
+test('asleep: three quick clicks on the bar wake him for good, and do not open the panel', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.locator('#shape').click({ clickCount: 3, position: { x: 200, y: 16 } })
+  await page.clock.runFor(WAKE_GAP * 3)
+  expect((await calls(page)).wakes).toBe(1)
+  expect((await calls(page)).click).toBe(0)
+})
+
+test('asleep: a single click still opens the chat (after a beat), and a double click opens it once', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.locator('#shape').click({ position: { x: 200, y: 16 } })
+  expect((await calls(page)).click).toBe(0) // waiting to see if more clicks follow
+  await page.clock.runFor(WAKE_GAP + 50)
+  expect((await calls(page)).click).toBe(1)
+  await page.locator('#shape').click({ clickCount: 2, position: { x: 200, y: 16 } })
+  await page.clock.runFor(WAKE_GAP + 50)
+  expect((await calls(page)).click).toBe(2)
+  expect((await calls(page)).wakes).toBe(0)
+})
+
+test('asleep: three slow clicks are not a wake', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  for (let i = 0; i < 3; i += 1) {
+    await page.locator('#shape').click({ position: { x: 200, y: 16 } })
+    await page.clock.runFor(WAKE_GAP + 100)
+  }
+  expect((await calls(page)).wakes).toBe(0)
+  expect((await calls(page)).click).toBe(3)
+})
+
+test('asleep: three quick clicks while peeking wake him too', async ({ page }) => {
+  await openNotch(page, PEEK)
+  await emit(page, 'asleep', { cutout: PEEK.cutout, shoulders: BOTH, surface: 'peek', calm: false, expression: 'auto' })
+  await page.locator('#shape').click({ clickCount: 3, position: { x: 120, y: 40 } })
+  await page.clock.runFor(WAKE_GAP * 3)
+  expect((await calls(page)).wakes).toBe(1)
+})
+
+test('awake: a click opens at once, with no waiting and no wake', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'ember', { cutout: EMBER.cutout, calm: false, expression: 'auto' })
+  await page.locator('#shape').click({ position: { x: 200, y: 16 } })
+  expect((await calls(page)).click).toBe(1)
+  await page.locator('#shape').click({ clickCount: 3, position: { x: 200, y: 16 } })
+  expect((await calls(page)).wakes).toBe(0)
+})
+
+test('asleep: waking while a single click was waiting cancels it', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.locator('#shape').click({ position: { x: 200, y: 16 } })
+  await emit(page, 'ember', { cutout: EMBER.cutout, calm: false, expression: 'auto' }) // woken some other way, e.g. Settings
+  await page.clock.runFor(WAKE_GAP * 3)
+  expect((await calls(page)).click).toBe(0)
+})
+
+
+test('asleep: a click the browser already counts as the third in a row wakes him even if the first two never arrived', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.evaluate(() => document.querySelector('#shape')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 3 })))
+  expect((await calls(page)).wakes).toBe(1)
+  expect((await calls(page)).click).toBe(0)
+})
+
+test('asleep: the browser click count alone does not wake him below three', async ({ page }) => {
+  await openNotch(page, EMBER)
+  await emit(page, 'asleep', sleeping())
+  await page.evaluate(() => document.querySelector('#shape')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 })))
+  await page.clock.runFor(WAKE_GAP + 50)
+  expect((await calls(page)).wakes).toBe(0)
+  expect((await calls(page)).click).toBe(1)
 })

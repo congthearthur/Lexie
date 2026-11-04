@@ -35,6 +35,7 @@ export const CHANNELS = {
   notchSettings: 'notch:settings',
   notchPoke: 'notch:poke',
   notchNoticeShown: 'notch:notice-shown',
+  notchWake: 'notch:wake',
 } as const
 
 export type ReviseReply =
@@ -92,6 +93,8 @@ export interface NotchBridge {
   readonly poke: () => void
   /** The first hello has been on screen in the open panel long enough to be read. */
   readonly noticeShown: () => void
+  /** Three quick clicks on the sleeping bar: turn awareness on for good. */
+  readonly wake: () => void
 }
 
 /** The Home view's data. Kinds, outcomes, times and costs only. */
