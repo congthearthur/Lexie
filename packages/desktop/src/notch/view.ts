@@ -19,6 +19,8 @@ export interface NotchView {
   /** Where nothing may be drawn (no pixels there); null on displays without a notch. */
   readonly cutout: Cutout | null
   readonly surface: Surface
+  /** Which sides flare into the top edge of the screen with the inward curve. */
+  readonly shoulders: { readonly left: boolean; readonly right: boolean }
   readonly pinned: boolean
   /** The newest waiting suggestion's title, only while peeking. The one piece of suggestion text sent before the panel opens. */
   readonly peekText: string | null

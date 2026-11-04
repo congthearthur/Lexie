@@ -287,7 +287,7 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, msSinceNewSuggestion: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0 }
+  const base = { mode: 'pill' as const, count: 1, judging: false, msSinceNewSuggestion: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
   test('thinking beats angry beats happy beats auto', () => {
     expect(buildNotchView({ ...base, judging: true, msSinceCapped: 0, msSinceNewSuggestion: 0 }).expression).toBe('thinking')
     expect(buildNotchView({ ...base, msSinceCapped: 100, msSinceNewSuggestion: 0 }).expression).toBe('angry')
@@ -297,7 +297,7 @@ describe('buildNotchView', () => {
   })
 
   test('carries only mode, count, expression, cutout and the surface state, never suggestion text beyond the peek line', () => {
-    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['count', 'cutout', 'expression', 'focusInput', 'mode', 'peekText', 'pinned', 'surface'])
+    expect(Object.keys(buildNotchView(base)).sort()).toEqual(['count', 'cutout', 'expression', 'focusInput', 'mode', 'peekText', 'pinned', 'shoulders', 'surface'])
   })
 })
 
@@ -354,6 +354,14 @@ describe('the peek', () => {
     moveCursor(850, 14)
     advance(POINTER_SAMPLE_MS * 2)
     expect(window.pointers.length).toBeGreaterThan(0)
+  })
+
+  test('the view says which shoulders to draw', () => {
+    const { controller, window } = setup()
+    controller.update()
+    expect(window.sent.at(-1)?.shoulders).toEqual({ left: false, right: true })
+    controller.surfaceEvent({ type: 'click' })
+    expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
 
   test('hovering never takes focus', () => {

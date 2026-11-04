@@ -72,6 +72,7 @@ export interface ViewInput {
   readonly msSinceCapped: number | undefined
   readonly cutout: Cutout | null
   readonly surface: Surface
+  readonly shoulders: NotchView['shoulders']
   readonly pinned: boolean
   readonly peekText: string | null
   readonly focusInput: number
@@ -93,6 +94,7 @@ export function buildNotchView(input: ViewInput): NotchView {
     expression,
     cutout: input.cutout,
     surface: input.surface,
+    shoulders: input.shoulders,
     pinned: input.pinned,
     peekText: input.peekText,
     focusInput: input.focusInput,
@@ -250,7 +252,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     if (next === 'hidden' && surfaceState.surface === 'rest') {
       if (shown) {
         // tell the page first, so it stops animating and never flashes a stale frame when shown again
-        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null, surface: 'rest', pinned: false, peekText: null, focusInput })
+        deps.window.send({ mode: 'hidden', count: 0, expression: 'auto', cutout: null, surface: 'rest', shoulders: { left: false, right: false }, pinned: false, peekText: null, focusInput })
         syncFocus()
         deps.window.hide()
       }
@@ -273,6 +275,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       msSinceCapped: msSinceCapped(now),
       cutout: layout?.cutout ?? null,
       surface: surfaceState.surface,
+      shoulders: layout?.shoulders ?? { left: false, right: false },
       pinned: surfaceState.pinned,
       peekText: surfaceState.surface === 'peek' ? (deps.source.peekTitle() ?? null) : null,
       focusInput,
