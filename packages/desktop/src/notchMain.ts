@@ -191,6 +191,9 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   const onSettings = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.home.openSettings()
   }
+  const onPoke = (event: Electron.IpcMainEvent): void => {
+    if (fromNotch(event)) controller.poke()
+  }
   const onCancel = (event: Electron.IpcMainEvent): void => {
     if (fromNotch(event)) deps.ask.cancel()
   }
@@ -210,6 +213,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
   ipcMain.on(CHANNELS.notchPause, onPause)
   ipcMain.on(CHANNELS.notchResume, onResume)
   ipcMain.on(CHANNELS.notchSettings, onSettings)
+  ipcMain.on(CHANNELS.notchPoke, onPoke)
   window.on('blur', () => controller.surfaceEvent({ type: 'blur' }))
   window.webContents.on('render-process-gone', () => controller.pageGone())
   screen.on('display-added', onDisplays)
@@ -247,6 +251,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       ipcMain.off(CHANNELS.notchPause, onPause)
       ipcMain.off(CHANNELS.notchResume, onResume)
       ipcMain.off(CHANNELS.notchSettings, onSettings)
+      ipcMain.off(CHANNELS.notchPoke, onPoke)
       screen.off('display-added', onDisplays)
       screen.off('display-removed', onDisplays)
       screen.off('display-metrics-changed', onDisplays)

@@ -33,7 +33,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
             return seed / 2 ** 32
           },
     }
-    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0 }
+    w.__calls = { click: 0, ready: 0, frames: 0, chips: [] as unknown[], asks: [] as unknown[], escapes: 0, pins: 0, cancels: 0, approvals: [] as unknown[], revises: [] as unknown[], days: 0, pauses: [] as unknown[], resumes: 0, settings: 0, pokes: 0 }
     const realRaf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (cb) => {
       ;(w.__calls as { frames: number }).frames += 1
@@ -54,6 +54,7 @@ async function openNotch(page: Page, size: { width: number; height: number }, op
         ;(w.__calls as { days: number }).days += 1
         return (w.__day as unknown) ?? { entries: [], spentUsd: 0, pausedUntil: null }
       },
+      poke: () => ((w.__calls as { pokes: number }).pokes += 1),
       pause: (option: string) => (w.__calls as { pauses: unknown[] }).pauses.push(option),
       resume: () => ((w.__calls as { resumes: number }).resumes += 1),
       openSettings: () => ((w.__calls as { settings: number }).settings += 1),
@@ -79,7 +80,7 @@ const emit = (page: Page, mode: Mode, extra: Record<string, unknown> = {}) =>
 const frames = (page: Page) => page.evaluate(() => (window as unknown as { __calls: { frames: number } }).__calls.frames)
 const calls = (page: Page) =>
   page.evaluate(
-    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number } }).__calls,
+    () => (window as unknown as { __calls: { click: number; ready: number; chips: unknown[]; asks: { text: string; includeScreen: boolean; forcePicture: boolean }[]; escapes: number; pins: number; cancels: number; approvals: unknown[]; revises: Record<string, unknown>[]; days: number; pauses: string[]; resumes: number; settings: number; pokes: number } }).__calls,
   )
 type Card = Record<string, unknown>
 type Msg = { id: string; from: 'ultron' | 'me'; text: string; at: number; chips: { id: string; label: string; primary: boolean }[]; note?: string; context?: string; streaming: boolean; approval?: Card }
@@ -852,4 +853,38 @@ test('home: entries are shown as text, never as HTML', async ({ page }) => {
 test('home: screenshot', async ({ page }) => {
   await openHome(page, { ...DAY, pausedUntil: 1_000_000_900_000 })
   await page.screenshot({ path: path.join(shotDir, 'notch-home.png') })
+})
+
+
+// ---------- poking him ----------
+
+test('poke: three quick clicks on his head in the open panel report one poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await page.locator('#face').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(1)
+  expect((await calls(page)).click).toBe(0) // it must not also close the panel
+})
+
+test('poke: two clicks are not a poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await page.locator('#face').click({ clickCount: 2 })
+  expect((await calls(page)).pokes).toBe(0)
+})
+
+test('poke: clicks on his head while he is only resting open the panel and are no poke', async ({ page }) => {
+  await openNotch(page, PILL)
+  await emit(page, 'pill', { count: 1, cutout: PILL.cutout })
+  await page.locator('#face').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(0)
+  expect((await calls(page)).click).toBe(3)
+})
+
+test('poke: three clicks elsewhere in the panel are no poke', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('a', 'ultron', 'hello')])
+  await page.locator('[data-id="a"] .bubble').click({ clickCount: 3 })
+  expect((await calls(page)).pokes).toBe(0)
 })

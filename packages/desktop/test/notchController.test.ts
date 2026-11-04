@@ -292,12 +292,19 @@ describe('expressions from real states', () => {
 })
 
 describe('buildNotchView', () => {
-  const base = { mode: 'pill' as const, count: 1, judging: false, careful: false, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
+  const base = { mode: 'pill' as const, count: 1, judging: false, careful: false, msSincePoked: undefined, msSinceNewSuggestion: undefined, msSinceApprovalDone: undefined, msSinceCapped: undefined, cutout: null, surface: 'rest' as const, pinned: false, peekText: null, focusInput: 0, shoulders: { left: false, right: true } }
   test('careful (a risky approval waiting) sits between angry and happy', () => {
     expect(buildNotchView({ ...base, careful: true }).expression).toBe('annoyed')
     expect(buildNotchView({ ...base, careful: true, msSinceNewSuggestion: 0 }).expression).toBe('annoyed')
     expect(buildNotchView({ ...base, careful: true, msSinceCapped: 100 }).expression).toBe('angry')
     expect(buildNotchView({ ...base, careful: true, judging: true }).expression).toBe('thinking')
+  })
+
+  test('a poke makes him angry for 2.5 seconds, and thinking still wins', () => {
+    expect(buildNotchView({ ...base, msSincePoked: 100 }).expression).toBe('angry')
+    expect(buildNotchView({ ...base, msSincePoked: 2500 }).expression).toBe('auto')
+    expect(buildNotchView({ ...base, msSincePoked: 100, judging: true }).expression).toBe('thinking')
+    expect(buildNotchView({ ...base, msSincePoked: 100, careful: true }).expression).toBe('angry')
   })
 
   test('a finished approval looks happy for 3 seconds', () => {
@@ -493,6 +500,48 @@ describe('approvals on the notch', () => {
     controller.update()
     expect(window.sent.at(-1)?.expression).toBe('happy')
     advance(3000)
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+})
+
+describe('poking him', () => {
+  test('makes him angry, then back to auto after 2.5 seconds', () => {
+    const { controller, window, advance } = setup()
+    advance(5000)
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(2499)
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(1)
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('a poke while he is thinking does not interrupt the thinking', () => {
+    const { controller, window, state } = setup()
+    state.judging = true
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('thinking')
+  })
+
+  test('a poke while paused does nothing', () => {
+    const { controller, window } = setup({ paused: true })
+    controller.update()
+    controller.poke()
+    expect(window.sent.at(-1)?.expression).toBe('auto')
+  })
+
+  test('poking twice restarts the 2.5 seconds', () => {
+    const { controller, window, advance } = setup()
+    advance(5000)
+    controller.update()
+    controller.poke()
+    advance(2000)
+    controller.poke()
+    advance(2000)
+    expect(window.sent.at(-1)?.expression).toBe('angry')
+    advance(600)
     expect(window.sent.at(-1)?.expression).toBe('auto')
   })
 })

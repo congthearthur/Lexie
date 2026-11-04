@@ -42,6 +42,7 @@ export const CHANNELS = {
   notchPause: 'notch:pause',
   notchResume: 'notch:resume',
   notchSettings: 'notch:settings',
+  notchPoke: 'notch:poke',
 } as const
 
 export type ReviseReply =
@@ -107,6 +108,8 @@ export interface NotchBridge {
   readonly pause: (option: PauseOption) => void
   readonly resume: () => void
   readonly openSettings: () => void
+  /** Three quick clicks on his head. */
+  readonly poke: () => void
 }
 
 /** The Home view's data. Kinds, outcomes, times and costs only. */

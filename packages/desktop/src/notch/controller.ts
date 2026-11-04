@@ -65,6 +65,8 @@ export interface NotchController {
   pageGone(): void
   displaysChanged(): void
   surfaceEvent(event: SurfaceEvent): void
+  /** The user poked his head three times: he is angry for a moment (the one angry reaction besides the spending cap). */
+  poke(): void
   dispose(): void
 }
 
@@ -74,6 +76,7 @@ export interface ViewInput {
   readonly judging: boolean
   /** A risky approval is waiting for the user: the careful look. */
   readonly careful: boolean
+  readonly msSincePoked: number | undefined
   readonly msSinceNewSuggestion: number | undefined
   readonly msSinceApprovalDone: number | undefined
   readonly msSinceCapped: number | undefined
@@ -90,7 +93,7 @@ export function buildNotchView(input: ViewInput): NotchView {
   const recent = (ms: number | undefined, limit: number): boolean => ms !== undefined && ms < limit
   const expression = input.judging
     ? 'thinking'
-    : recent(input.msSinceCapped, CAPPED_ANGRY_MS)
+    : recent(input.msSinceCapped, CAPPED_ANGRY_MS) || recent(input.msSincePoked, CAPPED_ANGRY_MS)
       ? 'angry'
       : input.careful
         ? 'annoyed'
@@ -130,6 +133,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let lastCount = 0
   let newSuggestionAt: number | undefined
   let lastPointer: string | undefined
+  let pokedAt: number | undefined
   let lastReload = -Infinity
   let reloadPending = false
   let sampler: unknown
@@ -220,6 +224,10 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     return elapsed
   }
 
+  function msSincePoked(now: number): number | undefined {
+    return pokedAt === undefined ? undefined : now - pokedAt
+  }
+
   function msSinceApprovalDone(now: number): number | undefined {
     const at = deps.source.approvalDoneAt()
     if (at === undefined) return undefined
@@ -288,6 +296,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       mode,
       count,
       judging: deps.source.judging(),
+      msSincePoked: msSincePoked(now),
       careful: deps.source.approval()?.phase === 'review' && deps.source.approval()?.risky === true,
       msSinceApprovalDone: msSinceApprovalDone(now),
       msSinceNewSuggestion: newSuggestionAt === undefined ? undefined : now - newSuggestionAt,
@@ -318,6 +327,12 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   return {
     update,
     surfaceEvent,
+    poke() {
+      if (mode === 'paused') return
+      pokedAt = deps.now()
+      later(CAPPED_ANGRY_MS)
+      update()
+    },
     pageReady() {
       if (shown && lastView) deps.window.send(lastView)
     },

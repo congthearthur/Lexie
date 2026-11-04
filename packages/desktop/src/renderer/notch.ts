@@ -3,6 +3,7 @@ import type { Expression, NotchView } from '../notch/view'
 import { createFace } from './face'
 import { mountHome } from './homeView'
 import { mountPanel } from './panel'
+import { createPokeCounter, POKE_CLICKS, POKE_WINDOW_MS } from './poke'
 
 const FACE_ASPECT = 144 / 82
 /** The head's height in the pill, the peek and the open panel. */
@@ -162,6 +163,13 @@ bridge.onPointer((offset) => face.pointer(offset))
 bridge.onThread((thread) => panel.renderThread(thread.messages))
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') bridge.escape()
+})
+// Three quick clicks on his head, in the open panel only, are a poke (he gets angry for a moment).
+const pokes = createPokeCounter({ clicks: POKE_CLICKS, windowMs: POKE_WINDOW_MS })
+faceSvg.addEventListener('click', (event) => {
+  if (lastView?.surface !== 'open') return
+  event.stopPropagation() // a click on his head is never "close the panel"
+  if (pokes.poke(Date.now())) bridge.poke()
 })
 // Resting or peeking, any click is "open". Open, only the strip around the camera is the notch itself.
 shape.addEventListener('click', (event) => {
