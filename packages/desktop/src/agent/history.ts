@@ -13,7 +13,7 @@ const NOTE_PREFIX = 'What my tools showed last turn, for reference only:'
  */
 export function buildHistory(messages: readonly ThreadMessage[], notes: ReadonlyMap<string, string> = new Map()): readonly ChatMessage[] {
   const spoken = messages
-    .filter((message) => message.approval === undefined && message.fromScreen !== true)
+    .filter((message) => message.approval === undefined && message.fromScreen !== true && message.fromMail !== true)
     .map((message) => {
       const note = message.from === 'ultron' ? notes.get(message.id) : undefined
       const text = message.text.trim()

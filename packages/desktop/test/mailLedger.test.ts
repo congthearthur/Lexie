@@ -61,6 +61,14 @@ describe('createMailLedger', () => {
     expect(ledger.tappedToday()).toBe(0)
   })
 
+  test('a message sorted just before midnight and tapped just after counts toward the day it was tapped', () => {
+    const { ledger, advance } = setup()
+    ledger.record('a|1', 'priority', false)
+    advance(DAY - 11 * 60 * 60 * 1000) // to 01:00 next day
+    ledger.record('a|1', 'priority', true)
+    expect(ledger.tappedToday()).toBe(1)
+  })
+
   test('an unreadable or foreign file is treated as empty', () => {
     expect(setup('not json').ledger.has('a|1')).toBe(false)
     expect(setup('{"a":1}').ledger.has('a|1')).toBe(false)

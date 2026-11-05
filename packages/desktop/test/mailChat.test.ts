@@ -66,6 +66,20 @@ describe('sync', () => {
   })
 })
 
+describe('email text is marked so it never meets a turn with tools as his own words', () => {
+  test('the offer, the reason, the read-to-me answer and a summary are all marked fromMail', async () => {
+    const t = setup()
+    show(t)
+    const id = t.offer()!.id
+    await t.chat.chip(id, 'why')
+    await t.chat.chip(id, 'read')
+    t.chat.postSummary('Morning mail: 1 important.', [])
+    const fromUltron = t.messages().filter((m) => m.from === 'ultron')
+    expect(fromUltron).toHaveLength(4)
+    expect(fromUltron.every((m) => m.fromMail === true)).toBe(true)
+  })
+})
+
 describe('the chips', () => {
   test('Why? gives the reason once', async () => {
     const t = setup()
@@ -147,9 +161,9 @@ describe('the chips', () => {
     await t.chat.chip(id, 'draft')
     const question = t.messages().filter((m) => m.from === 'ultron').at(-1)!
     expect(question.text).toContain('What should I say')
-    expect(question.text).toContain('Marie 1')
-    expect(t.notes).toEqual([[question.id, expect.stringContaining('acc1|1')]])
-    expect(t.notes[0]![1]).toMatch(/mail_draft_reply|mail_send_reply/)
+    expect(JSON.stringify([question.text, t.notes])).not.toMatch(/Marie|Contract/)
+    expect(t.notes).toEqual([[question.id, 'The user chose to reply to the email with id acc1|1.']])
+    expect(question.fromMail).toBeUndefined()
     expect(t.cards).toHaveLength(0)
     expect(t.store.list()).toHaveLength(0)
     expect(t.messages().find((m) => m.id === id)!.chips).toHaveLength(0)

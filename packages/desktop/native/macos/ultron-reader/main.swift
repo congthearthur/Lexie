@@ -595,7 +595,7 @@ func mailPermission(ask: Bool) -> String {
     }
 }
 
-/// Never asks. Used by the watcher and by Settings.
+/// Asks once when undetermined (this is what shows the macOS prompt, and only while Mail is running); fails with "denied" otherwise.
 func ensureMailAccess() {
     guard mailIsRunning() else { fail("not_running") }
     if mailPermission(ask: true) != "granted" { fail("denied") }
@@ -654,10 +654,11 @@ on accounts_list()
   end tell
 end accounts_list
 
-on inbox_since(secsAgo, maxCount, accId, bodyLimit)
+on inbox_between(secsAgo, secsUntil, maxCount, accId, bodyLimit)
   tell application "Mail"
     set cutoff to (current date) - secsAgo
-    set found to (messages of inbox whose date received > cutoff)
+    set upTo to (current date) - secsUntil
+    set found to (messages of inbox whose date received > cutoff and date received < upTo)
     set out to {}
     set n to 0
     repeat with m in found
@@ -669,7 +670,7 @@ on inbox_since(secsAgo, maxCount, accId, bodyLimit)
     end repeat
     return out
   end tell
-end inbox_since
+end inbox_between
 
 on message_detail(accId, msgId, bodyLimit)
   set m to my find_message(accId, msgId)
@@ -677,15 +678,29 @@ on message_detail(accId, msgId, bodyLimit)
   return my describe_message(m, bodyLimit)
 end message_detail
 
-on reply_to_message(accId, msgId, bodyText)
+on reply_to_message(accId, msgId, bodyText, expectedTo)
   set m to my find_message(accId, msgId)
-  if m is missing value then return false
+  if m is missing value then return "not_found"
   tell application "Mail"
     set r to reply m opening window false
+    -- Mail picks the recipients and the sending account itself: nothing is sent unless they are what the card showed
+    set okToSend to false
+    try
+      set recips to to recipients of r
+      set fromAddr to extract address from sender of r
+      set acc to account of mailbox of m
+      if (count of recips) is 1 and (address of item 1 of recips) is expectedTo and (email addresses of acc) contains fromAddr then set okToSend to true
+    end try
+    if not okToSend then
+      try
+        delete r
+      end try
+      return "mismatch"
+    end if
     set content of r to bodyText & return & return & (content of r)
     send r
   end tell
-  return true
+  return "sent"
 end reply_to_message
 
 on junk_message(accId, msgId)
@@ -756,7 +771,7 @@ func mailMessage(_ row: NSAppleEventDescriptor, includeBody: Bool, bodyLimit: In
 /// An id is "<account id>|<Mail's message id>"; both parts are checked before they reach a script.
 func splitMailId(_ id: String) -> (String, Int)? {
     let parts = id.split(separator: "|", maxSplits: 1).map(String.init)
-    guard parts.count == 2, let number = Int(parts[1]), number > 0 else { return nil }
+    guard parts.count == 2, parts[1].count <= 9, let number = Int(parts[1]), number > 0 else { return nil }
     let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.@:")
     guard !parts[0].isEmpty, parts[0].unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
     return (parts[0], number)
@@ -787,8 +802,15 @@ func runMail(_ args: [String]) -> Never {
         let limit = min(max(Int(flags["--limit"] ?? "") ?? 50, 1), mailInboxScanLimit)
         let accountId = flags["--account"] ?? ""
         if !accountId.isEmpty, splitMailId("\(accountId)|1") == nil { fail("invalid") }
+        var until = Date()
+        if let beforeText = flags["--before"] {
+            guard let before = parseLocal(beforeText)?.date else { fail("invalid") }
+            until = before
+        }
         let secondsAgo = max(0, Int(Date().timeIntervalSince(since)))
-        let result = mailCall("inbox_since", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit)), NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
+        let secondsUntil = max(0, Int(Date().timeIntervalSince(until)))
+        // one more than the scan limit, so a window that held more than it can show is known to be cut
+        let result = mailCall("inbox_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(secondsUntil)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
         var messages: [[String: Any]] = []
         if result.numberOfItems > 0 {
             for i in 1...result.numberOfItems {
@@ -796,8 +818,9 @@ func runMail(_ args: [String]) -> Never {
                 messages.append(mailMessage(row, includeBody: false, bodyLimit: 0))
             }
         }
+        let truncated = messages.count > min(limit, mailInboxScanLimit)
         messages.sort { (($0["date"] as? String) ?? "") > (($1["date"] as? String) ?? "") }
-        emit(["ok": true, "messages": Array(messages.prefix(limit))])
+        emit(["ok": true, "messages": Array(messages.prefix(limit)), "truncated": truncated])
 
     case "mail-message":
         guard let id = flags["--id"], let (accountId, number) = splitMailId(id) else { fail("invalid") }
@@ -809,9 +832,13 @@ func runMail(_ args: [String]) -> Never {
         guard let id = flags["--id"], let (accountId, number) = splitMailId(id) else { fail("invalid") }
         let body = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
         if body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fail("invalid") }
-        let result = mailCall("reply_to_message", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(string: body)])
-        if !result.booleanValue { fail("not_found") }
-        emit(["ok": true])
+        guard let expectedTo = flags["--to"], !expectedTo.isEmpty else { fail("invalid") }
+        let result = mailCall("reply_to_message", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(string: body), NSAppleEventDescriptor(string: expectedTo)])
+        switch result.stringValue ?? "" {
+        case "sent": emit(["ok": true])
+        case "mismatch": fail("mismatch")
+        default: fail("not_found")
+        }
 
     case "mail-junk":
         var moved = 0

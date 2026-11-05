@@ -47,6 +47,16 @@ describe('createSummaryClock', () => {
     return { clock, calls, state, last: () => last }
   }
 
+  test('isDue says whether a slot is waiting, without delivering it', () => {
+    const { clock, calls, state } = setup('2026-11-05T07:00')
+    expect(clock.isDue()).toBe(false)
+    state.now = '2026-11-05T09:30'
+    expect(clock.isDue()).toBe(true)
+    expect(calls).toEqual([])
+    clock.tick()
+    expect(clock.isDue()).toBe(false)
+  })
+
   test('delivers a due slot once and remembers it', () => {
     const { clock, calls, last } = setup('2026-11-05T09:30')
     clock.tick()

@@ -14,6 +14,7 @@ const FAILURE_TEXT: Readonly<Record<MailFailure, string>> = {
   denied: 'Mail access is off. Turn it on in System Settings > Privacy > Automation.',
   not_running: 'Mail is not open. Open the Mail app and ask me again.',
   not_found: 'I could not find that email. It may have been moved or deleted.',
+  mismatch: 'Mail would have sent that to someone else, so I stopped and sent nothing. Reply from the Mail app instead.',
   unavailable: 'Mail is not available on this computer.',
   invalid: 'That email is not valid.',
   failed: 'Mail did not accept that.',
@@ -166,10 +167,10 @@ function sendTool(client: MailClient): GatedTool {
     async commit(approved, _ctx, input) {
       const found = await client.message(String(input.id))
       if (!found.ok) return failure(found.reason)
-      if (!sameAsCard(found.message, approved)) return { ok: false, text: CHANGED }
+      if (!sameAsCard(found.message, approved) || approved.to !== recipient(found.message)) return { ok: false, text: CHANGED }
       const body = (approved.body ?? '').trim()
       if (body === '' || body.length > MAX_REPLY_CHARS) return { ok: false, text: 'The reply is empty or too long.' }
-      const sent = await client.reply(found.message.id, body)
+      const sent = await client.reply(found.message.id, body, recipient(found.message))
       return sent.ok ? { ok: true, text: 'The reply was sent.', remember: rememberOf([found.message]) } : failure(sent.reason)
     },
   }

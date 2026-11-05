@@ -27,10 +27,11 @@ function wire() {
   })
   const watcher = createMailWatcher({
     client: {
+      accounts: async () => ok({ accounts: [] }),
       status: async () => ok({ status: 'granted' as const, running: true }),
-      inbox: async () => ok({ messages }),
+      inbox: async () => ok({ messages, truncated: false }),
       message: async (id) => ok({ message: { ...messages.find((m) => m.id === id)!, body: 'body', cut: false } }),
-    } as Pick<MailClient, 'status' | 'inbox' | 'message'>,
+    } as Pick<MailClient, 'status' | 'inbox' | 'message' | 'accounts'>,
     ledger, store,
     sort: async () => ({ sorted: { level: 'priority' as const, kind: 'work' as const, reason: 'why' }, costUsd: 0, failed: false }),
     isOverCap: () => false, isActive: () => true, audit: () => {}, now: () => NOW, newId: (() => { let i = 0; return () => `s${++i}` })(),

@@ -77,10 +77,11 @@ const what = (item: SortedItem): string => item.subject.trim().slice(0, SUBJECT_
 export function createMailChat(deps: MailChatDeps): MailChat {
   /** chat message id -> the email it offers. Memory only. */
   const offers = new Map<string, Offer>()
-  const say = (from: 'ultron' | 'me', text: string, chips: readonly Chip[] = []): string => {
+  /** `fromMail` marks text that came from an email, so the agent's history never takes it for his own words. */
+  const say = (from: 'ultron' | 'me', text: string, chips: readonly Chip[] = [], fromMail = false): string => {
     const id = deps.newId()
     const at = deps.now()
-    deps.thread.apply((thread) => addMessage(thread, { id, from, text, at, chips, streaming: false }, at))
+    deps.thread.apply((thread) => addMessage(thread, { id, from, text, at, chips, streaming: false, ...(fromMail ? { fromMail: true } : {}) }, at))
     return id
   }
   /** chat message id -> the spam a summary counted. Memory only. */
@@ -91,7 +92,7 @@ export function createMailChat(deps: MailChatDeps): MailChat {
   function sync(): void {
     const waiting = deps.store.shown()
     if (waiting && !alreadyOffered(waiting.id)) {
-      const id = say('ultron', `Priority from ${who(waiting.item)}: “${what(waiting.item)}”`, CHIPS)
+      const id = say('ultron', `Priority from ${who(waiting.item)}: “${what(waiting.item)}”`, CHIPS, true)
       offers.set(id, { suggestionId: waiting.id, item: waiting.item, busy: false, settled: false })
     }
     const live = new Set(deps.store.list().map((item) => item.id))
@@ -121,7 +122,7 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     say('me', 'Read it to me')
     deps.thread.apply((thread) => setNote(thread, messageId, WORKING))
     try {
-      say('ultron', await deps.readToMe(offer.item.id))
+      say('ultron', await deps.readToMe(offer.item.id), [], true)
       deps.thread.apply((thread) => setNote(removeChip(thread, messageId, 'read'), messageId, undefined))
     } catch (error) {
       console.error('[ultron] Mail read-to-me failed', error instanceof Error ? error.name : 'unknown')
@@ -151,16 +152,14 @@ export function createMailChat(deps: MailChatDeps): MailChat {
 
   function draftReply(messageId: string, offer: Offer): void {
     say('me', 'Draft a reply')
-    const asked = say('ultron', `What should I say to ${who(offer.item)} about “${what(offer.item)}”? Type it, or say “go ahead” and I'll write one for you to check.`)
-    deps.note(
-      asked,
-      `The user wants to reply to the email ${offer.item.id} from ${who(offer.item)} about "${what(offer.item)}". Their next message says what to reply, or "go ahead". Read the email, then use mail_draft_reply and show the reply with mail_send_reply; nothing is sent without the user's card.`,
-    )
+    // no sender or subject here: this message goes back to the agent as his own words, so it carries only the id
+    const asked = say('ultron', 'What should I say in your reply? Type it, or say “go ahead” and I\'ll write one for you to check.')
+    deps.note(asked, `The user chose to reply to the email with id ${offer.item.id}.`)
     settle(messageId, offer, 'Replying…')
   }
 
   function postSummary(text: string, spamIds: readonly string[]): string {
-    const id = say('ultron', text, spamIds.length > 0 ? [JUNK_CHIP] : [])
+    const id = say('ultron', text, spamIds.length > 0 ? [JUNK_CHIP] : [], true)
     if (spamIds.length > 0) summaries.set(id, { spamIds: spamIds.slice(0, MAX_JUNK_PER_CARD), busy: false })
     return id
   }
@@ -207,7 +206,7 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     if (!message || message.chips.length === 0) return true
     if (which === 'why') {
       say('me', 'Why?')
-      say('ultron', offer.item.reason)
+      say('ultron', offer.item.reason, [], true)
       withoutChip(messageId, 'why')
     } else if (which === 'notNow') {
       say('me', 'Not now')

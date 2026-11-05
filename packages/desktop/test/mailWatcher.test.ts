@@ -16,16 +16,21 @@ const header = (n: number, extra: Partial<MailHeader> = {}): MailHeader => ({
 })
 const ok = <T>(value: T): MailResult<T> => ({ ok: true, ...value }) as MailResult<T>
 
-function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied'; running?: boolean; fileText?: string; overCap?: boolean } = {}) {
+function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied' | 'not-determined'; running?: boolean; fileText?: string; overCap?: boolean } = {}) {
   let messages = opts.messages ?? []
   const state = { active: opts.active ?? true, status: opts.status ?? 'granted', running: opts.running ?? true, overCap: opts.overCap ?? false }
   const levels = opts.levels ?? {}
   let file = opts.fileText
   let clock = NOW
-  const calls = { inbox: [] as string[], message: [] as string[], sorted: [] as string[] }
-  const client: Pick<MailClient, 'status' | 'inbox' | 'message'> = {
+  const calls = { inbox: [] as string[], message: [] as string[], sorted: [] as string[], accounts: 0 }
+  const client: Pick<MailClient, 'status' | 'inbox' | 'message' | 'accounts'> = {
+    accounts: async () => { calls.accounts += 1; return ok({ accounts: [] }) },
     status: async () => ok({ status: state.status, running: state.running }),
-    inbox: async ({ since }) => { calls.inbox.push(since); return ok({ messages }) },
+    inbox: async ({ since, before, limit }) => {
+      calls.inbox.push(since)
+      const inWindow = messages.filter((m) => m.date > since.slice(0, 16) && (before === undefined || m.date < before.slice(0, 16))).sort((a, b) => b.date.localeCompare(a.date))
+      return ok({ messages: inWindow.slice(0, limit ?? 30), truncated: inWindow.length > (limit ?? 30) })
+    },
     message: async (id) => { calls.message.push(id); const m = messages.find((x) => x.id === id)!; return ok({ message: { ...m, body: 'full body text', cut: false } }) },
   }
   const audit: AuditEntry[] = []
@@ -60,6 +65,25 @@ describe('the mail watcher', () => {
     }
   })
 
+  test('with Mail running but never asked, the first look asks macOS once (the prompt) and reads nothing', async () => {
+    const t = setup({ messages: [header(1)], status: 'not-determined' })
+    await t.watcher.readNow()
+    await t.watcher.readNow()
+    expect(t.calls.accounts).toBe(1)
+    expect(t.calls.inbox).toEqual([])
+    t.state.status = 'granted'
+    await t.watcher.readNow()
+    expect(t.calls.inbox).toHaveLength(1)
+  })
+
+  test('a denied answer or Mail being closed never asks', async () => {
+    for (const patch of [{ status: 'denied' as const }, { status: 'not-determined' as const, running: false }]) {
+      const t = setup({ messages: [header(1)], ...patch })
+      await t.watcher.readNow()
+      expect(t.calls.accounts).toBe(0)
+    }
+  })
+
   test('the first read looks back a day and later reads start from the last check', async () => {
     const t = setup({ messages: [] })
     await t.watcher.readNow()
@@ -91,6 +115,28 @@ describe('the mail watcher', () => {
     expect(t.store.list()).toHaveLength(0)
   })
 
+  test('a burst bigger than one read is read in smaller windows and none of it is lost', async () => {
+    const messages = Array.from({ length: 140 }, (_, i) => header(i + 1, { date: `2026-11-05T${String(Math.floor(i / 12)).padStart(2, '0')}:${String((i % 12) * 5).padStart(2, '0')}` }))
+    const t = setup({ messages })
+    await t.watcher.readNow()
+    expect(new Set(t.calls.sorted.map((s) => s.split(':')[0])).size).toBe(140)
+    expect(t.calls.inbox.length).toBeGreaterThan(1)
+  })
+
+  test('a window that fails to read does not move the last check forward, so nothing is skipped next time', async () => {
+    const t = setup({ messages: [header(1)] })
+    const failing = { calls: 0 }
+    const broken = createMailWatcher({
+      client: { accounts: async () => ok({ accounts: [] }), status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => { failing.calls += 1; return failing.calls === 1 ? ({ ok: false, reason: 'failed' } as const) : ok({ messages: [header(1)], truncated: false }) }, message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
+      ledger: createMailLedger({ load: () => undefined, save: () => {}, now: () => NOW, hash }), store: t.store,
+      sort: async () => ({ sorted: { level: 'not_urgent', kind: 'other', reason: 'r' }, costUsd: 0, failed: false }),
+      isOverCap: () => false, isActive: () => true, audit: () => {}, now: () => NOW, newId: () => 'x', setTimer: () => 1, clearTimer: () => {},
+    })
+    await broken.readNow()
+    await broken.readNow()
+    expect(broken.pendingSummary().map((i) => i.id)).toEqual(['acc1|1'])
+  })
+
   test('after a restart nothing is sorted or shown a second time', async () => {
     const t = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority' } })
     await t.watcher.readNow()
@@ -111,7 +157,7 @@ describe('the mail watcher', () => {
   test('mail of an account that is switched off is neither read nor sorted nor remembered', async () => {
     const t = setup({ messages: [header(1), header(2, { accountId: 'acc2', id: 'acc2|2' })] })
     const off = createMailWatcher({
-      client: { status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => ok({ messages: [header(1), header(2, { accountId: 'acc2', id: 'acc2|2' })] }), message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
+      client: { accounts: async () => ok({ accounts: [] }), status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => ok({ messages: [header(1), header(2, { accountId: 'acc2', id: 'acc2|2' })], truncated: false }), message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
       ledger: createMailLedger({ load: () => undefined, save: () => {}, now: () => NOW, hash }), store: t.store,
       sort: async (h) => { t.calls.sorted.push(h.id); return { sorted: { level: 'not_urgent', kind: 'other', reason: 'r' }, costUsd: 0, failed: false } },
       isOverCap: () => false, isActive: () => true, isAccountOn: (id) => id !== 'acc2', audit: () => {}, now: () => NOW, newId: () => 'x', setTimer: () => 1, clearTimer: () => {},
@@ -151,12 +197,43 @@ describe('the mail watcher', () => {
     expect(t.store.list()).toHaveLength(1) // already sorted: the one that was waiting in the queue comes now
   })
 
+  test('a priority mail still waiting for its tap is not in the summary as well', async () => {
+    const t = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority', 'acc1|2': 'priority' } })
+    await t.watcher.readNow()
+    expect(t.store.shown()!.item.id).toBe('acc1|1')
+    expect(t.watcher.pendingSummary()).toEqual([])
+  })
+
   test('takeSummary hands over what was not shown as a suggestion, newest first, and forgets it', async () => {
     const t = setup({ messages: [header(1, { date: '2026-11-05T10:00' }), header(2, { date: '2026-11-05T11:00' })] })
     await t.watcher.readNow()
     expect(t.watcher.takeSummary().map((i) => i.id)).toEqual(['acc1|2', 'acc1|1'])
     expect(t.watcher.takeSummary()).toEqual([])
     expect(t.watcher.pendingSummary()).toEqual([])
+  })
+
+  test('caughtUp is true only after a complete read that is recent', async () => {
+    const t = setup({ messages: [header(1)] })
+    expect(t.watcher.caughtUp()).toBe(false)
+    await t.watcher.readNow()
+    expect(t.watcher.caughtUp()).toBe(true)
+    t.advance(MAIL_CHECK_MS * 2 + 1000)
+    expect(t.watcher.caughtUp()).toBe(false)
+  })
+
+  test('caughtUp stays false after a read cut short by the cap or by a failure', async () => {
+    const t = setup({ messages: [header(1)], overCap: true })
+    await t.watcher.readNow()
+    expect(t.watcher.caughtUp()).toBe(false)
+  })
+
+  test('asking for a read while one is running waits for that one instead of skipping', async () => {
+    const t = setup({ messages: [header(1)] })
+    const first = t.watcher.readNow()
+    const second = t.watcher.readNow()
+    await second
+    expect(t.calls.sorted).toHaveLength(1)
+    await first
   })
 
   test('one audit line per batch with counts and the cost, and nothing from the mail', async () => {

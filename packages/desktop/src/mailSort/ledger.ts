@@ -74,7 +74,7 @@ export function createMailLedger(deps: MailLedgerDeps): MailLedger {
     record(id, level, tapped) {
       const now = deps.now()
       const before = find(id)
-      store({ key: keyOf(id), level, tapped: tapped || before?.tapped === true, at: before?.at ?? now, expiresAt: now + MAIL_LEDGER_TTL_MS, ...(before?.muteUntil === undefined ? {} : { muteUntil: before.muteUntil }) })
+      store({ key: keyOf(id), level, tapped: tapped || before?.tapped === true, at: tapped && before?.tapped !== true ? now : (before?.at ?? now), expiresAt: now + MAIL_LEDGER_TTL_MS, ...(before?.muteUntil === undefined ? {} : { muteUntil: before.muteUntil }) })
     },
     muted: (id) => (find(id)?.muteUntil ?? 0) > deps.now(),
     notNow(id) {

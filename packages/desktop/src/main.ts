@@ -380,7 +380,8 @@ app.whenReady().then(async () => {
     return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
   }
   const summaryDelivery = createSummaryDelivery({
-    isActive: isMailActive,
+    // a summary only goes out once the inbox has been read since the Mac woke, so it never covers a half-read night
+    isActive: () => isMailActive() && (mailWatcher?.caughtUp() ?? false),
     take: () => mailWatcher?.takeSummary() ?? [],
     chat: mailChat,
     tap: summaryTap,
@@ -399,7 +400,10 @@ app.whenReady().then(async () => {
   const applyMailSetting = (): void => {
     if (isMailOn()) {
       mailWatcher?.start()
-      mailSummaryTimer ??= setInterval(() => summaryClock.tick(), MAIL_SUMMARY_TICK_MS)
+      mailSummaryTimer ??= setInterval(() => {
+        // read first when a summary is due, so the summary covers what arrived while he was asleep
+        void (summaryClock.isDue() && isMailActive() ? (mailWatcher?.readNow() ?? Promise.resolve()) : Promise.resolve()).then(() => summaryClock.tick())
+      }, MAIL_SUMMARY_TICK_MS)
     } else {
       mailWatcher?.stop()
       if (mailSummaryTimer !== undefined) clearInterval(mailSummaryTimer)

@@ -30,11 +30,14 @@ export interface SummaryClockDeps {
 }
 
 export interface SummaryClock {
+  /** A slot has passed and has not been delivered. */
+  isDue(): boolean
   tick(): void
 }
 
 export function createSummaryClock(deps: SummaryClockDeps): SummaryClock {
   return {
+    isDue: () => dueSlot(deps.nowLocal(), deps.slots(), deps.load()) !== undefined,
     tick() {
       const due = dueSlot(deps.nowLocal(), deps.slots(), deps.load())
       if (due === undefined) return

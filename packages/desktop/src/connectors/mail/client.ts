@@ -10,9 +10,11 @@ export const READ_BODY_CHARS = 6000
 const MAX_ACCOUNTS = 50
 const MAX_FIELD_CHARS = 500
 const LOCAL_VALUE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
-const MESSAGE_ID = /^[A-Za-z0-9._@:-]+\|\d+$/
+const MESSAGE_ID = /^[A-Za-z0-9._@:-]+\|\d{1,9}$/
+const ADDRESS = /^[^\s<>"',;]+@[^\s<>"',;]+$/
+const MAX_ADDRESS_CHARS = 320
 
-export type MailFailure = 'denied' | 'not_running' | 'not_found' | 'failed' | 'unavailable' | 'invalid'
+export type MailFailure = 'denied' | 'not_running' | 'not_found' | 'mismatch' | 'failed' | 'unavailable' | 'invalid'
 export type MailResult<T> = HelperResult<T, MailFailure>
 
 export interface MailAccount {
@@ -51,6 +53,8 @@ export interface MailMessage extends MailHeader {
 
 export interface InboxOptions {
   readonly since: string
+  /** Only emails received before this time; with `since` it makes a window, so a big burst can be read in pieces. */
+  readonly before?: string
   readonly accountId?: string
   readonly limit?: number
 }
@@ -59,15 +63,19 @@ export interface MailClient {
   /** Never prompts. `unknown` while Mail is not running (macOS only answers for a running app). */
   status(): Promise<MailResult<{ status: PermissionStatus; running: boolean }>>
   accounts(): Promise<MailResult<{ accounts: readonly MailAccount[] }>>
-  inbox(options: InboxOptions): Promise<MailResult<{ messages: readonly MailHeader[] }>>
+  /** `truncated` is true when more emails matched than were returned (read a smaller window). */
+  inbox(options: InboxOptions): Promise<MailResult<{ messages: readonly MailHeader[]; truncated: boolean }>>
   message(id: string): Promise<MailResult<{ message: MailMessage }>>
-  /** Replies to the sender in the same thread and account, and sends it. Never reply-all. */
-  reply(id: string, body: string): Promise<MailResult<Record<never, never>>>
+  /**
+   * Replies in the same thread and account and sends it. Never reply-all. `to` is the one address the reply must go to:
+   * the helper builds Mail's reply, checks who it would really reach, and sends nothing unless that is `to` (else `mismatch`).
+   */
+  reply(id: string, body: string, to: string): Promise<MailResult<Record<never, never>>>
   junk(ids: readonly string[]): Promise<MailResult<{ moved: number }>>
 }
 
 const STATUSES: ReadonlySet<string> = new Set(['granted', 'denied', 'not-determined', 'restricted', 'unknown'])
-const FAILURES: ReadonlySet<string> = new Set(['denied', 'not_running', 'not_found', 'failed', 'invalid'])
+const FAILURES: ReadonlySet<string> = new Set(['denied', 'not_running', 'not_found', 'mismatch', 'failed', 'invalid'])
 const INVALID = { ok: false, reason: 'invalid' } as const
 const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
 
@@ -134,14 +142,15 @@ export function createMailClient(run: RunHelper | undefined): MailClient {
         return accounts && { accounts }
       }),
     async inbox(options) {
-      if (!LOCAL_VALUE.test(options.since)) return INVALID
+      if (!LOCAL_VALUE.test(options.since) || (options.before !== undefined && !LOCAL_VALUE.test(options.before))) return INVALID
       const limit = Math.min(Math.max(Math.floor(options.limit ?? MAX_MESSAGES), 1), MAX_INBOX_READ)
       return call(
         run,
-        ['mail-inbox', '--since', options.since, ...optionalArgs([['--account', options.accountId], ['--limit', String(limit)]])],
+        ['mail-inbox', '--since', options.since, ...optionalArgs([['--before', options.before], ['--account', options.accountId], ['--limit', String(limit)]])],
         (p) => {
           const messages = parseHeaders(p.messages, limit)
-          return messages && { messages }
+          if (p.truncated !== undefined && typeof p.truncated !== 'boolean') return undefined
+          return messages && { messages, truncated: p.truncated === true }
         },
       )
     },
@@ -152,9 +161,9 @@ export function createMailClient(run: RunHelper | undefined): MailClient {
         return message && { message }
       })
     },
-    async reply(id, body) {
-      if (!MESSAGE_ID.test(id) || body.trim() === '') return INVALID
-      return call(run, ['mail-reply', '--id', id], () => ({}), Buffer.from(body, 'utf8'))
+    async reply(id, body, to) {
+      if (!MESSAGE_ID.test(id) || body.trim() === '' || to.length > MAX_ADDRESS_CHARS || !ADDRESS.test(to)) return INVALID
+      return call(run, ['mail-reply', '--id', id, '--to', to], () => ({}), Buffer.from(body, 'utf8'))
     },
     async junk(ids) {
       if (ids.length === 0 || ids.some((id) => !MESSAGE_ID.test(id))) return INVALID

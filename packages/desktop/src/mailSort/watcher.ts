@@ -12,11 +12,16 @@ export const MAX_PRIORITY_PER_DAY = 5
 /** A read starts a little before the last one ended, so nothing that arrived during it is missed (the ledger removes repeats). */
 const OVERLAP_MINUTES = 5
 const MAX_REMEMBERED_ITEMS = 500
+/** A busy stretch is read in windows: each starts as the whole span and halves while Mail has more than one read can return. */
+const MIN_WINDOW_MS = 15 * 60_000
+const MAX_WINDOWS_PER_CHECK = 24
+/** Windows overlap by this much, so a message on a boundary is never missed (the ledger removes repeats). */
+const WINDOW_OVERLAP_MS = 60_000
 const MINUTE_MS = 60_000
 const HOUR_MS = 3_600_000
 
 export interface MailWatcherDeps {
-  readonly client: Pick<MailClient, 'status' | 'inbox' | 'message'>
+  readonly client: Pick<MailClient, 'status' | 'inbox' | 'message' | 'accounts'>
   readonly ledger: MailLedger
   readonly store: MailSuggestionStore
   /** Sorts one email: the cheap checks, then one no-tools model call. Never throws. */
@@ -41,6 +46,8 @@ export interface MailWatcher {
   readNow(): Promise<void>
   /** Sorted today and not shown to the owner as a suggestion: what the next summary covers. Newest first. */
   pendingSummary(): readonly SortedItem[]
+  /** A complete read has finished recently, so a summary now covers what has arrived. */
+  caughtUp(): boolean
   /** Hands over what the next summary covers (newest first) and forgets it. */
   takeSummary(): readonly SortedItem[]
 }
@@ -56,7 +63,9 @@ const emptyCounts = (): Counts => ({ priority: 0, important: 0, not_urgent: 0, s
 
 export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
   let timer: unknown
-  let reading = false
+  let inflight: Promise<void> | undefined
+  /** The macOS prompt has been asked for since the switch was last turned on. */
+  let asked = false
   /** Epoch ms of the last read that covered everything. */
   let lastCheck: number | undefined
   /** Priority mail waiting its turn. Only one suggestion at a time is ever in the store. */
@@ -106,47 +115,84 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
   async function read(): Promise<void> {
     if (!deps.isActive()) return
     const status = await deps.client.status()
+    if (status.ok && status.running && status.status === 'not-determined' && !asked) {
+      // only a command that touches Mail makes macOS show its prompt; the status check never does
+      asked = true
+      await deps.client.accounts()
+      return
+    }
     if (!status.ok || status.status !== 'granted' || !status.running) return
     const startedAt = deps.now()
     const sinceMs = lastCheck === undefined ? startedAt - FIRST_LOOK_BACK_HOURS * HOUR_MS : lastCheck - OVERLAP_MINUTES * MINUTE_MS
-    const found = await deps.client.inbox({ since: localValue(sinceMs), limit: MAX_INBOX_READ })
-    if (!found.ok) return
-    const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
     const counts = emptyCounts()
     let costUsd = 0
     let sorted = 0
     let complete = true
-    for (const header of fresh) {
-      // stopped partway (paused, switched off, over the cap): what is left is read again next time
-      if (!deps.isActive() || deps.isOverCap()) {
+    let from = sinceMs
+    let reachedEnd = false
+    let step = Math.max(startedAt - sinceMs, MIN_WINDOW_MS)
+    for (let windows = 0; from < startedAt && windows < MAX_WINDOWS_PER_CHECK; windows++) {
+      const to = Math.min(from + step, startedAt)
+      const found = await deps.client.inbox({
+        since: localValue(from),
+        ...(to >= startedAt ? {} : { before: localValue(to) }),
+        limit: MAX_INBOX_READ,
+      })
+      if (!found.ok) {
         complete = false
         break
       }
-      const outcome = await sortOne(header)
-      costUsd += outcome.costUsd
-      sorted += 1
-      counts[outcome.sorted.level] += 1
-      if (outcome.failed) counts.failed += 1
-      const item = remember(header, outcome)
-      if (item.level === 'priority' && !outcome.failed) queue = [...queue, item]
+      if (found.truncated && step > MIN_WINDOW_MS) {
+        step = Math.max(Math.floor(step / 2), MIN_WINDOW_MS) // more mail than one read shows: read less at a time
+        windows -= 1
+        continue
+      }
+      const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
+      for (const header of fresh) {
+        // stopped partway (paused, switched off, over the cap): what is left is read again next time
+        if (!deps.isActive() || deps.isOverCap()) {
+          complete = false
+          break
+        }
+        const outcome = await sortOne(header)
+        costUsd += outcome.costUsd
+        sorted += 1
+        counts[outcome.sorted.level] += 1
+        if (outcome.failed) counts.failed += 1
+        const item = remember(header, outcome)
+        if (item.level === 'priority' && !outcome.failed) queue = [...queue, item]
+      }
+      if (!complete) break
+      if (to >= startedAt) {
+        reachedEnd = true
+        break
+      }
+      from = to - WINDOW_OVERLAP_MS
     }
+    // ran out of windows before the end: the last check is not moved, so the next one carries on from the same place
+    if (!reachedEnd) complete = false
     if (complete) lastCheck = startedAt
     if (sorted > 0) deps.audit({ type: 'mailsort', id: deps.newId(), outcome: 'sorted', counts, ...(costUsd > 0 ? { costUsd } : {}) })
     admit()
   }
 
-  const pendingSummary = (): readonly SortedItem[] => [...items.values()].filter((entry) => !entry.tapped).map((entry) => entry.item).reverse()
+  /** Not shown as a suggestion and not waiting for its turn as one (that one will tap, so it is not also summarised). */
+  const pendingSummary = (): readonly SortedItem[] => {
+    const waiting = new Set([...queue.map((item) => item.id), ...(deps.store.shown() ? [deps.store.shown()!.item.id] : [])])
+    return [...items.values()].filter((entry) => !entry.tapped && !waiting.has(entry.item.id)).map((entry) => entry.item).reverse()
+  }
 
-  async function readNow(): Promise<void> {
-    if (reading) return
-    reading = true
-    try {
-      await read()
-    } catch (error) {
-      console.error('[ultron] Mail watcher failed', error instanceof Error ? error.name : 'unknown')
-    } finally {
-      reading = false
-    }
+  function readNow(): Promise<void> {
+    // a look already under way is waited for, not skipped: a summary that asks for a fresh read gets it
+    if (inflight) return inflight
+    inflight = read()
+      .catch((error: unknown) => {
+        console.error('[ultron] Mail watcher failed', error instanceof Error ? error.name : 'unknown')
+      })
+      .finally(() => {
+        inflight = undefined
+      })
+    return inflight
   }
 
   return {
@@ -158,8 +204,10 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     stop() {
       if (timer !== undefined) deps.clearTimer(timer)
       timer = undefined
+      asked = false
     },
     readNow,
+    caughtUp: () => lastCheck !== undefined && deps.now() - lastCheck <= 2 * MAIL_CHECK_MS,
     pendingSummary,
     takeSummary() {
       const taken = pendingSummary()

@@ -35,8 +35,21 @@ describe('createMailClient', () => {
   test('inbox passes since, account and limit as separate arguments and parses headers', async () => {
     const { run, calls } = runner(json({ ok: true, messages: [header()] }))
     const result = await createMailClient(run).inbox({ since: '2026-11-04T09:00', accountId: 'acc1', limit: 20 })
-    expect(result).toEqual({ ok: true, messages: [header()] })
+    expect(result).toEqual({ ok: true, messages: [header()], truncated: false })
     expect(calls[0]!.args).toEqual(['mail-inbox', '--since', '2026-11-04T09:00', '--account', 'acc1', '--limit', '20'])
+  })
+
+  test('inbox passes an upper bound and reports when the helper had more than it returned', async () => {
+    const { run, calls } = runner(json({ ok: true, messages: [header()], truncated: true }))
+    const result = await createMailClient(run).inbox({ since: '2026-11-04T09:00', before: '2026-11-04T15:00' })
+    expect(result).toEqual({ ok: true, messages: [header()], truncated: true })
+    expect(calls[0]!.args).toEqual(['mail-inbox', '--since', '2026-11-04T09:00', '--before', '2026-11-04T15:00', '--limit', '30'])
+    const plain = await createMailClient(runner(json({ ok: true, messages: [header()] })).run).inbox({ since: '2026-11-04T09:00' })
+    expect(plain.ok && plain.truncated).toBe(false)
+  })
+
+  test('inbox refuses an unreadable upper bound', async () => {
+    expect(await createMailClient(runner(json({ ok: true, messages: [] })).run).inbox({ since: '2026-11-04T09:00', before: 'later' })).toEqual({ ok: false, reason: 'invalid' })
   })
 
   test('inbox drops a malformed message and keeps the rest', async () => {
@@ -71,17 +84,25 @@ describe('createMailClient', () => {
 
   test('reply sends the body on standard input, never as an argument', async () => {
     const { run, calls } = runner(json({ ok: true }))
-    expect(await createMailClient(run).reply('acc1|42', 'See you Friday --id 9')).toEqual({ ok: true })
-    expect(calls[0]!.args).toEqual(['mail-reply', '--id', 'acc1|42'])
+    expect(await createMailClient(run).reply('acc1|42', 'See you Friday --id 9', 'marie@example.com')).toEqual({ ok: true })
+    expect(calls[0]!.args).toEqual(['mail-reply', '--id', 'acc1|42', '--to', 'marie@example.com'])
     expect(String(calls[0]!.stdin)).toBe('See you Friday --id 9')
   })
 
   test('reply refuses an empty body and a malformed id', async () => {
     const { run, calls } = runner(json({ ok: true }))
     const client = createMailClient(run)
-    expect(await client.reply('acc1|42', '   ')).toEqual({ ok: false, reason: 'invalid' })
-    expect(await client.reply('no-bar', 'hi')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await client.reply('acc1|42', '   ', 'marie@example.com')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await client.reply('no-bar', 'hi', 'marie@example.com')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await client.reply('acc1|42', 'hi', 'not an address')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await client.reply('acc1|42', 'hi', '')).toEqual({ ok: false, reason: 'invalid' })
     expect(calls).toHaveLength(0)
+  })
+
+  test('ids are at most nine digits so the helper never overflows', async () => {
+    const client = createMailClient(runner(json({ ok: true, message: { ...header(), body: '', cut: false } })).run)
+    expect(await client.message('acc1|1234567890')).toEqual({ ok: false, reason: 'invalid' })
+    expect(await client.message('acc1|123456789')).toMatchObject({ ok: true })
   })
 
   test('junk passes each id and reports how many moved', async () => {
@@ -91,7 +112,7 @@ describe('createMailClient', () => {
   })
 
   test('helper reasons map to failures and unknown ones become failed', async () => {
-    for (const reason of ['denied', 'not_running', 'not_found']) {
+    for (const reason of ['denied', 'not_running', 'not_found', 'mismatch']) {
       expect(await createMailClient(runner(json({ ok: false, reason })).run).message('acc1|42')).toEqual({ ok: false, reason })
     }
     expect(await createMailClient(runner(json({ ok: false, reason: 'boom' })).run).message('acc1|42')).toEqual({ ok: false, reason: 'failed' })

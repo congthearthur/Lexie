@@ -26,6 +26,8 @@ export interface ThreadMessage {
   readonly streaming: boolean
   /** Came from reading the screen (a suggestion's reason, an answer about the screen). Never sent to a turn that has tools. */
   readonly fromScreen?: boolean
+  /** Carries text from an email (a sender, a subject, a summary written from the body). Never sent to a turn that has tools. */
+  readonly fromMail?: boolean
 }
 
 export interface Thread {
