@@ -221,6 +221,16 @@ describe('notes for the next turn', () => {
     expect(lastUserText(t.requests[2])).toContain('NOTE-e7')
   })
 
+  test('a note added from outside (the mail chip) reaches the next turn on the message it is added to', async () => {
+    const t = setup({ rounds: [finalRound('Sure.')], connector: noteTool() })
+    t.thread.apply((th) => addMessage(th, { id: 'q1', from: 'ultron', text: 'What should I say?', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    t.service.addNote('q1', 'REPLY-TO-EMAIL acc1|42')
+    t.thread.apply((th) => addMessage(th, { id: 'm2', from: 'me', text: 'go ahead', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    await t.service.start({ ...input, id: 'q2', text: 'go ahead' }, t.emit, { answerId: 'a2' })
+    await wait(() => expect(t.requests.length).toBeGreaterThanOrEqual(1))
+    expect(lastUserText(t.requests[0])).toContain('REPLY-TO-EMAIL acc1|42')
+  })
+
   test('a failed call leaves no note', async () => {
     const t = setup({ rounds: lookRounds, connector: noteTool(false) })
     await t.service.start(input, t.emit, { answerId: 'a1' })

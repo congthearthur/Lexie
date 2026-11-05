@@ -3,6 +3,8 @@ import type { RunHelper } from '../../screen/readerProcess'
 import { callHelper, isRecord, optionalArgs, parseAll, type HelperResult } from '../helperCall'
 
 export const MAX_MESSAGES = 30
+/** The most one inbox read may return: the watcher reads more at a time than a list shown to the model. */
+export const MAX_INBOX_READ = 100
 export const SNIPPET_CHARS = 160
 export const READ_BODY_CHARS = 6000
 const MAX_ACCOUNTS = 50
@@ -133,7 +135,7 @@ export function createMailClient(run: RunHelper | undefined): MailClient {
       }),
     async inbox(options) {
       if (!LOCAL_VALUE.test(options.since)) return INVALID
-      const limit = Math.min(Math.max(Math.floor(options.limit ?? MAX_MESSAGES), 1), MAX_MESSAGES)
+      const limit = Math.min(Math.max(Math.floor(options.limit ?? MAX_MESSAGES), 1), MAX_INBOX_READ)
       return call(
         run,
         ['mail-inbox', '--since', options.since, ...optionalArgs([['--account', options.accountId], ['--limit', String(limit)]])],

@@ -1,0 +1,172 @@
+import type { ActionProposal, ProposalDraft, ToolResult } from '@ultron/core'
+import { addMessage, removeChip, retireChips, setChips, setNote, type Chip, type ChipId, type ThreadStore } from '../chat/thread'
+import type { MailLedger } from './ledger'
+import type { MailSuggestionStore } from './store'
+import type { SortedItem } from './types'
+
+export const NO_LONGER_AVAILABLE = 'No longer available'
+const WORKING = 'Working on it…'
+const ADDED = 'Added to your reminders'
+const LEFT_ALONE = "Okay, I'll leave it."
+const FAILED = "That didn't go through."
+const SUBJECT_CHARS = 100
+
+const CHIPS: readonly Chip[] = [
+  { id: 'read', label: 'Read it to me', primary: true },
+  { id: 'remind', label: 'Remind me', primary: false },
+  { id: 'draft', label: 'Draft a reply', primary: false },
+  { id: 'notNow', label: 'Not now', primary: false },
+  { id: 'why', label: 'Why?', primary: false },
+]
+
+export interface MailChatDeps {
+  readonly thread: ThreadStore
+  readonly store: MailSuggestionStore
+  readonly ledger: MailLedger
+  readonly now: () => number
+  readonly newId: () => string
+  /** A short plain summary of one email, from a no-tools model call. Throws when it cannot. */
+  readonly readToMe: (id: string) => Promise<string>
+  /** The Reminders connector's own create path: the card's content, and the creation of what was approved. */
+  readonly reminder: {
+    propose(title: string): Promise<ProposalDraft>
+    commit(approved: Readonly<Record<string, string>>): Promise<ToolResult>
+  }
+  /** Gives the next typed turn the facts it needs about an email (in memory, today only). */
+  readonly note: (messageId: string, note: string) => void
+  readonly request: (
+    proposal: ActionProposal,
+    execute: (approved: ActionProposal) => Promise<void>,
+  ) => Promise<'done' | 'failed' | 'denied'>
+}
+
+export interface MailChat {
+  /** Brings the chat in line with the store: the waiting email appears, vanished ones retire. */
+  sync(): void
+  /** Handles a chip on one of this chat's messages. False when the message is not one of its own. */
+  chip(messageId: string, chip: ChipId): Promise<boolean>
+}
+
+interface Offer {
+  readonly suggestionId: string
+  readonly item: SortedItem
+  busy: boolean
+  /** Answered: its chips are used up and it is no longer "expired" when it leaves the store. */
+  settled: boolean
+}
+
+const who = (item: SortedItem): string => (item.fromName.trim() === '' ? item.fromAddress : item.fromName.trim())
+const what = (item: SortedItem): string => item.subject.trim().slice(0, SUBJECT_CHARS)
+
+export function createMailChat(deps: MailChatDeps): MailChat {
+  /** chat message id -> the email it offers. Memory only. */
+  const offers = new Map<string, Offer>()
+  const say = (from: 'ultron' | 'me', text: string, chips: readonly Chip[] = []): string => {
+    const id = deps.newId()
+    const at = deps.now()
+    deps.thread.apply((thread) => addMessage(thread, { id, from, text, at, chips, streaming: false }, at))
+    return id
+  }
+  const alreadyOffered = (suggestionId: string): boolean => [...offers.values()].some((offer) => offer.suggestionId === suggestionId)
+  const messageOf = (id: string) => deps.thread.get().messages.find((item) => item.id === id)
+
+  function sync(): void {
+    const waiting = deps.store.shown()
+    if (waiting && !alreadyOffered(waiting.id)) {
+      const id = say('ultron', `Priority from ${who(waiting.item)}: “${what(waiting.item)}”`, CHIPS)
+      offers.set(id, { suggestionId: waiting.id, item: waiting.item, busy: false, settled: false })
+    }
+    const live = new Set(deps.store.list().map((item) => item.id))
+    for (const [messageId, offer] of offers) {
+      const message = messageOf(messageId)
+      if (!message || offer.settled || offer.busy || message.chips.length === 0 || live.has(offer.suggestionId)) continue
+      deps.thread.apply((thread) => retireChips(thread, messageId, NO_LONGER_AVAILABLE))
+    }
+  }
+
+  function settle(messageId: string, offer: Offer, note: string): void {
+    // marked and retired before the store changes: leaving the store must not look like an expiry
+    offer.settled = true
+    deps.thread.apply((thread) => retireChips(thread, messageId, note))
+    deps.store.remove(offer.suggestionId)
+  }
+
+  const withoutChip = (messageId: string, chip: ChipId): void => deps.thread.apply((thread) => removeChip(thread, messageId, chip))
+  const keepChips = (messageId: string, chip: ChipId): readonly Chip[] =>
+    (messageOf(messageId)?.chips ?? CHIPS).filter((item) => item.id !== chip)
+  /** A step that did not go through leaves the offer alive, with every chip it had, so it can be tried again. */
+  const retry = (messageId: string, chips: readonly Chip[]): void =>
+    deps.thread.apply((thread) => setNote(setChips(thread, messageId, chips), messageId, FAILED))
+
+  async function readIt(messageId: string, offer: Offer): Promise<void> {
+    const before = messageOf(messageId)?.chips ?? CHIPS
+    say('me', 'Read it to me')
+    deps.thread.apply((thread) => setNote(thread, messageId, WORKING))
+    try {
+      say('ultron', await deps.readToMe(offer.item.id))
+      deps.thread.apply((thread) => setNote(removeChip(thread, messageId, 'read'), messageId, undefined))
+    } catch (error) {
+      console.error('[ultron] Mail read-to-me failed', error instanceof Error ? error.name : 'unknown')
+      retry(messageId, before)
+    }
+  }
+
+  async function remindMe(messageId: string, offer: Offer): Promise<void> {
+    const before = messageOf(messageId)?.chips ?? CHIPS
+    say('me', 'Remind me')
+    deps.thread.apply((thread) => setNote(thread, messageId, WORKING))
+    try {
+      const draft = await deps.reminder.propose(`Reply to ${who(offer.item)}: ${what(offer.item)}`)
+      const proposal: ActionProposal = { ...draft, id: deps.newId(), version: 1, kind: 'write', dataClass: 'personal' }
+      const verdict = await deps.request(proposal, async (approved) => {
+        const values = Object.fromEntries(approved.fields.map((field) => [field.key, field.value]))
+        const result = await deps.reminder.commit(values)
+        if (!result.ok) throw new Error('create failed')
+      })
+      if (verdict === 'failed') return retry(messageId, before)
+      deps.thread.apply((thread) => setNote(setChips(thread, messageId, keepChips(messageId, 'remind')), messageId, verdict === 'done' ? ADDED : LEFT_ALONE))
+    } catch (error) {
+      console.error('[ultron] Mail reminder failed', error instanceof Error ? error.name : 'unknown')
+      retry(messageId, before)
+    }
+  }
+
+  function draftReply(messageId: string, offer: Offer): void {
+    say('me', 'Draft a reply')
+    const asked = say('ultron', `What should I say to ${who(offer.item)} about “${what(offer.item)}”? Type it, or say “go ahead” and I'll write one for you to check.`)
+    deps.note(
+      asked,
+      `The user wants to reply to the email ${offer.item.id} from ${who(offer.item)} about "${what(offer.item)}". Their next message says what to reply, or "go ahead". Read the email, then use mail_draft_reply and show the reply with mail_send_reply; nothing is sent without the user's card.`,
+    )
+    settle(messageId, offer, 'Replying…')
+  }
+
+  async function chip(messageId: string, which: ChipId): Promise<boolean> {
+    const offer = offers.get(messageId)
+    if (!offer) return false
+    if (offer.busy) return true
+    const message = messageOf(messageId)
+    if (!message || message.chips.length === 0) return true
+    if (which === 'why') {
+      say('me', 'Why?')
+      say('ultron', offer.item.reason)
+      withoutChip(messageId, 'why')
+    } else if (which === 'notNow') {
+      say('me', 'Not now')
+      deps.ledger.notNow(offer.item.id)
+      settle(messageId, offer, LEFT_ALONE)
+    } else if (which === 'draft') {
+      draftReply(messageId, offer)
+    } else if (which === 'read' || which === 'remind') {
+      offer.busy = true
+      try {
+        await (which === 'read' ? readIt(messageId, offer) : remindMe(messageId, offer))
+      } finally {
+        offer.busy = false
+      }
+    }
+    return true
+  }
+
+  return { sync, chip }
+}

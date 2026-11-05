@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { createMailClient, MAX_MESSAGES, READ_BODY_CHARS, SNIPPET_CHARS, type MailHeader } from '../src/connectors/mail/client'
+import { createMailClient, MAX_INBOX_READ, MAX_MESSAGES, READ_BODY_CHARS, SNIPPET_CHARS, type MailHeader } from '../src/connectors/mail/client'
 import type { RunHelper } from '../src/screen/readerProcess'
 
 function runner(stdout: string, exitCode = 0) {
@@ -46,10 +46,14 @@ describe('createMailClient', () => {
   })
 
   test('inbox cuts the list at the maximum and clamps a long snippet', async () => {
-    const many = Array.from({ length: MAX_MESSAGES + 10 }, (_, i) => header({ id: `acc1|${i + 1}`, snippet: 'x'.repeat(SNIPPET_CHARS + 50) }))
-    const result = await createMailClient(runner(json({ ok: true, messages: many })).run).inbox({ since: '2026-11-04T09:00', limit: 500 })
-    expect(result.ok && result.messages.length).toBe(MAX_MESSAGES)
+    const many = Array.from({ length: MAX_INBOX_READ + 10 }, (_, i) => header({ id: `acc1|${i + 1}`, snippet: 'x'.repeat(SNIPPET_CHARS + 50) }))
+    const { run, calls } = runner(json({ ok: true, messages: many }))
+    const result = await createMailClient(run).inbox({ since: '2026-11-04T09:00', limit: 500 })
+    expect(result.ok && result.messages.length).toBe(MAX_INBOX_READ)
     expect(result.ok && result.messages[0]!.snippet.length).toBe(SNIPPET_CHARS)
+    expect(calls[0]!.args).toContain(String(MAX_INBOX_READ))
+    const small = await createMailClient(runner(json({ ok: true, messages: many })).run).inbox({ since: '2026-11-04T09:00' })
+    expect(small.ok && small.messages.length).toBe(MAX_MESSAGES)
   })
 
   test('inbox refuses an unreadable time without calling the helper', async () => {

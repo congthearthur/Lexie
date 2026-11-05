@@ -2,7 +2,7 @@ import { isPauseOption, type PauseOption } from './awareness/pause'
 import type { ChipId } from './chat/thread'
 
 const MAX_ID_LENGTH = 64
-const CHIPS: ReadonlySet<string> = new Set<ChipId>(['action', 'notNow', 'why', 'copy', 'turnOff'])
+const CHIPS: ReadonlySet<string> = new Set<ChipId>(['action', 'notNow', 'why', 'copy', 'turnOff', 'read', 'remind', 'draft', 'junk'])
 
 export type ParsedChip =
   | { readonly ok: true; readonly messageId: string; readonly chip: ChipId }
