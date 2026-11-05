@@ -40,12 +40,13 @@ describe('createLedger', () => {
     expect(ledger.wasOffered(candidate({ rule: 'day_before' }))).toBe(false)
   })
 
-  test('shownToday counts only shown records from the current local day', () => {
+  test('shownToday counts shown, accepted and not-now records from the current local day, not expired ones', () => {
     const { ledger, advance } = setup()
     ledger.record(candidate(), 'shown')
-    ledger.record(candidate({ eventId: 'b' }), 'shown')
+    ledger.record(candidate({ eventId: 'b' }), 'accepted')
     ledger.record(candidate({ eventId: 'c' }), 'not_now')
-    expect(ledger.shownToday()).toBe(2)
+    ledger.record(candidate({ eventId: 'd' }), 'expired')
+    expect(ledger.shownToday()).toBe(3)
     advance(DAY)
     expect(ledger.shownToday()).toBe(0)
   })
@@ -91,7 +92,7 @@ describe('createLedger', () => {
     const { ledger } = setup()
     ledger.record(candidate(), 'shown')
     ledger.record(candidate(), 'accepted')
-    expect(ledger.shownToday()).toBe(0)
+    expect(ledger.shownToday()).toBe(1) // answering does not hand the day's allowance back
     expect(ledger.wasOffered(candidate())).toBe(true)
   })
 })

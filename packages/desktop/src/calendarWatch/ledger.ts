@@ -29,7 +29,7 @@ export interface Ledger {
   key(candidate: Candidate): string
   wasOffered(candidate: Candidate): boolean
   record(candidate: Candidate, outcome: Outcome): void
-  /** How many suggestions were shown on the current local day. */
+  /** How many suggestions were shown (or answered) on the current local day. */
   shownToday(): number
   /** When a "Not now" on this suggestion ends, or undefined if it is not muted. */
   mutedUntil(candidate: Candidate): number | undefined
@@ -74,7 +74,8 @@ export function createLedger(deps: LedgerDeps): Ledger {
         console.error('[ultron] Could not save the calendar suggestions memory', error instanceof Error ? error.name : 'unknown')
       }
     },
-    shownToday: () => live().filter((item) => item.outcome === 'shown' && sameLocalDay(item.at, deps.now())).length,
+    // shown, accepted and not-now all count: answering a suggestion must not hand the day's allowance back
+    shownToday: () => live().filter((item) => item.outcome !== 'expired' && sameLocalDay(item.at, deps.now())).length,
     mutedUntil(candidate) {
       const found = live().find((item) => item.key === key(candidate) && item.outcome === 'not_now')
       const until = found === undefined ? undefined : found.at + NOT_NOW_MS
