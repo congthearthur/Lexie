@@ -6,6 +6,7 @@ export const MAX_MESSAGES = 30
 /** The most one inbox read may return: the watcher reads more at a time than a list shown to the model. */
 export const MAX_INBOX_READ = 100
 export const SNIPPET_CHARS = 160
+export const LEAD_CHARS = 600
 export const READ_BODY_CHARS = 6000
 const MAX_ACCOUNTS = 50
 const MAX_FIELD_CHARS = 500
@@ -37,6 +38,8 @@ export interface MailHeader {
   readonly date: string
   readonly unread: boolean
   readonly snippet: string
+  /** The first characters of the body (up to 600), when the inbox read brought them: enough to sort without a second read. */
+  readonly lead?: string
   /** A bulk-mail header (an unsubscribe link or Precedence: bulk). */
   readonly bulk: boolean
   /** Mail's own junk verdict. */
@@ -86,15 +89,16 @@ const clip = (text: string, max: number): string => (text.length > max ? text.sl
 
 function parseHeader(raw: unknown): MailHeader | undefined {
   if (!isRecord(raw)) return undefined
-  const { id, account, accountId, fromName, fromAddress, replyTo, subject, date, unread, snippet, bulk, junk, replied } = raw
+  const { id, account, accountId, fromName, fromAddress, replyTo, subject, date, unread, snippet, lead, bulk, junk, replied } = raw
   if (typeof id !== 'string' || !MESSAGE_ID.test(id)) return undefined
   if (typeof account !== 'string' || typeof accountId !== 'string' || typeof fromName !== 'string' || typeof fromAddress !== 'string') return undefined
   if (typeof replyTo !== 'string' || typeof subject !== 'string' || typeof snippet !== 'string') return undefined
+  if (lead !== undefined && typeof lead !== 'string') return undefined
   if (typeof date !== 'string' || !LOCAL_VALUE.test(date)) return undefined
   if (typeof unread !== 'boolean' || typeof bulk !== 'boolean' || typeof junk !== 'boolean' || typeof replied !== 'boolean') return undefined
   return {
     id, account: clip(account, MAX_FIELD_CHARS), accountId, fromName: clip(fromName, MAX_FIELD_CHARS), fromAddress: clip(fromAddress, MAX_FIELD_CHARS),
-    replyTo: clip(replyTo, MAX_FIELD_CHARS), subject: clip(subject, MAX_FIELD_CHARS), date, unread, snippet: clip(snippet, SNIPPET_CHARS), bulk, junk, replied,
+    replyTo: clip(replyTo, MAX_FIELD_CHARS), subject: clip(subject, MAX_FIELD_CHARS), date, unread, snippet: clip(snippet, SNIPPET_CHARS), ...(lead === undefined ? {} : { lead: clip(lead, LEAD_CHARS) }), bulk, junk, replied,
   }
 }
 

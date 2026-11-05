@@ -1,4 +1,4 @@
-import type { MailChat } from './chat'
+import { MAX_JUNK_PER_CARD, type MailChat } from './chat'
 import type { Level } from './heuristics'
 import type { SummaryTap } from './summaryTap'
 import type { SortedItem } from './types'
@@ -13,7 +13,8 @@ const GROUPS: readonly { readonly level: Level; readonly title: string }[] = [
 
 const who = (item: SortedItem): string => (item.fromName.trim() === '' ? item.fromAddress : item.fromName.trim())
 const cut = (text: string): string => (text.length > SUBJECT_CHARS ? `${text.slice(0, SUBJECT_CHARS - 1).trimEnd()}…` : text)
-const lineOf = (item: SortedItem): string => `• ${who(item)}: ${cut(item.subject.trim())}${item.failed ? " (couldn't sort)" : ''}`
+const tag = (item: SortedItem): string => (item.kind === 'other' ? '' : ` · ${item.kind}`)
+const lineOf = (item: SortedItem): string => `• ${who(item)}: ${cut(item.subject.trim())}${tag(item)}${item.failed ? " (couldn't sort)" : ''}`
 
 export interface Summary {
   readonly text: string
@@ -40,7 +41,7 @@ export function buildSummary(items: readonly SortedItem[], label: string): Summa
   }
   const more = groups.reduce((sum, group) => sum + group.items.length, 0) - SUMMARY_LINES
   if (more > 0) lines.push(`and ${more} more`)
-  if (spamIds.length > 0) lines.push(`${spamIds.length} spam`)
+  if (spamIds.length > 0) lines.push(spamIds.length > MAX_JUNK_PER_CARD ? `${spamIds.length} spam (I can move ${MAX_JUNK_PER_CARD} at once)` : `${spamIds.length} spam`)
   return { text: lines.join('\n'), spamIds }
 }
 

@@ -33,6 +33,9 @@ export interface MailLedger {
   notNow(id: string): void
   /** How many messages tapped the owner on the current local day. */
   tappedToday(): number
+  /** Records made between hold and release are written to disk once, at the release (one check, one write). */
+  hold(): void
+  release(): void
 }
 
 const isEntry = (item: unknown): item is Entry =>
@@ -56,11 +59,18 @@ const sameLocalDay = (a: number, b: number): boolean => new Date(a).toDateString
 /** What was sorted, as hashed ids with a level and times only. Never a sender, subject, body or reason. */
 export function createMailLedger(deps: MailLedgerDeps): MailLedger {
   let entries = parse(deps.load())
+  let held = 0
+  let dirty = false
   const live = (): Entry[] => entries.filter((item) => item.expiresAt > deps.now())
   const keyOf = (id: string): string => deps.hash(`mail|${id}`)
   const find = (id: string): Entry | undefined => live().find((item) => item.key === keyOf(id))
   const store = (next: Entry): void => {
     entries = [...live().filter((item) => item.key !== next.key), next]
+    dirty = true
+    if (held === 0) write()
+  }
+  const write = (): void => {
+    dirty = false
     try {
       deps.save(JSON.stringify(entries))
     } catch (error) {
@@ -81,6 +91,13 @@ export function createMailLedger(deps: MailLedgerDeps): MailLedger {
       const now = deps.now()
       const before = find(id) ?? { key: keyOf(id), level: 'priority' as const, tapped: true, at: now, expiresAt: now + MAIL_LEDGER_TTL_MS }
       store({ ...before, muteUntil: now + MAIL_NOT_NOW_MS })
+    },
+    hold() {
+      held += 1
+    },
+    release() {
+      held = Math.max(0, held - 1)
+      if (held === 0 && dirty) write()
     },
     tappedToday: () => live().filter((item) => item.tapped && sameLocalDay(item.at, deps.now())).length,
   }

@@ -75,6 +75,14 @@ describe('createMailClient', () => {
     expect(calls).toHaveLength(0)
   })
 
+  test('the start of the body from the inbox read is kept (up to 600 characters) and the snippet is its first 160', async () => {
+    const lead = 'L'.repeat(900)
+    const result = await createMailClient(runner(json({ ok: true, messages: [{ ...header(), lead }] })).run).inbox({ since: '2026-11-04T09:00' })
+    expect(result.ok && result.messages[0]!.lead!.length).toBe(600)
+    const none = await createMailClient(runner(json({ ok: true, messages: [header()] })).run).inbox({ since: '2026-11-04T09:00' })
+    expect(none.ok && none.messages[0]!.lead).toBeUndefined()
+  })
+
   test('message clamps the body and keeps the cut flag', async () => {
     const message = { ...header(), body: 'y'.repeat(READ_BODY_CHARS + 100), cut: true }
     const result = await createMailClient(runner(json({ ok: true, message })).run).message('acc1|42')

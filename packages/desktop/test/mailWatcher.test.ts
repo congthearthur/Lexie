@@ -16,7 +16,7 @@ const header = (n: number, extra: Partial<MailHeader> = {}): MailHeader => ({
 })
 const ok = <T>(value: T): MailResult<T> => ({ ok: true, ...value }) as MailResult<T>
 
-function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied' | 'not-determined'; running?: boolean; fileText?: string; overCap?: boolean } = {}) {
+function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied' | 'not-determined'; running?: boolean; fileText?: string | undefined; overCap?: boolean } = {}) {
   let messages = opts.messages ?? []
   const state = { active: opts.active ?? true, status: opts.status ?? 'granted', running: opts.running ?? true, overCap: opts.overCap ?? false }
   const levels = opts.levels ?? {}
@@ -137,6 +137,56 @@ describe('the mail watcher', () => {
     expect(broken.pendingSummary().map((i) => i.id)).toEqual(['acc1|1'])
   })
 
+  test('a priority mail still waiting for its tap when Ultron quits is not lost: it is sorted and shown after the restart', async () => {
+    const t = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority', 'acc1|2': 'priority' } })
+    await t.watcher.readNow()
+    expect(t.store.shown()!.item.id).toBe('acc1|1')
+    const restarted = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority', 'acc1|2': 'priority' }, fileText: t.file() })
+    await restarted.watcher.readNow()
+    expect(restarted.calls.sorted.map((s) => s.split(':')[0])).toEqual(['acc1|2'])
+    expect(restarted.store.shown()!.item.id).toBe('acc1|2')
+  })
+
+  test('the monthly cap stopping the sorter is said once, and again only after it has been lifted', async () => {
+    const t = setup({ messages: [header(1)], overCap: true })
+    const said: string[] = []
+    const watcher = createMailWatcher({
+      client: { accounts: async () => ok({ accounts: [] }), status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => ok({ messages: [header(1)], truncated: false }), message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
+      ledger: createMailLedger({ load: () => undefined, save: () => {}, now: () => NOW, hash }), store: t.store,
+      sort: async () => ({ sorted: { level: 'not_urgent', kind: 'other', reason: 'r' }, costUsd: 0, failed: false }),
+      isOverCap: () => t.state.overCap, isActive: () => true, audit: () => {}, now: () => NOW, newId: () => 'x', setTimer: () => 1, clearTimer: () => {},
+      onCapped: () => said.push('capped'),
+    })
+    await watcher.readNow()
+    await watcher.readNow()
+    expect(said).toEqual(['capped'])
+    t.state.overCap = false
+    await watcher.readNow()
+    t.state.overCap = true
+    await watcher.readNow()
+    expect(said).toEqual(['capped'])
+  })
+
+  test('the ledger is written once per check, not once per mail', async () => {
+    let saves = 0
+    const t = setup({ messages: [header(1), header(2), header(3)] })
+    const counting = createMailWatcher({
+      client: { accounts: async () => ok({ accounts: [] }), status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => ok({ messages: [header(1), header(2), header(3)], truncated: false }), message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
+      ledger: createMailLedger({ load: () => undefined, save: () => { saves += 1 }, now: () => NOW, hash }), store: t.store,
+      sort: async () => ({ sorted: { level: 'not_urgent', kind: 'other', reason: 'r' }, costUsd: 0, failed: false }),
+      isOverCap: () => false, isActive: () => true, audit: () => {}, now: () => NOW, newId: () => 'x', setTimer: () => 1, clearTimer: () => {},
+    })
+    await counting.readNow()
+    expect(saves).toBe(1)
+  })
+
+  test('the start of the body that came with the inbox read is used, with no second helper run per mail', async () => {
+    const t = setup({ messages: [header(1, { lead: 'LEAD-TEXT' })] })
+    await t.watcher.readNow()
+    expect(t.calls.message).toEqual([])
+    expect(t.calls.sorted).toEqual(['acc1|1:LEAD-TEXT'])
+  })
+
   test('after a restart nothing is sorted or shown a second time', async () => {
     const t = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority' } })
     await t.watcher.readNow()
@@ -172,6 +222,12 @@ describe('the mail watcher', () => {
     await t.watcher.readNow()
     expect(t.calls.message).toEqual(['acc1|2'])
     expect(t.calls.sorted).toEqual(['acc1|2:full body text'])
+  })
+
+  test('mail with no start of body from the inbox read falls back to fetching it', async () => {
+    const t = setup({ messages: [header(1)] })
+    await t.watcher.readNow()
+    expect(t.calls.message).toEqual(['acc1|1'])
   })
 
   test('today\'s allowance already used up (also from before a restart): a priority mail goes to the summary instead', async () => {

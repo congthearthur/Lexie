@@ -576,8 +576,9 @@ func runCalendar(_ args: [String]) -> Never {
 let mailBundleId = "com.apple.mail"
 let mailInboxScanLimit = 200
 let mailSnippetChars = 160
+let mailLeadChars = 600
 let mailBodyChars = 6000
-let mailBodyFetchForSnippet = 400
+let mailBodyFetchForSnippet = 600
 
 func mailIsRunning() -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: mailBundleId).isEmpty }
 
@@ -766,6 +767,7 @@ func mailMessage(_ row: NSAppleEventDescriptor, includeBody: Bool, bodyLimit: In
     formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
     let when = item(8)?.dateValue.map { formatter.string(from: $0) } ?? ""
     let text = mailString(item(13))
+    let flat = text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
     var out: [String: Any] = [
         "id": "\(accountId)|\(messageId)",
         "accountId": accountId,
@@ -779,11 +781,13 @@ func mailMessage(_ row: NSAppleEventDescriptor, includeBody: Bool, bodyLimit: In
         "junk": item(10)?.booleanValue ?? false,
         "replied": item(11)?.booleanValue ?? false,
         "bulk": item(12)?.booleanValue ?? false,
-        "snippet": String(text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ").prefix(mailSnippetChars)),
+        "snippet": String(flat.prefix(mailSnippetChars)),
     ]
+    if !includeBody { out["lead"] = String(flat.prefix(mailLeadChars)) }
     if includeBody {
         out["body"] = String(text.prefix(bodyLimit))
-        out["cut"] = text.count >= bodyLimit
+        // the script is asked for one character more than the limit, so a body of exactly the limit is not "cut"
+        out["cut"] = text.count > bodyLimit
     }
     return out
 }
@@ -844,7 +848,7 @@ func runMail(_ args: [String]) -> Never {
 
     case "mail-message":
         guard let id = flags["--id"], let (accountId, number) = splitMailId(id) else { fail("invalid") }
-        let result = mailCall("message_detail", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(int32: Int32(mailBodyChars))])
+        let result = mailCall("message_detail", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(int32: Int32(mailBodyChars + 1))])
         if result.numberOfItems == 0 { fail("not_found") }
         emit(["ok": true, "message": mailMessage(result, includeBody: true, bodyLimit: mailBodyChars)])
 

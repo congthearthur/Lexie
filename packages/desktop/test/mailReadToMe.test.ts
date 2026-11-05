@@ -42,6 +42,22 @@ describe('read it to me', () => {
     expect(text.match(/<\/email>/gi)).toHaveLength(1)
   })
 
+  test('after sorting is switched off it reads nothing and calls no model', async () => {
+    const { requests } = setup()
+    const off = createReadToMe({ client: { message: async () => ({ ok: true, message }) }, model: () => ({ provider: { id: 'x', stream: () => { throw new Error('no') } }, modelId: 'm', pricing }), isOverCap: () => false, isOn: () => false, audit: () => {}, newId: () => 'id' })
+    await expect(off('a|1')).rejects.toThrow()
+    expect(requests).toHaveLength(0)
+  })
+
+  test('a stream that never ends is given up on', async () => {
+    const hung = createReadToMe({
+      client: { message: async () => ({ ok: true, message }) },
+      model: () => ({ provider: { id: 'x', async *stream(request) { await new Promise((_, reject) => request.signal?.addEventListener('abort', () => reject(new Error('aborted')))); yield { type: 'text', text: 'x' } as StreamEvent } }, modelId: 'm', pricing }),
+      isOverCap: () => false, audit: () => {}, newId: () => 'id', timeoutMs: 20,
+    })
+    await expect(hung('a|1')).rejects.toThrow()
+  })
+
   test('the cap, a missing email and an empty answer all stop with a thrown error and no model call when capped', async () => {
     const capped = setup('x', true)
     await expect(capped.read('a|1')).rejects.toThrow()

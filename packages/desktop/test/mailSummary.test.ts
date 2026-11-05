@@ -39,6 +39,18 @@ describe('buildSummary', () => {
     expect(text).toContain('and 4 more')
   })
 
+  test('the kind of an email is a small tag on its line, nothing for other', () => {
+    const { text } = buildSummary([item(1, 'important', { kind: 'uni' }), item(2, 'important', { kind: 'other' })], 'Morning')!
+    expect(text).toContain('Sender 1: Subject 1 · uni')
+    expect(text.endsWith('Sender 2: Subject 2')).toBe(true)
+  })
+
+  test('more spam than one card can move says how many can be moved at once', () => {
+    const spam = Array.from({ length: 27 }, (_, i) => item(i + 1, 'spam'))
+    const { text } = buildSummary([item(99, 'important'), ...spam], 'Morning')!
+    expect(text).toContain('27 spam (I can move 20 at once)')
+  })
+
   test('a mail that could not be sorted is listed as not urgent with a plain marker', () => {
     const { text } = buildSummary([item(1, 'not_urgent', { failed: true })], 'Morning')!
     expect(text).toContain("couldn't sort")

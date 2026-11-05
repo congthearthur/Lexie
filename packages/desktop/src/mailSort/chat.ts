@@ -48,6 +48,8 @@ export interface MailChatDeps {
 export interface MailChat {
   /** Brings the chat in line with the store: the waiting email appears, vanished ones retire. */
   sync(): void
+  /** Says something plain in the chat (not from an email). */
+  postNote(text: string): void
   /** Posts a summary message (with Move to Junk when spam was counted). Returns its chat message id. */
   postSummary(text: string, spamIds: readonly string[]): string
   /** Handles a chip on one of this chat's messages. False when the message is not one of its own. */
@@ -92,7 +94,8 @@ export function createMailChat(deps: MailChatDeps): MailChat {
   function sync(): void {
     const waiting = deps.store.shown()
     if (waiting && !alreadyOffered(waiting.id)) {
-      const id = say('ultron', `Priority from ${who(waiting.item)}: “${what(waiting.item)}”`, CHIPS, true)
+      const kind = waiting.item.kind === 'other' ? '' : ` · ${waiting.item.kind}`
+      const id = say('ultron', `Priority from ${who(waiting.item)}: “${what(waiting.item)}”${kind}`, CHIPS, true)
       offers.set(id, { suggestionId: waiting.id, item: waiting.item, busy: false, settled: false })
     }
     const live = new Set(deps.store.list().map((item) => item.id))
@@ -225,5 +228,5 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     return true
   }
 
-  return { sync, chip, postSummary }
+  return { sync, chip, postSummary, postNote: (text) => void say('ultron', text) }
 }

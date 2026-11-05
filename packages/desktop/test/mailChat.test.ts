@@ -52,9 +52,24 @@ describe('sync', () => {
     t.chat.sync()
     const offered = t.messages().filter((m) => m.chips.length > 0)
     expect(offered).toHaveLength(1)
-    expect(offered[0]!.text).toBe('Priority from Marie 1: “Contract 1”')
+    expect(offered[0]!.text).toBe('Priority from Marie 1: “Contract 1” · work')
     expect(offered[0]!.chips.map((c) => [c.id, c.label])).toEqual([['read', 'Read it to me'], ['remind', 'Remind me'], ['draft', 'Draft a reply'], ['notNow', 'Not now'], ['why', 'Why?']])
     expect(offered[0]!.fromScreen).toBeUndefined()
+  })
+
+  test('a kind of "other" adds no tag', () => {
+    const t = setup()
+    t.store.replaceAll([{ id: 's1', item: item(1, { kind: 'other' }), createdAt: 1 }])
+    t.chat.sync()
+    expect(t.offer()!.text).toBe('Priority from Marie 1: “Contract 1”')
+  })
+
+  test('postNote says something in the chat that is his own words', () => {
+    const t = setup()
+    t.chat.postNote('I paused sorting your email.')
+    const last = t.messages().at(-1)!
+    expect(last).toMatchObject({ from: 'ultron', text: 'I paused sorting your email.' })
+    expect(last.fromMail).toBeUndefined()
   })
 
   test('an email that left the store without an answer retires its chips', () => {

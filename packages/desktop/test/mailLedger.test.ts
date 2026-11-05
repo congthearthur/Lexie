@@ -69,6 +69,20 @@ describe('createMailLedger', () => {
     expect(ledger.tappedToday()).toBe(1)
   })
 
+  test('while held, records are written once at the release', () => {
+    let saves = 0
+    let saved: string | undefined
+    const ledger = createMailLedger({ load: () => undefined, save: (t) => { saves += 1; saved = t }, now: () => NOW, hash })
+    ledger.hold()
+    ledger.record('a|1', 'priority', false)
+    ledger.record('a|2', 'important', false)
+    expect(saves).toBe(0)
+    expect(ledger.has('a|2')).toBe(true)
+    ledger.release()
+    expect(saves).toBe(1)
+    expect(JSON.parse(saved!)).toHaveLength(2)
+  })
+
   test('an unreadable or foreign file is treated as empty', () => {
     expect(setup('not json').ledger.has('a|1')).toBe(false)
     expect(setup('{"a":1}').ledger.has('a|1')).toBe(false)

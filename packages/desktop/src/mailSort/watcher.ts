@@ -28,6 +28,8 @@ export interface MailWatcherDeps {
   readonly sort: (header: MailHeader, bodyStart: string) => Promise<SortOutcome>
   /** The monthly spending cap is reached: sorting waits. */
   readonly isOverCap: () => boolean
+  /** Called once when the monthly cap first stops the sorter (and again only after it has been lifted). */
+  readonly onCapped?: () => void
   /** False for a mail account the owner switched off: its mail is not read or sorted. */
   readonly isAccountOn?: (accountId: string) => boolean
   /** The switch is on and Ultron is not paused or asleep. Nothing is read otherwise. */
@@ -66,6 +68,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
   let inflight: Promise<void> | undefined
   /** The macOS prompt has been asked for since the switch was last turned on. */
   let asked = false
+  let capSaid = false
   /** Epoch ms of the last read that covered everything. */
   let lastCheck: number | undefined
   /** Priority mail waiting its turn. Only one suggestion at a time is ever in the store. */
@@ -77,12 +80,17 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     if (deps.store.shown() !== undefined || !deps.isActive()) return
     while (queue.length > 0) {
       if (deps.ledger.tappedToday() >= MAX_PRIORITY_PER_DAY) {
-        queue = [] // the rest wait for the summary
+        for (const left of queue) deps.ledger.record(left.id, left.level, false) // the rest wait for the summary
+        queue = []
         return
       }
       const [next, ...rest] = queue
       queue = rest
-      if (next === undefined || deps.ledger.muted(next.id)) continue
+      if (next === undefined) continue
+      if (deps.ledger.muted(next.id)) {
+        deps.ledger.record(next.id, next.level, false)
+        continue
+      }
       deps.ledger.record(next.id, next.level, true)
       const entry = items.get(next.id)
       if (entry) entry.tapped = true
@@ -93,6 +101,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
   deps.store.subscribe(admit) // an answered suggestion makes room for the next one at once
 
   async function bodyStartOf(header: MailHeader): Promise<string> {
+    if (header.lead !== undefined) return header.lead.slice(0, SORT_BODY_CHARS)
     const full = await deps.client.message(header.id)
     return (full.ok ? full.message.body : header.snippet).slice(0, SORT_BODY_CHARS)
   }
@@ -106,13 +115,24 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
   function remember(header: MailHeader, outcome: SortOutcome): SortedItem {
     const { level, kind, reason } = outcome.sorted
     const item: SortedItem = { id: header.id, level, kind, reason, fromName: header.fromName, fromAddress: header.fromAddress, subject: header.subject, account: header.account, failed: outcome.failed, date: header.date }
-    deps.ledger.record(header.id, level, false)
+    // a priority mail that will get its tap is remembered when it is tapped (or turned into summary), not before:
+    // if Ultron quits while it waits, it is sorted again and shown after the restart instead of being lost
+    if (!(level === 'priority' && !outcome.failed)) deps.ledger.record(header.id, level, false)
     items.set(header.id, { item, tapped: false })
     for (const oldest of [...items.keys()].slice(0, Math.max(0, items.size - MAX_REMEMBERED_ITEMS))) items.delete(oldest)
     return item
   }
 
   async function read(): Promise<void> {
+    deps.ledger.hold()
+    try {
+      await look()
+    } finally {
+      deps.ledger.release()
+    }
+  }
+
+  async function look(): Promise<void> {
     if (!deps.isActive()) return
     const status = await deps.client.status()
     if (status.ok && status.running && status.status === 'not-determined' && !asked) {
@@ -122,6 +142,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
       return
     }
     if (!status.ok || status.status !== 'granted' || !status.running) return
+    if (!deps.isOverCap()) capSaid = false
     const startedAt = deps.now()
     const sinceMs = lastCheck === undefined ? startedAt - FIRST_LOOK_BACK_HOURS * HOUR_MS : lastCheck - OVERLAP_MINUTES * MINUTE_MS
     const counts = emptyCounts()
@@ -147,10 +168,14 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
         windows -= 1
         continue
       }
-      const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
+      const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id) && !items.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
       for (const header of fresh) {
         // stopped partway (paused, switched off, over the cap): what is left is read again next time
         if (!deps.isActive() || deps.isOverCap()) {
+          if (deps.isActive() && !capSaid) {
+            capSaid = true
+            deps.onCapped?.()
+          }
           complete = false
           break
         }
