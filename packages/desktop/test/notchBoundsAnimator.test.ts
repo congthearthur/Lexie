@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { BOUNDS_ANIMATION_MS, BOUNDS_FRAME_MS, createBoundsAnimator } from '../src/notch/boundsAnimator'
+import { BOUNDS_ANIMATION_MS, BOUNDS_CLOSE_MS, BOUNDS_FRAME_MS, createBoundsAnimator } from '../src/notch/boundsAnimator'
 import type { Rect } from '../src/notch/layout'
 
 const rest: Rect = { x: 555, y: 0, width: 361, height: 32 }
@@ -77,6 +77,15 @@ describe('the notch window grows and shrinks smoothly', () => {
     expect(next.height).toBeGreaterThan(rest.height)
     advance(BOUNDS_ANIMATION_MS * 2)
     expect(frames.at(-1)).toEqual(rest)
+  })
+
+  test('shrinking back is quicker than growing', () => {
+    const { animator, frames, advance } = setup()
+    animator.moveTo(panel)
+    animator.moveTo(rest)
+    advance(BOUNDS_CLOSE_MS + BOUNDS_FRAME_MS)
+    expect(frames.at(-1)).toEqual(rest)
+    expect(BOUNDS_CLOSE_MS).toBeLessThan(BOUNDS_ANIMATION_MS)
   })
 
   test('the same target again does nothing', () => {

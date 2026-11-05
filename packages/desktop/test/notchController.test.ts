@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { NotchSource } from '../src/notch/controller'
-import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, OPEN_DWELL_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
+import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, OPEN_DWELL_MS, PANEL_LEAVE_GRACE_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
 import type { DisplayGeometry } from '../src/notch/layout'
 import type { NotchView } from '../src/notch/view'
 
@@ -399,7 +399,7 @@ describe('the peek', () => {
     advance(OPEN_DWELL_MS + POINTER_SAMPLE_MS * 4)
     expect(window.sent.at(-1)?.surface).toBe('open')
     moveCursor(100, 700)
-    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
@@ -428,7 +428,7 @@ describe('the open panel follows the pointer', () => {
     advance(POINTER_SAMPLE_MS * 4)
     expect(window.sent.at(-1)?.surface).toBe('open')
     moveCursor(away.x, away.y)
-    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
@@ -439,19 +439,19 @@ describe('the open panel follows the pointer', () => {
     moveCursor(away.x, away.y)
     advance(POINTER_SAMPLE_MS)
     moveCursor(onPanel.x, onPanel.y)
-    advance(PEEK_GRACE_MS * 3)
+    advance(PANEL_LEAVE_GRACE_MS * 3)
     expect(window.sent.at(-1)?.surface).toBe('open')
   })
 
   test('opened by the hotkey with the pointer elsewhere, it stays until the pointer has been on it', () => {
     const { window, moveCursor, advance } = openIt()
     moveCursor(away.x, away.y)
-    advance(PEEK_GRACE_MS * 10)
+    advance(PANEL_LEAVE_GRACE_MS * 10)
     expect(window.sent.at(-1)?.surface).toBe('open')
     moveCursor(onPanel.x, onPanel.y)
     advance(POINTER_SAMPLE_MS * 4)
     moveCursor(away.x, away.y)
-    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
@@ -461,7 +461,7 @@ describe('the open panel follows the pointer', () => {
     moveCursor(onPanel.x, onPanel.y)
     advance(POINTER_SAMPLE_MS * 4)
     moveCursor(away.x, away.y)
-    advance(PEEK_GRACE_MS * 4)
+    advance(PANEL_LEAVE_GRACE_MS * 4)
     expect(window.sent.at(-1)).toMatchObject({ surface: 'open', pinned: true })
   })
 
@@ -471,7 +471,7 @@ describe('the open panel follows the pointer', () => {
     moveCursor(onPanel.x, onPanel.y)
     advance(POINTER_SAMPLE_MS * 4)
     moveCursor(away.x, away.y)
-    advance(PEEK_GRACE_MS * 4)
+    advance(PANEL_LEAVE_GRACE_MS * 4)
     expect(window.sent.at(-1)?.surface).toBe('open')
   })
 })

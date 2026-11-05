@@ -11,6 +11,8 @@ export const HOVER_SAMPLE_MS = 100
 export const PEEK_DWELL_MS = 300
 /** Once he has woken (the peek), the pointer must stay this much longer before the panel opens. */
 export const OPEN_DWELL_MS = 500
+/** The open panel closes this soon after the pointer has left it: just over one pointer check, so a slip off the edge is forgiven. */
+export const PANEL_LEAVE_GRACE_MS = 60
 /** The pointer may leave the peek this long before it folds back. */
 export const PEEK_GRACE_MS = 150
 /** A new suggestion makes Ultron look happy for this long. */
@@ -189,7 +191,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     }
     if (!enteredPanel) return
     outsideSince ??= now
-    if (now - outsideSince >= PEEK_GRACE_MS) surfaceEvent({ type: 'pointerLeft' })
+    if (now - outsideSince >= PANEL_LEAVE_GRACE_MS) surfaceEvent({ type: 'pointerLeft' })
   }
 
   /** Dwell before a peek, a short grace before it folds back. Never for the open panel. */
