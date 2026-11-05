@@ -1,8 +1,8 @@
-import type { CalendarClient, CalendarEvent } from '../connectors/calendar/client'
-import { addMinutesLocal } from '../connectors/dates'
+import { MAX_EVENTS, type CalendarClient, type CalendarEvent } from '../connectors/calendar/client'
+import { addMinutesLocal, minutesBetween } from '../connectors/dates'
 import type { Ledger } from './ledger'
 import { candidatesFor, type Candidate } from './rules'
-import type { CalendarSuggestion, CalendarSuggestionStore } from './store'
+import type { CalendarSuggestionStore } from './store'
 
 export const WATCH_INTERVAL_MS = 15 * 60_000
 export const MAX_PER_DAY = 3
@@ -30,6 +30,8 @@ export interface Watcher {
   stop(): void
   /** One read of the calendar, applying the rules. Never throws. */
   readNow(): Promise<void>
+  /** What is queued behind the waiting suggestion, soonest event first (for tests and diagnostics). */
+  pending(): readonly Candidate[]
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -38,71 +40,97 @@ function localValue(ms: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
 }
 
-async function readEvents(deps: WatcherDeps, calendarIds: readonly string[], nowLocal: string): Promise<{ events: CalendarEvent[]; complete: boolean }> {
-  const events: CalendarEvent[] = []
-  let complete = true
+interface Collected {
+  readonly events: CalendarEvent[]
+  complete: boolean
+}
+
+/** Reads one slice. A slice that comes back full (the helper caps a call at 30) is split until nothing is cut. */
+async function readSlice(deps: WatcherDeps, calendarId: string, from: string, to: string, out: Collected): Promise<void> {
+  const result = await deps.client.events({ from, to, calendarId })
+  if (!result.ok) {
+    out.complete = false
+    return
+  }
+  const full = result.events.length >= MAX_EVENTS
+  const span = minutesBetween(from, to) ?? 0
+  if (full && span > MINUTES_PER_DAY) {
+    const middle = addMinutesLocal(from, Math.floor(span / 2))
+    if (middle !== undefined && middle > from && middle < to) {
+      await readSlice(deps, calendarId, from, middle, out)
+      await readSlice(deps, calendarId, middle, to, out)
+      return
+    }
+  }
+  if (full) out.complete = false // a single day that is still full: some events are out of sight
+  out.events.push(...result.events)
+}
+
+async function readEvents(deps: WatcherDeps, calendarIds: readonly string[], nowLocal: string): Promise<Collected> {
+  const out: Collected = { events: [], complete: true }
   const start = addMinutesLocal(nowLocal, -LOOK_BACK_DAYS * MINUTES_PER_DAY)
   const stop = addMinutesLocal(nowLocal, WINDOW_DAYS * MINUTES_PER_DAY)
-  if (start === undefined || stop === undefined) return { events, complete: false }
+  if (start === undefined || stop === undefined) return { events: [], complete: false }
   for (const calendarId of calendarIds) {
     for (let from = start; from < stop; ) {
       const next = addMinutesLocal(from, SLICE_DAYS * MINUTES_PER_DAY) ?? stop
       const to = next < stop ? next : stop
-      const result = await deps.client.events({ from, to, calendarId })
-      if (result.ok) events.push(...result.events)
-      else complete = false
+      await readSlice(deps, calendarId, from, to, out)
       from = to
     }
   }
-  return { events, complete }
+  return out
 }
+
+const byEventThenDue = (a: Candidate, b: Candidate): number =>
+  a.eventStart.localeCompare(b.eventStart) || a.dueLocal.localeCompare(b.dueLocal)
 
 export function createWatcher(deps: WatcherDeps): Watcher {
   let timer: unknown
   let reading = false
-  /** Suggestions already counted as shown, by id. */
-  const announced = new Set<string>()
+  /** Suggestions waiting their turn. Only one at a time is ever put in the store, and only when the day's allowance has room. */
+  let queue: readonly Candidate[] = []
 
-  const clearAll = (): void => {
-    announced.clear()
-    deps.store.replaceAll([])
+  const isFresh = (candidate: Candidate): boolean => !deps.ledger.wasOffered(candidate) && deps.ledger.mutedUntil(candidate) === undefined
+
+  /** Puts the next suggestion in the store if none is waiting, Ultron is active and today's allowance is not used up. */
+  function admit(): void {
+    if (deps.store.shown() !== undefined || !deps.isActive()) return
+    while (queue.length > 0 && deps.ledger.shownToday() < MAX_PER_DAY) {
+      const [next, ...rest] = queue
+      queue = rest
+      if (next === undefined || !isFresh(next)) continue
+      deps.ledger.record(next, 'shown')
+      deps.store.replaceAll([{ id: deps.newId(), candidate: next, createdAt: deps.now() }])
+      return
+    }
   }
+  deps.store.subscribe(admit) // an answered suggestion makes room for the next one at once
 
   async function read(): Promise<void> {
-    if (!deps.isActive()) return clearAll()
+    // not active (off, paused, a locked or sleeping Mac) or no access: leave everything as it is; nothing is read
+    if (!deps.isActive()) return
     const status = await deps.client.status()
-    if (!status.ok || status.status !== 'granted') return clearAll()
+    if (!status.ok || status.status !== 'granted') return
     const calendars = await deps.client.calendars()
     if (!calendars.ok) return
     const writable = calendars.calendars.filter((c) => c.writable).map((c) => c.id)
-    const nowLocal = localValue(deps.now())
-    const { events, complete } = await readEvents(deps, writable, nowLocal)
+    const { events, complete } = await readEvents(deps, writable, localValue(deps.now()))
 
-    const fresh: Candidate[] = events.flatMap((event) => [...candidatesFor(event, nowLocal)])
-    const freshKeys = new Set(fresh.map((candidate) => deps.ledger.key(candidate)))
-    const existing = new Map(deps.store.list().map((item) => [deps.ledger.key(item.candidate), item] as const))
-
-    // what is already waiting stays (unless its event moved, went or its time passed); anything missing from an incomplete read stays too
-    const kept: CalendarSuggestion[] = [...existing.entries()]
-      .filter(([key]) => freshKeys.has(key) || !complete)
-      .map(([, item]) => item)
-    const added: CalendarSuggestion[] = fresh
-      .filter((candidate) => !existing.has(deps.ledger.key(candidate)))
-      .filter((candidate) => !deps.ledger.wasOffered(candidate) && deps.ledger.mutedUntil(candidate) === undefined)
-      .map((candidate) => ({ id: deps.newId(), candidate, createdAt: deps.now() }))
-    let next = [...kept, ...added]
-    deps.store.replaceAll(next)
-
-    const waiting = deps.store.shown()
-    if (waiting && !announced.has(waiting.id)) {
-      if (deps.ledger.shownToday() >= MAX_PER_DAY) {
-        next = []
-        deps.store.replaceAll(next)
-      } else {
-        deps.ledger.record(waiting.candidate, 'shown')
-        announced.add(waiting.id)
-      }
+    // one candidate per key, however many slices returned the same event
+    const fresh = new Map<string, Candidate>()
+    for (const event of events) {
+      for (const candidate of candidatesFor(event, localValue(deps.now()))) fresh.set(deps.ledger.key(candidate), candidate)
     }
+    const waiting = deps.store.shown()
+    const waitingKey = waiting === undefined ? undefined : deps.ledger.key(waiting.candidate)
+    queue = [...fresh.entries()]
+      .filter(([key, candidate]) => key !== waitingKey && isFresh(candidate))
+      .map(([, candidate]) => candidate)
+      .sort(byEventThenDue)
+    // the waiting one goes only when a complete read proves its event moved, went or its time passed
+    if (waiting !== undefined && waitingKey !== undefined && complete && !fresh.has(waitingKey)) deps.store.remove(waiting.id)
+    admit()
   }
 
   async function readNow(): Promise<void> {
@@ -126,8 +154,8 @@ export function createWatcher(deps: WatcherDeps): Watcher {
     stop() {
       if (timer !== undefined) deps.clearTimer(timer)
       timer = undefined
-      clearAll()
     },
     readNow,
+    pending: () => queue,
   }
 }

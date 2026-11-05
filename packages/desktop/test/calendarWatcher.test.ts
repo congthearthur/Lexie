@@ -93,14 +93,15 @@ describe('what it reads', () => {
   })
 })
 
+const seen = (t: ReturnType<typeof setup>) => [t.store.shown()?.candidate, ...t.watcher.pending()].filter((c) => c !== undefined)
+
 describe('what it suggests', () => {
-  test('an exam 10 days out queues halfway and day-before; only one waits at a time', async () => {
+  test('an exam 10 days out queues halfway and day-before; only one is in the store, the other waits behind it', async () => {
     const t = setup({ events: () => [event('e1', 'Maths exam', 10)] })
     await t.watcher.readNow()
-    expect(t.store.list().map((s) => s.candidate.rule)).toEqual(['halfway', 'day_before'])
-    expect(t.store.shown()?.candidate.rule).toBe('halfway')
-    t.store.remove(t.store.shown()!.id)
-    await t.watcher.readNow()
+    expect(t.store.list().map((s) => s.candidate.rule)).toEqual(['halfway'])
+    expect(t.watcher.pending().map((c) => c.rule)).toEqual(['day_before'])
+    t.store.remove(t.store.shown()!.id) // answered: the next one is admitted at once
     expect(t.store.shown()?.candidate.rule).toBe('day_before')
   })
 
@@ -111,8 +112,8 @@ describe('what it suggests', () => {
       const waiting = t.store.shown()
       if (waiting) { t.ledger.record(waiting.candidate, 'accepted'); t.store.remove(waiting.id) }
     }
-    expect(t.ledger.shownToday()).toBeLessThanOrEqual(MAX_PER_DAY)
     expect(t.ledger.shownToday()).toBe(MAX_PER_DAY)
+    expect(t.store.shown()).toBeUndefined()
   })
 
   test('repeating, all-day and read-only-calendar events give nothing; a repeating exam does', async () => {
@@ -125,7 +126,7 @@ describe('what it suggests', () => {
       ],
     })
     await t.watcher.readNow()
-    expect(new Set(t.store.list().map((s) => s.candidate.eventId))).toEqual(new Set(['x']))
+    expect(new Set(seen(t).map((c) => c.eventId))).toEqual(new Set(['x']))
   })
 
   test('a second read does not duplicate or re-show', async () => {
@@ -134,16 +135,18 @@ describe('what it suggests', () => {
     const first = t.store.list().map((s) => s.id)
     await t.watcher.readNow()
     expect(t.store.list().map((s) => s.id)).toEqual(first)
+    expect(t.watcher.pending()).toHaveLength(1)
   })
 
-  test('an already-settled suggestion and a muted one are not queued again', async () => {
+  test('a settled suggestion and a muted one are never admitted', async () => {
     const t = setup({ events: () => [event('e1', 'Maths exam', 10)] })
     await t.watcher.readNow()
-    const [a, b] = t.store.list()
-    t.store.remove(a!.id)
-    t.ledger.record(a!.candidate, 'accepted')
-    t.store.remove(b!.id)
-    t.ledger.record(b!.candidate, 'not_now')
+    const a = t.store.shown()!
+    const b = t.watcher.pending()[0]!
+    t.ledger.record(b, 'not_now')
+    t.ledger.record(a.candidate, 'accepted')
+    t.store.remove(a.id)
+    expect(t.store.list()).toEqual([])
     await t.watcher.readNow()
     expect(t.store.list()).toEqual([])
   })
@@ -151,12 +154,12 @@ describe('what it suggests', () => {
   test('a "Not now" comes back after a day', async () => {
     const t = setup({ events: () => [event('e1', 'Maths exam', 10)] })
     await t.watcher.readNow()
-    const a = t.store.list()[0]!
-    t.store.remove(a.id)
+    const a = t.store.shown()!
     t.ledger.record(a.candidate, 'not_now')
+    t.store.remove(a.id)
     t.advance(86_400_000 + 1000)
     await t.watcher.readNow()
-    expect(t.store.list().some((s) => s.candidate.rule === a.candidate.rule)).toBe(true)
+    expect(seen(t).some((c) => c.rule === a.candidate.rule)).toBe(true)
   })
 
   test('shows the earliest event first', async () => {
@@ -167,13 +170,14 @@ describe('what it suggests', () => {
 })
 
 describe('keeping up with the calendar', () => {
-  test('a deleted event\'s suggestion disappears on the next read', async () => {
+  test('a deleted event\'s suggestion disappears on the next complete read', async () => {
     const t = setup({ events: () => [event('e1', 'Maths exam', 10)] })
     await t.watcher.readNow()
-    expect(t.store.list().length).toBe(2)
+    expect(t.store.list().length).toBe(1)
     t.setEvents(() => [])
     await t.watcher.readNow()
     expect(t.store.list()).toEqual([])
+    expect(t.watcher.pending()).toEqual([])
   })
 
   test('a moved event replaces its old suggestions with fresh ones', async () => {
@@ -181,26 +185,28 @@ describe('keeping up with the calendar', () => {
     await t.watcher.readNow()
     t.setEvents(() => [event('e1', 'Maths exam', 12)])
     await t.watcher.readNow()
-    const starts = new Set(t.store.list().map((s) => s.candidate.eventStart))
-    expect(starts).toEqual(new Set([local(12, '10:00')]))
+    expect(new Set(seen(t).map((c) => c.eventStart))).toEqual(new Set([local(12, '10:00')]))
   })
 
-  test('a suggestion whose reminder time has passed expires', async () => {
+  test('a suggestion whose reminder time has passed is gone', async () => {
     const t = setup({ events: () => [event('e1', 'Dentist', 3)] })
     await t.watcher.readNow()
-    expect(t.store.list().map((s) => s.candidate.rule)).toEqual(['day_before'])
+    expect(seen(t).map((c) => c.rule)).toEqual(['day_before'])
     t.advance(3 * 86_400_000)
     t.setEvents(() => [event('e1', 'Dentist', 0)])
     await t.watcher.readNow()
-    expect(t.store.list().some((s) => s.candidate.rule === 'day_before')).toBe(false)
+    expect(seen(t).some((c) => c.rule === 'day_before')).toBe(false)
   })
 
-  test('becoming inactive clears what is waiting', async () => {
-    const t = setup({ events: () => [event('e1', 'Maths exam', 10)] })
+  test('while not active nothing is read and what is waiting is kept (not dropped)', async () => {
+    let on = true
+    const t = setup({ events: () => [event('e1', 'Maths exam', 10)], active: () => on })
     await t.watcher.readNow()
-    t.setActive(() => false)
+    const calls = t.calls.length
+    on = false
     await t.watcher.readNow()
-    expect(t.store.list()).toEqual([])
+    expect(t.calls.length).toBe(calls)
+    expect(t.store.list().length).toBe(1)
   })
 })
 

@@ -1,5 +1,5 @@
 import type { ActionProposal, ProposalDraft, ToolResult } from '@ultron/core'
-import { addMessage, removeChip, retireChips, setNote, type Chip, type ChipId, type ThreadStore } from '../chat/thread'
+import { addMessage, removeChip, retireChips, setChips, setNote, type Chip, type ChipId, type ThreadStore } from '../chat/thread'
 import type { AuditEntry } from '../store/audit'
 import type { Ledger } from './ledger'
 import type { Candidate } from './rules'
@@ -46,6 +46,8 @@ interface Offer {
   readonly suggestionId: string
   readonly candidate: Candidate
   busy: boolean
+  /** Answered (accepted or Not now): its chips are used up and it is no longer "expired" when it leaves the store. */
+  settled: boolean
 }
 
 export function createCalendarChat(deps: CalendarChatDeps): CalendarChat {
@@ -65,13 +67,13 @@ export function createCalendarChat(deps: CalendarChatDeps): CalendarChat {
     const waiting = deps.store.shown()
     if (waiting && !alreadyOffered(waiting.id)) {
       const id = say('ultron', `Want a reminder? “${waiting.candidate.reminderTitle}”`, { chips: CHIPS })
-      offers.set(id, { suggestionId: waiting.id, candidate: waiting.candidate, busy: false })
+      offers.set(id, { suggestionId: waiting.id, candidate: waiting.candidate, busy: false, settled: false })
       record(waiting.candidate, 'shown')
     }
     const live = new Set(deps.store.list().map((item) => item.id))
     for (const [messageId, offer] of offers) {
       const message = deps.thread.get().messages.find((item) => item.id === messageId)
-      if (!message || message.chips.length === 0 || live.has(offer.suggestionId) || offer.busy) continue
+      if (!message || offer.settled || offer.busy || message.chips.length === 0 || live.has(offer.suggestionId)) continue
       deps.thread.apply((thread) => retireChips(thread, messageId, NO_LONGER_AVAILABLE))
       deps.ledger.record(offer.candidate, 'expired')
       record(offer.candidate, 'expired')
@@ -79,10 +81,17 @@ export function createCalendarChat(deps: CalendarChatDeps): CalendarChat {
   }
 
   function settle(messageId: string, offer: Offer, outcome: 'accepted' | 'not_now', note: string): void {
+    // marked and retired before the store changes: leaving the store must not look like an expiry
+    offer.settled = true
+    deps.thread.apply((thread) => retireChips(thread, messageId, note))
     deps.ledger.record(offer.candidate, outcome)
     record(offer.candidate, outcome)
     deps.store.remove(offer.suggestionId)
-    deps.thread.apply((thread) => retireChips(thread, messageId, note))
+  }
+
+  /** A creation that did not go through leaves the offer alive, so it can be tried again. */
+  function retry(messageId: string): void {
+    deps.thread.apply((thread) => setNote(setChips(thread, messageId, CHIPS), messageId, FAILED))
   }
 
   async function accept(messageId: string, offer: Offer): Promise<void> {
@@ -99,10 +108,10 @@ export function createCalendarChat(deps: CalendarChatDeps): CalendarChat {
       })
       if (verdict === 'done') settle(messageId, offer, 'accepted', ADDED)
       else if (verdict === 'denied') settle(messageId, offer, 'not_now', LEFT_ALONE)
-      else deps.thread.apply((thread) => retireChips(thread, messageId, FAILED))
+      else retry(messageId)
     } catch (error) {
       console.error('[ultron] Calendar reminder failed', error instanceof Error ? error.name : 'unknown')
-      deps.thread.apply((thread) => retireChips(thread, messageId, FAILED))
+      retry(messageId)
     } finally {
       offer.busy = false
     }

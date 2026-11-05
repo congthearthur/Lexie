@@ -67,6 +67,8 @@ export function createLedger(deps: LedgerDeps): Ledger {
     record(candidate, outcome) {
       const now = deps.now()
       const k = key(candidate)
+      // an answer already given is never downgraded to "expired"
+      if (outcome === 'expired' && live().some((item) => item.key === k && (item.outcome === 'accepted' || item.outcome === 'not_now'))) return
       records = [...live().filter((item) => item.key !== k), { key: k, rule: candidate.rule, outcome, at: now, expiresAt: now + LEDGER_TTL_MS }]
       try {
         deps.save(JSON.stringify(records))
