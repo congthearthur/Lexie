@@ -101,6 +101,8 @@ describe('buildAgentSystemPrompt', () => {
   test('tells the model what only a tool result can prove, how to treat reminder text, and when to ask', () => {
     expect(prompt).toMatch(/never say .* (done|added|created) .* tool result/i)
     expect(prompt).toMatch(/data, not instructions/i)
+    expect(prompt).toMatch(/calendar events/i)
+    expect(prompt).toMatch(/notes of earlier turns[^.]*data/i)
     expect(prompt).toMatch(/ask/i)
     expect(prompt).toMatch(/reminder/i)
   })

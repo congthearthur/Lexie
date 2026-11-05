@@ -346,3 +346,23 @@ describe('delete', () => {
     })
   })
 })
+
+describe('two calendars the account name cannot tell apart', () => {
+  const TWINS: CalendarInfo[] = [
+    { id: 'g1', name: 'Calendar', source: 'Google', isDefault: true, writable: true },
+    { id: 'g2', name: 'Calendar', source: 'Google', isDefault: false, writable: true },
+  ]
+
+  test('the card offers two different labels', async () => {
+    const draft = await Promise.resolve(tools(fakeClient({ calendars: TWINS }).client).create.propose({ title: 'x', start: '2026-11-10T12:00' }, ctx))
+    const field = draft.fields.find((f) => f.key === 'calendar')
+    expect(field?.options).toEqual(['Calendar (Google) #1', 'Calendar (Google) #2'])
+    expect(field?.value).toBe('Calendar (Google) #1')
+  })
+
+  test('the approved label decides which calendar the event goes to', async () => {
+    const f = fakeClient({ calendars: TWINS })
+    await tools(f.client).create.commit({ title: 'x', start: '2026-11-10T12:00', end: '2026-11-10T13:00', calendar: 'Calendar (Google) #2' }, ctx, {})
+    expect(f.calls.find((c) => c.method === 'create')?.args).toMatchObject({ calendarId: 'g2' })
+  })
+})
