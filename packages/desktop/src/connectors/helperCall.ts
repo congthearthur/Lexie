@@ -26,10 +26,12 @@ export async function callHelper<T, Reason extends string>(
   parse: (parsed: Record<string, unknown>) => T | undefined,
   knownReasons: ReadonlySet<string>,
   label: string,
+  /** Sent on standard input; text that must never appear in the argument list goes here. */
+  stdin?: Buffer,
 ): Promise<HelperResult<T, Reason | 'failed'>> {
   const failed = { ok: false, reason: 'failed' } as const
   try {
-    const { stdout, exitCode } = await run(args, undefined)
+    const { stdout, exitCode } = await run(args, stdin)
     if (exitCode !== 0) return failed
     const parsed: unknown = JSON.parse(stdout)
     if (!isRecord(parsed)) return failed

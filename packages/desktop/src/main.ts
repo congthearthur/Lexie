@@ -24,6 +24,7 @@ import { runHelperBinary } from './screen/helperBinary'
 import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
+import { createMailClient } from './connectors/mail/client'
 import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
 import { createCalendarChat } from './calendarWatch/chat'
@@ -66,6 +67,14 @@ const remindersClient = createRemindersClient(
 const calendarClient = createCalendarClient(
   platform.id === 'macos'
     ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: REMINDERS_TIMEOUT_MS })
+    : undefined,
+)
+
+// Reading a busy inbox through Mail's scripting interface can take a while, and the first call waits on the macOS prompt.
+const MAIL_TIMEOUT_MS = 90_000
+const mailClient = createMailClient(
+  platform.id === 'macos'
+    ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: MAIL_TIMEOUT_MS })
     : undefined,
 )
 
@@ -393,6 +402,10 @@ app.whenReady().then(async () => {
     },
     readCalendarStatus: async () => {
       const result = await calendarClient.status()
+      return result.ok ? result.status : 'unknown'
+    },
+    readMailStatus: async () => {
+      const result = await mailClient.status()
       return result.ok ? result.status : 'unknown'
     },
   })

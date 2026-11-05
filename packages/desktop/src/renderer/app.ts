@@ -12,6 +12,7 @@ const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: str
   { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
   { kind: 'reminders', label: 'Reminders', why: 'To add and read reminders when you ask.' },
   { kind: 'calendar', label: 'Calendar', why: 'To read and add calendar events when you ask.' },
+  { kind: 'mail', label: 'Mail', why: 'To read your inbox and send the replies you approve. Mail must be open for macOS to ask.' },
 ]
 
 const STATUS_TEXT: Readonly<Record<PermissionStatus, string>> = {

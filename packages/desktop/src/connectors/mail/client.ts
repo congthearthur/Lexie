@@ -1,0 +1,164 @@
+import type { PermissionStatus } from '../../permissions'
+import type { RunHelper } from '../../screen/readerProcess'
+import { callHelper, isRecord, optionalArgs, parseAll, type HelperResult } from '../helperCall'
+
+export const MAX_MESSAGES = 30
+export const SNIPPET_CHARS = 160
+export const READ_BODY_CHARS = 6000
+const MAX_ACCOUNTS = 50
+const MAX_FIELD_CHARS = 500
+const LOCAL_VALUE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
+const MESSAGE_ID = /^[A-Za-z0-9._@:-]+\|\d+$/
+
+export type MailFailure = 'denied' | 'not_running' | 'not_found' | 'failed' | 'unavailable' | 'invalid'
+export type MailResult<T> = HelperResult<T, MailFailure>
+
+export interface MailAccount {
+  readonly id: string
+  readonly name: string
+  readonly address: string
+}
+
+export interface MailHeader {
+  /** Opaque: "<account id>|<Mail's message id>". Only ever handed back to this client. */
+  readonly id: string
+  readonly account: string
+  readonly accountId: string
+  readonly fromName: string
+  readonly fromAddress: string
+  /** The Reply-To address when the message names one, otherwise empty. */
+  readonly replyTo: string
+  readonly subject: string
+  /** Local `YYYY-MM-DDTHH:mm`. */
+  readonly date: string
+  readonly unread: boolean
+  readonly snippet: string
+  /** A bulk-mail header (an unsubscribe link or Precedence: bulk). */
+  readonly bulk: boolean
+  /** Mail's own junk verdict. */
+  readonly junk: boolean
+  /** Mail's answered flag. */
+  readonly replied: boolean
+}
+
+export interface MailMessage extends MailHeader {
+  readonly body: string
+  /** True when the body was longer than the limit and was cut. */
+  readonly cut: boolean
+}
+
+export interface InboxOptions {
+  readonly since: string
+  readonly accountId?: string
+  readonly limit?: number
+}
+
+export interface MailClient {
+  /** Never prompts. `unknown` while Mail is not running (macOS only answers for a running app). */
+  status(): Promise<MailResult<{ status: PermissionStatus; running: boolean }>>
+  accounts(): Promise<MailResult<{ accounts: readonly MailAccount[] }>>
+  inbox(options: InboxOptions): Promise<MailResult<{ messages: readonly MailHeader[] }>>
+  message(id: string): Promise<MailResult<{ message: MailMessage }>>
+  /** Replies to the sender in the same thread and account, and sends it. Never reply-all. */
+  reply(id: string, body: string): Promise<MailResult<Record<never, never>>>
+  junk(ids: readonly string[]): Promise<MailResult<{ moved: number }>>
+}
+
+const STATUSES: ReadonlySet<string> = new Set(['granted', 'denied', 'not-determined', 'restricted', 'unknown'])
+const FAILURES: ReadonlySet<string> = new Set(['denied', 'not_running', 'not_found', 'failed', 'invalid'])
+const INVALID = { ok: false, reason: 'invalid' } as const
+const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
+
+const call = <T>(run: RunHelper, args: readonly string[], parse: (parsed: Record<string, unknown>) => T | undefined, stdin?: Buffer) =>
+  callHelper<T, MailFailure>(run, args, parse, FAILURES, 'Mail', stdin)
+
+const clip = (text: string, max: number): string => (text.length > max ? text.slice(0, max) : text)
+
+function parseHeader(raw: unknown): MailHeader | undefined {
+  if (!isRecord(raw)) return undefined
+  const { id, account, accountId, fromName, fromAddress, replyTo, subject, date, unread, snippet, bulk, junk, replied } = raw
+  if (typeof id !== 'string' || !MESSAGE_ID.test(id)) return undefined
+  if (typeof account !== 'string' || typeof accountId !== 'string' || typeof fromName !== 'string' || typeof fromAddress !== 'string') return undefined
+  if (typeof replyTo !== 'string' || typeof subject !== 'string' || typeof snippet !== 'string') return undefined
+  if (typeof date !== 'string' || !LOCAL_VALUE.test(date)) return undefined
+  if (typeof unread !== 'boolean' || typeof bulk !== 'boolean' || typeof junk !== 'boolean' || typeof replied !== 'boolean') return undefined
+  return {
+    id, account: clip(account, MAX_FIELD_CHARS), accountId, fromName: clip(fromName, MAX_FIELD_CHARS), fromAddress: clip(fromAddress, MAX_FIELD_CHARS),
+    replyTo: clip(replyTo, MAX_FIELD_CHARS), subject: clip(subject, MAX_FIELD_CHARS), date, unread, snippet: clip(snippet, SNIPPET_CHARS), bulk, junk, replied,
+  }
+}
+
+function parseMessage(raw: unknown): MailMessage | undefined {
+  const header = parseHeader(raw)
+  if (header === undefined || !isRecord(raw)) return undefined
+  if (typeof raw.body !== 'string' || typeof raw.cut !== 'boolean') return undefined
+  return { ...header, body: clip(raw.body, READ_BODY_CHARS), cut: raw.cut }
+}
+
+function parseAccount(raw: unknown): MailAccount | undefined {
+  if (!isRecord(raw)) return undefined
+  const { id, name, address } = raw
+  if (typeof id !== 'string' || id === '' || typeof name !== 'string' || typeof address !== 'string') return undefined
+  return { id, name: clip(name, MAX_FIELD_CHARS), address: clip(address, MAX_FIELD_CHARS) }
+}
+
+/** Reads a list of untrusted messages: one that fails the check is dropped, the rest are kept. */
+function parseHeaders(raw: unknown, max: number): MailHeader[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  return raw.map(parseHeader).filter((h): h is MailHeader => h !== undefined).slice(0, max)
+}
+
+export function createMailClient(run: RunHelper | undefined): MailClient {
+  if (run === undefined) {
+    return {
+      status: async () => UNAVAILABLE,
+      accounts: async () => UNAVAILABLE,
+      inbox: async () => UNAVAILABLE,
+      message: async () => UNAVAILABLE,
+      reply: async () => UNAVAILABLE,
+      junk: async () => UNAVAILABLE,
+    }
+  }
+  return {
+    status: () =>
+      call(run, ['mail-status'], (p) =>
+        typeof p.status === 'string' && STATUSES.has(p.status) && typeof p.running === 'boolean'
+          ? { status: p.status as PermissionStatus, running: p.running }
+          : undefined,
+      ),
+    accounts: () =>
+      call(run, ['mail-accounts'], (p) => {
+        const accounts = parseAll(p.accounts, parseAccount, MAX_ACCOUNTS)
+        return accounts && { accounts }
+      }),
+    async inbox(options) {
+      if (!LOCAL_VALUE.test(options.since)) return INVALID
+      const limit = Math.min(Math.max(Math.floor(options.limit ?? MAX_MESSAGES), 1), MAX_MESSAGES)
+      return call(
+        run,
+        ['mail-inbox', '--since', options.since, ...optionalArgs([['--account', options.accountId], ['--limit', String(limit)]])],
+        (p) => {
+          const messages = parseHeaders(p.messages, limit)
+          return messages && { messages }
+        },
+      )
+    },
+    async message(id) {
+      if (!MESSAGE_ID.test(id)) return INVALID
+      return call(run, ['mail-message', '--id', id], (p) => {
+        const message = parseMessage(p.message)
+        return message && { message }
+      })
+    },
+    async reply(id, body) {
+      if (!MESSAGE_ID.test(id) || body.trim() === '') return INVALID
+      return call(run, ['mail-reply', '--id', id], () => ({}), Buffer.from(body, 'utf8'))
+    },
+    async junk(ids) {
+      if (ids.length === 0 || ids.some((id) => !MESSAGE_ID.test(id))) return INVALID
+      return call(run, ['mail-junk', ...ids.flatMap((id) => ['--id', id])], (p) =>
+        typeof p.moved === 'number' && Number.isInteger(p.moved) && p.moved >= 0 ? { moved: p.moved } : undefined,
+      )
+    },
+  }
+}

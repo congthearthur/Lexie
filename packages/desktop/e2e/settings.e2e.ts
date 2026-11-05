@@ -12,7 +12,7 @@ const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   secureStorageAvailable: true,
   month: '2026-11',
   spentUsd: 0.03,
-  permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted', reminders: 'denied', calendar: 'denied' },
+  permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted', reminders: 'denied', calendar: 'denied', mail: 'denied' },
 })
 
 async function openSettings(page: Page, view: Record<string, unknown>, choice = 'unset', noticeSeen = false): Promise<void> {
@@ -66,6 +66,13 @@ test('shows a Reminders permission row with its state and a link to System Setti
 test('shows a Calendar permission row with its state and a link to System Settings', async ({ page }) => {
   await openSettings(page, { on: false, paused: false, debug: false, stats })
   const row = page.locator('#permissions li', { hasText: 'Calendar' })
+  await expect(row).toContainText('Not granted')
+  await expect(row.getByRole('button', { name: 'Open System Settings' })).toBeVisible()
+})
+
+test('shows a Mail permission row with its state and a link to System Settings', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  const row = page.locator('#permissions li', { hasText: 'Mail' })
   await expect(row).toContainText('Not granted')
   await expect(row.getByRole('button', { name: 'Open System Settings' })).toBeVisible()
 })

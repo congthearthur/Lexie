@@ -13,7 +13,7 @@ import type { Services } from './services'
 import { applySettingsPatch, type Settings } from './store/settings'
 import { monthKey } from './store/spend'
 
-const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar']
+const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar', 'mail']
 const HOTKEY_IN_USE = 'That shortcut is already used by another app. Try a different one.'
 
 export interface AppIpcDeps {
@@ -30,15 +30,18 @@ export interface AppIpcDeps {
   readonly readRemindersStatus: () => Promise<PermissionStatus>
   /** Asks the native helper whether Calendar access was granted. */
   readonly readCalendarStatus: () => Promise<PermissionStatus>
+  /** Asks the native helper whether Ultron may control Mail (unknown while Mail is not running). */
+  readonly readMailStatus: () => Promise<PermissionStatus>
 }
 
 async function readPermissions(
   platformId: PlatformId,
   readRemindersStatus: () => Promise<PermissionStatus>,
   readCalendarStatus: () => Promise<PermissionStatus>,
+  readMailStatus: () => Promise<PermissionStatus>,
 ): Promise<PermissionSnapshot> {
   if (platformId !== 'macos') {
-    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown', calendar: 'unknown' }
+    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown', calendar: 'unknown', mail: 'unknown' }
   }
   return {
     screen: mapMediaStatus(systemPreferences.getMediaAccessStatus('screen')),
@@ -46,6 +49,7 @@ async function readPermissions(
     accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
     reminders: await readRemindersStatus(),
     calendar: await readCalendarStatus(),
+    mail: await readMailStatus(),
   }
 }
 
@@ -78,7 +82,7 @@ export function registerAppIpc(deps: AppIpcDeps): void {
     secureStorageAvailable: services.secureStorageAvailable(),
     month: monthKey(new Date()),
     spentUsd: services.spentThisMonth(),
-    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus, deps.readCalendarStatus),
+    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus, deps.readCalendarStatus, deps.readMailStatus),
   })
 
   const guarded =
