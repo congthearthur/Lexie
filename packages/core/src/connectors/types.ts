@@ -1,0 +1,52 @@
+import type { ActionProposal } from '../policy/approval'
+import type { ActionKind, DataClass } from '../policy'
+import type { JsonSchemaObject } from '../models/types'
+
+export type InputSchema = JsonSchemaObject
+
+/** What a tool needs to know about "now" so dates are never guessed by the model. */
+export interface ToolContext {
+  readonly now: Date
+  readonly timeZone: string
+}
+
+export interface ToolResult {
+  readonly ok: boolean
+  /** Plain text handed back to the model. Lives in memory for the turn only. */
+  readonly text: string
+}
+
+/** The part of a proposal the tool decides; the gate fills in id, version, kind and data class. */
+export type ProposalDraft = Omit<ActionProposal, 'id' | 'version' | 'kind' | 'dataClass'>
+
+interface ToolBase {
+  /** Letters, digits, underscore, hyphen. The model sees `${connector.id}_${name}`. */
+  readonly name: string
+  readonly description: string
+  readonly dataClass: DataClass
+  readonly input: InputSchema
+}
+
+/** Reads and drafts: run at once, never gated. */
+export interface ImmediateTool extends ToolBase {
+  readonly kind: 'read' | 'draft'
+  run(input: Record<string, unknown>, context: ToolContext): Promise<ToolResult>
+}
+
+/** Writes, sends, deletes and payments: describe a card first, execute only the approved values. */
+export interface GatedTool extends ToolBase {
+  readonly kind: 'write' | 'send' | 'delete' | 'pay'
+  propose(input: Record<string, unknown>, context: ToolContext): Promise<ProposalDraft> | ProposalDraft
+  /** Receives the field values as approved (possibly edited), keyed by field key. */
+  commit(approved: Readonly<Record<string, string>>, context: ToolContext): Promise<ToolResult>
+}
+
+export type Tool = ImmediateTool | GatedTool
+
+export interface Connector {
+  readonly id: string
+  readonly name: string
+  readonly tools: readonly Tool[]
+}
+
+export const ACTION_KINDS: readonly ActionKind[] = ['read', 'draft', 'write', 'send', 'delete', 'pay']
