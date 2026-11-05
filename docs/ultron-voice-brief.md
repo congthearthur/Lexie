@@ -22,6 +22,9 @@ A deep, sinister American male voice with extreme pitch volatility. A low, grave
 
 Tips for C: generate the preview with the same preview text, then try adding expression tags to the text (for example shouting on "cannot" or a whisper on "behave") if the model you select supports them. Keep the tags to a few words; constant shouting is tiring. Use C for moments of emphasis, not for every answer.
 
+## Description D: everyday (professional, gravelly, a little metal)
+A middle-aged American man with a warm, gravelly baritone. Professional, calm and clear, with an even, unhurried pace and natural American cadence. Trustworthy and competent, like a senior colleague giving a briefing. A little roughness in the low end of the voice and a very faint metallic sheen, never robotic. Studio-clean recording, close microphone, no background noise.
+
 ## Preview text (works for all)
 Good morning. Three meetings today. The first, at ten, with Marie, about the contract renewal. Thrilling. Shall I draft her a reply? Do try to contain your excitement. I've read your inbox. Most of it can wait. Two things, however, cannot.
 
