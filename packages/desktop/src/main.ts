@@ -23,6 +23,7 @@ import { runHelperBinary } from './screen/helperBinary'
 import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
+import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
 import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
@@ -219,7 +220,7 @@ app.whenReady().then(async () => {
     getProvider: askService.provider,
   })
   approvalMain = approvals
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient)] : [])
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient), createCalendarConnector(calendarClient)] : [])
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,

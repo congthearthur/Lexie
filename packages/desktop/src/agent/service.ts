@@ -15,6 +15,7 @@ import { OVER_CAP_MESSAGE, type ReadyProvider } from '../ask/service'
 import type { ThreadStore } from '../chat/thread'
 import type { Services } from '../services'
 import type { AuditEntry } from '../store/audit'
+import { dayKey } from '../chat/thread'
 import { buildHistory } from './history'
 import { buildAgentSystemPrompt } from './prompt'
 
@@ -28,11 +29,16 @@ export interface AgentServiceDeps {
   readonly now: () => Date
   readonly timeZone: () => string
   readonly newId: () => string
+  /** How many turns' worth of tool notes to keep (default 50). */
+  readonly maxNoteTurns?: number
 }
 
 export interface AgentService {
-  /** Runs one typed request with tools. A new start (or cancel) first answers any open card with "Not now". */
-  start(input: AskInput, emit: (message: AskMessage) => void): Promise<void>
+  /**
+   * Runs one typed request with tools. A new start (or cancel) first answers any open card with "Not now".
+   * `answerId` is the chat message the answer streams into: what the tools showed is kept against it for the next turn.
+   */
+  start(input: AskInput, emit: (message: AskMessage) => void, options?: { readonly answerId?: string }): Promise<void>
   cancel(): void
   isBusy(): boolean
 }
@@ -49,7 +55,13 @@ const OUTCOME_OF: Readonly<Record<AskEnd, 'done' | 'refused' | 'error' | 'cancel
 
 const GENERIC_ERROR = 'Something went wrong while asking the model.'
 
+/** How many turns' worth of tool notes are kept by default (in memory, today only). */
+const DEFAULT_MAX_NOTE_TURNS = 50
+
 export function createAgentService(deps: AgentServiceDeps): AgentService {
+  const notes = new Map<string, string>()
+  const maxNoteTurns = deps.maxNoteTurns ?? DEFAULT_MAX_NOTE_TURNS
+  let notesDay = dayKey(deps.now().getTime())
   let current: { readonly id: string; readonly controller: AbortController } | null = null
 
   const cancel = (): void => {
@@ -57,9 +69,14 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
     current = null
   }
 
-  async function start(input: AskInput, emit: (message: AskMessage) => void): Promise<void> {
+  async function start(input: AskInput, emit: (message: AskMessage) => void, options: { readonly answerId?: string } = {}): Promise<void> {
     const { id, includeScreen } = input
     cancel()
+    const today = dayKey(deps.now().getTime())
+    if (today !== notesDay) {
+      notes.clear()
+      notesDay = today
+    }
     const svc = deps.services()
     const fail = (message: string): void => emit({ id, type: 'error', message, retryable: false })
 
@@ -83,6 +100,7 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
     let totalCost = 0
     let hasText = false
     let breakBeforeText = false
+    const turnNotes: string[] = []
 
     const onEvent = (event: AgentEvent): void => {
       if (event.type === 'text') {
@@ -106,6 +124,10 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
 
     const finish = (end: Extract<AgentEvent, { type: 'end' }>): void => {
       const outcome = OUTCOME_OF[end.reason]
+      if (options.answerId !== undefined && turnNotes.length > 0) {
+        notes.set(options.answerId, turnNotes.join('\n'))
+        for (const oldest of [...notes.keys()].slice(0, Math.max(0, notes.size - maxNoteTurns))) notes.delete(oldest)
+      }
       const entry: AuditEntry = {
         type: 'ask',
         id,
@@ -129,7 +151,7 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
       provider: ready.provider,
       modelId,
       system: buildAgentSystemPrompt(deps.now(), deps.timeZone()),
-      history: buildHistory(deps.thread.get().messages),
+      history: buildHistory(deps.thread.get().messages, notes),
       registry: deps.registry,
       ctx: { now: deps.now(), timeZone: deps.timeZone() },
       maxTokens: QUICK_ASK_MAX_TOKENS,
@@ -137,6 +159,7 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
       requestApproval: (proposal: ActionProposal, execute, signal) => deps.approvals.requestApproval(proposal, execute, signal),
       cancelPending: () => deps.approvals.denyPending(),
       newId: deps.newId,
+      remember: (note) => turnNotes.push(note),
       emit: onEvent,
       audit: (entry) => svc.recordAudit({ type: 'tool', id: deps.newId(), ...entry }),
       signal: controller.signal,

@@ -190,9 +190,12 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     // one request at a time: a new message ends the one before it (and "Not now"s its open card)
     deps.agent?.cancel()
     deps.ask.cancel()
-    const run = routeAsk(parsed.value, deps.agent !== undefined) === 'agent' && deps.agent ? deps.agent : deps.ask
-    run
-      .start(parsed.value, streamIntoMessage(deps.thread, answerId))
+    const emit = streamIntoMessage(deps.thread, answerId)
+    const started =
+      routeAsk(parsed.value, deps.agent !== undefined) === 'agent' && deps.agent
+        ? deps.agent.start(parsed.value, emit, { answerId })
+        : deps.ask.start(parsed.value, emit)
+    started
       .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
   }
   const onApproval = (event: Electron.IpcMainEvent, payload: unknown): void => {
