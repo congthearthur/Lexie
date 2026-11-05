@@ -12,6 +12,7 @@ import type { ApprovalMain } from './approvalMain'
 import type { PauseOption } from './awareness/pause'
 import { CHANNELS, type DayReply, type ReviseReply } from './ipc'
 import { createNotchController, type NotchSource } from './notch/controller'
+import { createBoundsAnimator } from './notch/boundsAnimator'
 import { geometryFor } from './notch/geometry'
 import type { DisplayGeometry, Notch } from './notch/layout'
 import type { DisplayReader } from './screen/displays'
@@ -126,11 +127,19 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     send: (messages) => alive() && window.webContents.send(CHANNELS.notchThread, { messages }),
   })
 
+  const boundsAnimator = createBoundsAnimator({
+    setBounds: (rect) => alive() && window.setBounds(rect),
+    now: () => Date.now(),
+    reducedMotion: () => systemPreferences.getAnimationSettings().prefersReducedMotion,
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
+  })
+
   const controller = createNotchController({
     source: deps.source,
     // every call checks the window still exists: a late update while quitting must not throw
     window: {
-      setBounds: (rect) => alive() && window.setBounds(rect),
+      setBounds: (rect) => alive() && boundsAnimator.moveTo(rect),
       showInactive: () => alive() && window.showInactive(),
       hide: () => alive() && window.hide(),
       send: (view) => {
@@ -271,6 +280,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
       clearTimeout(retry)
       unsubscribe()
       unsubscribeThread()
+      boundsAnimator.stop()
       controller.dispose()
       ipcMain.off(CHANNELS.notchReady, onReady)
       ipcMain.off(CHANNELS.notchClick, onClick)

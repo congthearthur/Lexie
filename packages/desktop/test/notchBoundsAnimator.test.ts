@@ -1,0 +1,113 @@
+import { describe, expect, test } from 'vitest'
+import { BOUNDS_ANIMATION_MS, BOUNDS_FRAME_MS, createBoundsAnimator } from '../src/notch/boundsAnimator'
+import type { Rect } from '../src/notch/layout'
+
+const rest: Rect = { x: 555, y: 0, width: 361, height: 32 }
+const panel: Rect = { x: 520, y: 0, width: 432, height: 470 }
+
+function setup(reduced = false) {
+  let clock = 0
+  const frames: Rect[] = []
+  const timers = new Map<number, { at: number; fn: () => void }>()
+  let nextId = 1
+  const animator = createBoundsAnimator({
+    setBounds: (rect) => frames.push(rect),
+    now: () => clock,
+    reducedMotion: () => reduced,
+    setTimer: (fn, ms) => {
+      const id = nextId++
+      timers.set(id, { at: clock + ms, fn })
+      return id
+    },
+    clearTimer: (handle) => timers.delete(handle as number),
+  })
+  const advance = (ms: number) => {
+    const end = clock + ms
+    for (;;) {
+      const due = [...timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at)[0]
+      if (!due) break
+      timers.delete(due[0])
+      clock = due[1].at
+      due[1].fn()
+    }
+    clock = end
+  }
+  return { animator, frames, advance, pending: () => timers.size }
+}
+
+describe('the notch window grows and shrinks smoothly', () => {
+  test('the first placement is immediate', () => {
+    const { animator, frames } = setup()
+    animator.moveTo(rest)
+    expect(frames).toEqual([rest])
+  })
+
+  test('a later move passes through in-between sizes and lands exactly on the target', () => {
+    const { animator, frames, advance } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    advance(BOUNDS_ANIMATION_MS + BOUNDS_FRAME_MS * 2)
+    expect(frames.length).toBeGreaterThan(5)
+    const heights = frames.map((f) => f.height)
+    expect(heights.some((h) => h > rest.height && h < panel.height)).toBe(true)
+    expect(heights).toEqual([...heights].sort((a, b) => a - b))
+    expect(frames.at(-1)).toEqual(panel)
+  })
+
+  test('it starts quickly and slows down at the end', () => {
+    const { animator, frames, advance } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    advance(BOUNDS_ANIMATION_MS)
+    const grown = frames.map((f) => f.height - rest.height)
+    const firstHalf = grown[Math.floor(grown.length / 2)] ?? 0
+    expect(firstHalf).toBeGreaterThan((panel.height - rest.height) / 2)
+  })
+
+  test('a new target mid-way starts from where the window is now, never from the old target', () => {
+    const { animator, frames, advance } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    advance(BOUNDS_ANIMATION_MS / 2)
+    const midway = frames.at(-1)!
+    animator.moveTo(rest)
+    advance(BOUNDS_FRAME_MS)
+    const next = frames.at(-1)!
+    expect(next.height).toBeLessThanOrEqual(midway.height)
+    expect(next.height).toBeGreaterThan(rest.height)
+    advance(BOUNDS_ANIMATION_MS * 2)
+    expect(frames.at(-1)).toEqual(rest)
+  })
+
+  test('the same target again does nothing', () => {
+    const { animator, frames } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(rest)
+    expect(frames).toHaveLength(1)
+  })
+
+  test('moving to another screen jumps', () => {
+    const { animator, frames } = setup()
+    animator.moveTo(rest)
+    animator.moveTo({ ...rest, x: rest.x + 1470 })
+    expect(frames).toHaveLength(2)
+    expect(frames[1]!.x).toBe(rest.x + 1470)
+  })
+
+  test('reduced motion jumps straight there', () => {
+    const { animator, frames, pending } = setup(true)
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    expect(frames).toEqual([rest, panel])
+    expect(pending()).toBe(0)
+  })
+
+  test('stop cancels the frames in flight', () => {
+    const { animator, advance, pending } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    animator.stop()
+    expect(pending()).toBe(0)
+    advance(BOUNDS_ANIMATION_MS)
+  })
+})
