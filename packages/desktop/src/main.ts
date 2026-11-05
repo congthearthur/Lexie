@@ -20,6 +20,7 @@ import { buildDayReply } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
+import { createRemindersClient } from './connectors/reminders/client'
 import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
 import { CHANNELS } from './ipc'
@@ -42,6 +43,14 @@ const rendererFile = (name: string) => path.join(__dirname, 'renderer', name)
 // Only macOS has a reader. If its binary is missing the run fails and ask refuses (fail closed).
 const screenReader = createScreenReader(
   platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined,
+)
+
+// The first Reminders call can wait on the macOS permission prompt, so it gets a longer limit than screen reads.
+const REMINDERS_TIMEOUT_MS = 60_000
+const remindersClient = createRemindersClient(
+  platform.id === 'macos'
+    ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: REMINDERS_TIMEOUT_MS })
+    : undefined,
 )
 
 let mainWindow: BrowserWindow | null = null
@@ -291,6 +300,10 @@ app.whenReady().then(async () => {
     },
     onSettingsChanged: awarenessMain.onSettingsChanged,
     getAwareness: awarenessMain.view,
+    readRemindersStatus: async () => {
+      const result = await remindersClient.status()
+      return result.ok ? result.status : 'unknown'
+    },
   })
 
   app.on('activate', () => {

@@ -4,6 +4,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Carbon.HIToolbox
+import EventKit
 import Vision
 
 // ultron-reader: prints one JSON object describing what is on screen.
@@ -11,6 +12,7 @@ import Vision
 //   read --ignore-pid N   reads the top window that does not belong to process N
 //   ocr                   recognises text in image bytes read from stdin
 //   displays              lists each screen's id and its camera cutout (no permissions needed)
+//   reminders-status|lists|list|create|complete   Apple Reminders through EventKit (see runReminders)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -248,6 +250,143 @@ func runDisplays() -> Never {
     emit(["ok": true, "displays": displays])
 }
 
+// MARK: - reminders
+
+let reminderStore = EKEventStore()
+let maxReminders = 50
+
+func reminderStatus() -> String {
+    switch EKEventStore.authorizationStatus(for: .reminder) {
+    case .fullAccess: return "granted"
+    case .notDetermined: return "not-determined"
+    case .restricted: return "restricted"
+    default: return "denied"
+    }
+}
+
+/// Asks once when undetermined (this is what shows the macOS prompt); fails with "denied" otherwise.
+func ensureReminderAccess() {
+    if reminderStatus() == "not-determined" {
+        let done = DispatchSemaphore(value: 0)
+        reminderStore.requestFullAccessToReminders { _, _ in done.signal() }
+        done.wait()
+    }
+    if reminderStatus() != "granted" { fail("denied") }
+}
+
+/// Reads "--flag value" pairs after the command. A value is always the next argument, even if it starts with "--".
+func flagValues(_ args: [String]) -> [String: String] {
+    var values: [String: String] = [:]
+    var index = 2
+    while index + 1 < args.count {
+        if values[args[index]] == nil { values[args[index]] = args[index + 1] }
+        index += 2
+    }
+    return values
+}
+
+/// "YYYY-MM-DDTHH:mm" in the Mac's own time zone.
+func parseLocal(_ text: String) -> DateComponents? {
+    let parts = text.split(separator: "T").map(String.init)
+    guard parts.count == 2 else { return nil }
+    let day = parts[0].split(separator: "-").compactMap { Int($0) }
+    let time = parts[1].split(separator: ":").compactMap { Int($0) }
+    guard day.count == 3, time.count == 2 else { return nil }
+    var out = DateComponents()
+    out.calendar = Calendar.current
+    out.timeZone = TimeZone.current
+    out.year = day[0]; out.month = day[1]; out.day = day[2]
+    out.hour = time[0]; out.minute = time[1]
+    return out
+}
+
+func formatLocal(_ c: DateComponents?) -> Any {
+    guard let c = c, let y = c.year, let m = c.month, let d = c.day else { return NSNull() }
+    guard let h = c.hour, let min = c.minute else { return String(format: "%04d-%02d-%02d", y, m, d) }
+    return String(format: "%04d-%02d-%02dT%02d:%02d", y, m, d, h, min)
+}
+
+func reminderCalendars() -> [EKCalendar] { reminderStore.calendars(for: .reminder) }
+
+func findList(_ name: String) -> EKCalendar? {
+    reminderCalendars().first { $0.title.caseInsensitiveCompare(name) == .orderedSame }
+}
+
+func describe(_ r: EKReminder) -> [String: Any] {
+    [
+        "id": r.calendarItemIdentifier,
+        "title": r.title ?? "",
+        "notes": r.notes ?? "",
+        "due": formatLocal(r.dueDateComponents),
+        "list": r.calendar?.title ?? "",
+        "completed": r.isCompleted,
+    ]
+}
+
+func runReminders(_ args: [String]) -> Never {
+    let command = args[1]
+    if command == "reminders-status" { emit(["ok": true, "status": reminderStatus()]) }
+    ensureReminderAccess()
+    let flags = flagValues(args)
+
+    switch command {
+    case "reminders-lists":
+        emit(["ok": true, "lists": reminderCalendars().map { ["id": $0.calendarIdentifier, "name": $0.title] }])
+
+    case "reminders-list":
+        var calendars: [EKCalendar]? = nil
+        if let name = flags["--list"] {
+            guard let found = findList(name) else { fail("unknown_list") }
+            calendars = [found]
+        }
+        let start = flags["--from"].flatMap(parseLocal)?.date
+        let end = flags["--to"].flatMap(parseLocal)?.date
+        let predicate = reminderStore.predicateForIncompleteReminders(withDueDateStarting: start, ending: end, calendars: calendars)
+        let done = DispatchSemaphore(value: 0)
+        var fetched: [EKReminder] = []
+        reminderStore.fetchReminders(matching: predicate) { fetched = $0 ?? []; done.signal() }
+        done.wait()
+        let sorted = fetched.sorted {
+            ($0.dueDateComponents?.date ?? .distantFuture) < ($1.dueDateComponents?.date ?? .distantFuture)
+        }
+        emit(["ok": true, "reminders": sorted.prefix(maxReminders).map(describe)])
+
+    case "reminders-create":
+        guard let title = flags["--title"], !title.trimmingCharacters(in: .whitespaces).isEmpty else { fail("failed") }
+        var calendar = reminderStore.defaultCalendarForNewReminders()
+        if let name = flags["--list"] {
+            guard let found = findList(name) else { fail("unknown_list") }
+            calendar = found
+        }
+        guard let target = calendar else { fail("failed") }
+        let reminder = EKReminder(eventStore: reminderStore)
+        reminder.title = title
+        reminder.notes = flags["--notes"]
+        reminder.calendar = target
+        if let due = flags["--due"] {
+            guard let parts = parseLocal(due), let date = parts.date else { fail("failed") }
+            reminder.dueDateComponents = parts
+            reminder.addAlarm(EKAlarm(absoluteDate: date))
+        }
+        do {
+            try reminderStore.save(reminder, commit: true)
+            emit(["ok": true, "id": reminder.calendarItemIdentifier])
+        } catch { fail("failed") }
+
+    case "reminders-complete":
+        guard let id = flags["--id"] else { fail("failed") }
+        guard let reminder = reminderStore.calendarItem(withIdentifier: id) as? EKReminder else { fail("not_found") }
+        reminder.isCompleted = true
+        do {
+            try reminderStore.save(reminder, commit: true)
+            emit(["ok": true])
+        } catch { fail("failed") }
+
+    default:
+        fail("failed")
+    }
+}
+
 // MARK: - entry
 
 let args = CommandLine.arguments
@@ -265,6 +404,8 @@ case "displays":
     runDisplays()
 case "ocr":
     runOcr()
+case "reminders-status", "reminders-lists", "reminders-list", "reminders-create", "reminders-complete":
+    runReminders(args)
 default:
     fail("failed")
 }

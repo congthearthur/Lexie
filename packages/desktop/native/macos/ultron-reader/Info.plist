@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleIdentifier</key>
+  <string>dev.ultron.reader</string>
+  <key>NSRemindersFullAccessUsageDescription</key>
+  <string>Ultron adds and reads reminders only when you ask.</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>Ultron adds and reads reminders only when you ask.</string>
+</dict>
+</plist>

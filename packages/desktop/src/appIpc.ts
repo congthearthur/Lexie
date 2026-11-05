@@ -5,6 +5,7 @@ import {
   mapMediaStatus,
   permissionSettingsUrl,
   type PermissionKind,
+  type PermissionStatus,
   type PermissionSnapshot,
 } from './permissions'
 import type { PlatformId } from './platform'
@@ -12,7 +13,7 @@ import type { Services } from './services'
 import { applySettingsPatch, type Settings } from './store/settings'
 import { monthKey } from './store/spend'
 
-const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility']
+const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders']
 const HOTKEY_IN_USE = 'That shortcut is already used by another app. Try a different one.'
 
 export interface AppIpcDeps {
@@ -25,16 +26,22 @@ export interface AppIpcDeps {
   /** Called with the saved settings after every successful settings change. */
   readonly onSettingsChanged: (settings: Settings) => void
   readonly getAwareness: () => AwarenessView
+  /** Asks the native helper whether Reminders access was granted. */
+  readonly readRemindersStatus: () => Promise<PermissionStatus>
 }
 
-function readPermissions(platformId: PlatformId): PermissionSnapshot {
+async function readPermissions(
+  platformId: PlatformId,
+  readRemindersStatus: () => Promise<PermissionStatus>,
+): Promise<PermissionSnapshot> {
   if (platformId !== 'macos') {
-    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown' }
+    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown' }
   }
   return {
     screen: mapMediaStatus(systemPreferences.getMediaAccessStatus('screen')),
     microphone: mapMediaStatus(systemPreferences.getMediaAccessStatus('microphone')),
     accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
+    reminders: await readRemindersStatus(),
   }
 }
 
@@ -59,14 +66,14 @@ function pickSettingsPatch(payload: unknown): Partial<Settings> {
 export function registerAppIpc(deps: AppIpcDeps): void {
   const { services } = deps
 
-  const state = (): AppState => ({
+  const state = async (): Promise<AppState> => ({
     platform: deps.platformId,
     settings: services.getSettings(),
     keySource: services.keySource(),
     secureStorageAvailable: services.secureStorageAvailable(),
     month: monthKey(new Date()),
     spentUsd: services.spentThisMonth(),
-    permissions: readPermissions(deps.platformId),
+    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus),
   })
 
   const guarded =
@@ -76,12 +83,12 @@ export function registerAppIpc(deps: AppIpcDeps): void {
       return handler(...args)
     }
 
-  ipcMain.handle(CHANNELS.stateGet, guarded((): AppState => state()))
+  ipcMain.handle(CHANNELS.stateGet, guarded((): Promise<AppState> => state()))
   ipcMain.handle(CHANNELS.awarenessState, guarded((): AwarenessView => deps.getAwareness()))
 
   ipcMain.handle(
     CHANNELS.settingsSave,
-    guarded((payload: unknown): ActionResult => {
+    guarded(async (payload: unknown): Promise<ActionResult> => {
       const patch = pickSettingsPatch(payload)
       const current = services.getSettings()
       const checked = applySettingsPatch(current, patch)
@@ -92,27 +99,27 @@ export function registerAppIpc(deps: AppIpcDeps): void {
       const saved = services.updateSettings(patch)
       if (!saved.ok) return saved
       deps.onSettingsChanged(saved.value)
-      return { ok: true, state: state() }
+      return { ok: true, state: await state() }
     }),
   )
 
   ipcMain.handle(
     CHANNELS.keySave,
-    guarded((key: unknown): ActionResult => {
+    guarded(async (key: unknown): Promise<ActionResult> => {
       if (typeof key !== 'string') return { ok: false, reason: 'Enter your API key.' }
       const saved = services.saveApiKey(key)
       if (!saved.ok) return saved
       deps.onKeyChanged()
-      return { ok: true, state: state() }
+      return { ok: true, state: await state() }
     }),
   )
 
   ipcMain.handle(
     CHANNELS.keyRemove,
-    guarded((): ActionResult => {
+    guarded(async (): Promise<ActionResult> => {
       services.removeApiKey()
       deps.onKeyChanged()
-      return { ok: true, state: state() }
+      return { ok: true, state: await state() }
     }),
   )
 
