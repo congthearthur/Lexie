@@ -7,7 +7,7 @@ const settingsUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'ind
 
 const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   platform: 'macos',
-  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen },
+  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen, calendarSuggestions: false },
   keySource: 'keychain',
   secureStorageAvailable: true,
   month: '2026-11',
@@ -68,6 +68,17 @@ test('shows a Calendar permission row with its state and a link to System Settin
   const row = page.locator('#permissions li', { hasText: 'Calendar' })
   await expect(row).toContainText('Not granted')
   await expect(row.getByRole('button', { name: 'Open System Settings' })).toBeVisible()
+})
+
+test('the calendar switch is off by default, saves the choice, and the hint says no model is used', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  const toggle = page.locator('#calendar-suggestions-toggle')
+  await expect(toggle).not.toBeChecked()
+  await expect(page.locator('#calendar-suggestions-hint')).toContainText('no model')
+  await toggle.check()
+  expect(await saved(page)).toEqual([{ calendarSuggestions: true }])
+  await toggle.uncheck()
+  expect(await saved(page)).toEqual([{ calendarSuggestions: true }, { calendarSuggestions: false }])
 })
 
 test('turning the switch on saves the explicit choice', async ({ page }) => {

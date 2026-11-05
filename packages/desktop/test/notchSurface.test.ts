@@ -22,6 +22,19 @@ describe('reduceSurface', () => {
     expect(reduceSurface(open, { type: 'hoverEnd' }, shown)).toBe(open)
   })
 
+  test('pointerLeft closes an unpinned open panel and leaves a pinned one or the others alone', () => {
+    expect(reduceSurface(open, { type: 'pointerLeft' }, shown)).toEqual(rest)
+    expect(reduceSurface(pinned, { type: 'pointerLeft' }, shown)).toBe(pinned)
+    expect(reduceSurface(peek, { type: 'pointerLeft' }, shown)).toBe(peek)
+    expect(reduceSurface(rest, { type: 'pointerLeft' }, shown)).toBe(rest)
+  })
+
+  test('hoverOpen opens only from a peek', () => {
+    expect(reduceSurface(peek, { type: 'hoverOpen' }, shown)).toEqual(open)
+    expect(reduceSurface(rest, { type: 'hoverOpen' }, shown)).toBe(rest)
+    expect(reduceSurface(pinned, { type: 'hoverOpen' }, shown)).toBe(pinned)
+  })
+
   test('click opens from rest and from peek', () => {
     expect(reduceSurface(rest, { type: 'click' }, shown)).toEqual(open)
     expect(reduceSurface(peek, { type: 'click' }, shown)).toEqual(open)

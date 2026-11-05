@@ -332,10 +332,40 @@ body.notch {
   border-radius: 0 0 30px 30px;
   background: linear-gradient(180deg, #000 0, #060606 100px, #1d1d1f 45%, #2b2b2e 100%);
   box-shadow: 0 26px 50px -20px #000b;
+  overflow: hidden;
+}
+
+/* The window grows first; the panel's words arrive once there is room, so nothing is squeezed on the way. */
+body.notch #panel:not([hidden]) {
+  animation: panel-in 220ms ease-out 160ms both;
+}
+
+body.notch #panel.leaving {
+  animation: none;
+  opacity: 0;
+  transition: opacity 120ms ease-in;
+  pointer-events: none;
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .shape {
+    transition: none;
+  }
+
+  body.notch #panel:not([hidden]) {
+    animation: none;
+  }
+
+  body.notch #panel.leaving {
     transition: none;
   }
 }

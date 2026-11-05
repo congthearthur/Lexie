@@ -12,6 +12,8 @@ export interface Settings {
   readonly awarenessChoice: AwarenessChoice
   /** Whether Ultron's first hello (what he reads, and "Turn off") has been shown. Until it has, 'unset' is off. */
   readonly awarenessNoticeSeen: boolean
+  /** Whether Ultron may read the calendar in the background to suggest reminders. Off until the user turns it on. */
+  readonly calendarSuggestions: boolean
 }
 
 export type Result<T> =
@@ -121,7 +123,7 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions } = raw as Record<string, unknown>
   const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
@@ -130,6 +132,7 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     screenExclusions: exclusions?.ok ? exclusions.value : [],
     awarenessChoice: isAwarenessChoice(awarenessChoice) ? awarenessChoice : defaults.awarenessChoice,
     awarenessNoticeSeen: typeof awarenessNoticeSeen === 'boolean' ? awarenessNoticeSeen : defaults.awarenessNoticeSeen,
+    calendarSuggestions: typeof calendarSuggestions === 'boolean' ? calendarSuggestions : defaults.calendarSuggestions,
   }
 }
 
@@ -151,5 +154,7 @@ export function applySettingsPatch(
   if (!isAwarenessChoice(awarenessChoice)) return { ok: false, reason: 'Unknown awareness choice.' }
   const awarenessNoticeSeen = patch.awarenessNoticeSeen ?? current.awarenessNoticeSeen
   if (typeof awarenessNoticeSeen !== 'boolean') return { ok: false, reason: 'The notice flag must be yes or no.' }
-  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen } }
+  const calendarSuggestions = patch.calendarSuggestions ?? current.calendarSuggestions
+  if (typeof calendarSuggestions !== 'boolean') return { ok: false, reason: 'The calendar switch must be on or off.' }
+  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions } }
 }

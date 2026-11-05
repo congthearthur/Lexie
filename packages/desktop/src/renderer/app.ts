@@ -37,6 +37,7 @@ const spendText = byId<HTMLParagraphElement>('spend-text')
 const spendMeter = byId<HTMLMeterElement>('spend-meter')
 const exclusionsInput = byId<HTMLTextAreaElement>('exclusions-input')
 const awarenessToggle = byId<HTMLInputElement>('awareness-toggle')
+const calendarToggle = byId<HTMLInputElement>('calendar-suggestions-toggle')
 const awarenessStatus = byId<HTMLParagraphElement>('awareness-status')
 const awarenessDebug = byId<HTMLDivElement>('awareness-debug')
 const awarenessDebugStats = byId<HTMLParagraphElement>('awareness-debug-stats')
@@ -105,6 +106,7 @@ function render(state: AppState): void {
   spendMeter.value = Math.min(state.spentUsd, cap)
   exclusionsInput.value = state.settings.screenExclusions.join('\n')
   awarenessToggle.checked = isAwarenessOn(state.settings)
+  calendarToggle.checked = state.settings.calendarSuggestions
   void refreshAwareness()
   renderPermissions(state)
 }
@@ -195,6 +197,14 @@ awarenessToggle.addEventListener('change', () => {
     () => bridge.saveSettings({ awarenessChoice: choice }),
     choice === 'on' ? 'Ultron will look at your screen to suggest help.' : 'Ultron has stopped looking at your screen.',
   ).then(() => bridge.getState().then(render)) // a failed save must not leave the switch showing the wrong state
+})
+
+calendarToggle.addEventListener('change', () => {
+  const on = calendarToggle.checked
+  void perform(
+    () => bridge.saveSettings({ calendarSuggestions: on }),
+    on ? 'Ultron will look ahead in your calendar to suggest reminders.' : 'Ultron has stopped reading your calendar.',
+  ).then(() => bridge.getState().then(render))
 })
 
 setInterval(() => {

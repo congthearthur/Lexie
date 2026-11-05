@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { NotchSource } from '../src/notch/controller'
-import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
+import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, OPEN_DWELL_MS, PANEL_LEAVE_GRACE_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
 import type { DisplayGeometry } from '../src/notch/layout'
 import type { NotchView } from '../src/notch/view'
 
@@ -390,12 +390,89 @@ describe('the peek', () => {
     expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
 
-  test('hovering never takes focus', () => {
+  test('staying on him once he has woken opens the panel, and leaving closes it', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
+    controller.update()
+    moveCursor(pillAt.x, pillAt.y)
+    advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('peek')
+    advance(OPEN_DWELL_MS + POINTER_SAMPLE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(100, 700)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('hovering only wakes him: it does not take focus before the panel opens', () => {
     const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
     controller.update()
     moveCursor(pillAt.x, pillAt.y)
     advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
     expect(window.calls.some((c) => c.startsWith('focus'))).toBe(false)
+  })
+})
+
+describe('the open panel follows the pointer', () => {
+  const onPanel = { x: 700, y: 100 }
+  const away = { x: 100, y: 700 }
+  const openIt = () => {
+    const t = setup()
+    t.controller.update()
+    t.controller.surfaceEvent({ type: 'click' })
+    return t
+  }
+
+  test('closes as soon as the pointer has left the panel', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(away.x, away.y)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('a quick slip off the edge and back does not close it', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(POINTER_SAMPLE_MS)
+    moveCursor(onPanel.x, onPanel.y)
+    advance(PANEL_LEAVE_GRACE_MS * 3)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+  })
+
+  test('opened by the hotkey with the pointer elsewhere, it stays until the pointer has been on it', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(away.x, away.y)
+    advance(PANEL_LEAVE_GRACE_MS * 10)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PANEL_LEAVE_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('a pinned panel stays open when the pointer leaves', () => {
+    const { controller, window, moveCursor, advance } = openIt()
+    controller.surfaceEvent({ type: 'togglePin' })
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PANEL_LEAVE_GRACE_MS * 4)
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'open', pinned: true })
+  })
+
+  test('a draft being edited on a card is never thrown away by the pointer leaving', () => {
+    const { state, window, moveCursor, advance } = openIt()
+    state.approval = { phase: 'review', risky: false, editing: true }
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PANEL_LEAVE_GRACE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
   })
 })
 

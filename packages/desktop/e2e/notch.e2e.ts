@@ -1320,3 +1320,19 @@ test('reminder card: Enter in the title field does not approve', async ({ page }
   await page.locator('input[data-key="title"]').press('Enter')
   expect(await approvals(page)).toEqual([])
 })
+
+test('calendar suggestion: the offer shows its question with the three chips, and a chip reports the message and the chip', async ({ page }) => {
+  const chips = [
+    { id: 'action', label: 'Add a reminder', primary: true },
+    { id: 'notNow', label: 'Not now', primary: false },
+    { id: 'why', label: 'Why?', primary: false },
+  ]
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('cal', 'ultron', 'Want a reminder? \u201cComing up: Maths exam\u201d', { chips })])
+  await expect(page.locator('[data-id="cal"] .bubble')).toContainText('Coming up: Maths exam')
+  await expect(page.locator('[data-id="cal"] .chip')).toHaveText(['Add a reminder', 'Not now', 'Why?'])
+  await page.locator('[data-id="cal"] .chip', { hasText: 'Add a reminder' }).click()
+  expect((await calls(page)).chips).toEqual([['cal', 'action']])
+})
+

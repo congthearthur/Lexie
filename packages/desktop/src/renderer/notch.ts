@@ -165,6 +165,22 @@ const systemReducedMotion = (): boolean => reducedMotion.matches
 /** At rest he is calm (blinking only) when nothing is being read yet or he is paused; otherwise he is fully alive. */
 const isCalm = (view: NotchView): boolean => view.calm && view.surface === 'rest'
 
+const PANEL_FADE_OUT_MS = 140
+let panelHideTimer: ReturnType<typeof setTimeout> | undefined
+/** Closing fades the words out while the shape shrinks, then hides the panel; opening shows it at once. */
+function setPanelShown(on: boolean): void {
+  clearTimeout(panelHideTimer)
+  panelSection.classList.toggle('leaving', !on && !panelSection.hidden)
+  if (on || panelSection.hidden) {
+    panelSection.hidden = !on
+    return
+  }
+  panelHideTimer = setTimeout(() => {
+    panelSection.hidden = true
+    panelSection.classList.remove('leaving')
+  }, PANEL_FADE_OUT_MS)
+}
+
 function render(view: NotchView): void {
   const wasOpen = lastView?.surface === 'open'
   lastView = view
@@ -175,7 +191,7 @@ function render(view: NotchView): void {
   shape.className = `shape mode-${mode} surface-${view.surface}`
   applyShoulders(view)
   place(view)
-  panelSection.hidden = !isOpen
+  setPanelShown(isOpen)
   if (!isOpen) home.close() // the panel always opens on the chat
   else if (modeChanged && home.isOpen()) void home.refresh() // paused or running again
   peekLine.style.top = `${(view.cutout?.height ?? NO_CUTOUT_STRIP) + HEAD_DROP}px` // always below the camera

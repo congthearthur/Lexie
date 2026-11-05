@@ -138,4 +138,18 @@ describe('buildDayReply', () => {
     expect(summary.entries.map((e) => e.text)).toEqual(['Answered a question'])
     expect(summary.spentUsd).toBeCloseTo(0.05)
   })
+
+  test('a calendar suggestion shows as "Suggested a reminder" once, and its other outcomes add no line', () => {
+    const summary = summariseDay(
+      [
+        line({ type: 'calsuggest', id: 'a', rule: 'halfway', kind: 'exam', outcome: 'shown' }, at(5, 9)),
+        line({ type: 'calsuggest', id: 'b', rule: 'halfway', kind: 'exam', outcome: 'accepted' }, at(5, 9, 5)),
+        line({ type: 'calsuggest', id: 'c', rule: 'day_before', kind: 'exam', outcome: 'not_now' }, at(5, 9, 6)),
+        line({ type: 'calsuggest', id: 'd', rule: 'day_before', kind: 'exam', outcome: 'expired' }, at(5, 9, 7)),
+      ],
+      NOW,
+    )
+    expect(summary.entries.map((e) => e.text)).toEqual(['Suggested a reminder'])
+    expect(summary.spentUsd).toBe(0)
+  })
 })
