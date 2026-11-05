@@ -140,6 +140,7 @@ export async function judgeScreen(deps: JudgeDeps, input: JudgeInput): Promise<J
         if (!deps.signal.aborted) text += event.text
         continue
       }
+      if (event.type === 'tool_use') continue // no tools are offered here
       const costUsd = computeCostUsd(event.usage, deps.pricing)
       if (deps.signal.aborted) return { ok: false, costUsd }
       if (event.stopReason === 'refusal' || event.stopReason === 'max_tokens') return { ok: false, costUsd }

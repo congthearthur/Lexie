@@ -47,14 +47,23 @@ export function fromSdkClient(client: Anthropic): ClaudeClientLike {
 
 function toContent(content: ChatMessage['content']): unknown {
   if (typeof content === 'string') return content
-  return content.map((part) =>
-    part.type === 'text'
-      ? { type: 'text', text: part.text }
-      : {
-          type: 'image',
-          source: { type: 'base64', media_type: part.mediaType, data: part.dataBase64 },
-        },
-  )
+  return content.map((part) => {
+    switch (part.type) {
+      case 'text':
+        return { type: 'text', text: part.text }
+      case 'image':
+        return { type: 'image', source: { type: 'base64', media_type: part.mediaType, data: part.dataBase64 } }
+      case 'tool_use':
+        return { type: 'tool_use', id: part.id, name: part.name, input: part.input }
+      case 'tool_result':
+        return {
+          type: 'tool_result',
+          tool_use_id: part.toolUseId,
+          content: part.content,
+          ...(part.isError === true ? { is_error: true } : {}),
+        }
+    }
+  })
 }
 
 function buildParams(request: ModelRequest): StreamParams {
@@ -70,6 +79,9 @@ function buildParams(request: ModelRequest): StreamParams {
           ],
         }),
     ...(request.effort === undefined ? {} : { output_config: { effort: request.effort } }),
+    ...(request.tools === undefined || request.tools.length === 0
+      ? {}
+      : { tools: request.tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.inputSchema })) }),
   }
 }
 
@@ -86,7 +98,7 @@ function textFromEvent(event: unknown): string | null {
 }
 
 function toStopReason(value: unknown): StopReason {
-  return value === 'end_turn' || value === 'max_tokens' || value === 'refusal'
+  return value === 'end_turn' || value === 'max_tokens' || value === 'refusal' || value === 'tool_use'
     ? value
     : 'other'
 }
@@ -112,6 +124,20 @@ function foldUsage(current: Usage, event: unknown): Usage {
     return typeof output === 'number' ? { ...current, outputTokens: output } : current
   }
   return current
+}
+
+/** The tool calls of a finished message, in order. A block without an id or a name is skipped; a bad input becomes {}. */
+function toolUseEvents(message: unknown): StreamEvent[] {
+  const content = asRecord(message).content
+  if (!Array.isArray(content)) return []
+  const events: StreamEvent[] = []
+  for (const block of content) {
+    const record = asRecord(block)
+    if (record.type !== 'tool_use' || typeof record.id !== 'string' || typeof record.name !== 'string') continue
+    const input = typeof record.input === 'object' && record.input !== null && !Array.isArray(record.input) ? record.input : {}
+    events.push({ type: 'tool_use', id: record.id, name: record.name, input })
+  }
+  return events
 }
 
 function toDoneEvent(message: unknown): StreamEvent {
@@ -192,7 +218,9 @@ export function createClaudeProvider(
         const text = textFromEvent(event)
         if (text !== null) yield { type: 'text', text }
       }
-      yield toDoneEvent(await live.finalMessage())
+      const final = await live.finalMessage()
+      for (const call of toolUseEvents(final)) yield call
+      yield toDoneEvent(final)
     } catch (error) {
       // The caller cancelled on purpose: end normally and report what was already billed.
       if (request.signal?.aborted) {
