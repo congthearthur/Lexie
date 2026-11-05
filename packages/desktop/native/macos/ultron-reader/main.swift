@@ -253,6 +253,17 @@ func runDisplays() -> Never {
 
 // MARK: - reminders
 
+/// The system can report the answer to a permission prompt a moment after the request returns, so a refusal is
+/// only believed once the status has stayed "not granted" for a short while.
+func waitUntilGranted(_ status: () -> String) -> Bool {
+    for _ in 0..<20 {
+        if status() == "granted" { return true }
+        if status() == "denied" || status() == "restricted" { break }
+        Thread.sleep(forTimeInterval: 0.15)
+    }
+    return status() == "granted"
+}
+
 let reminderStore = EKEventStore()
 let maxReminders = 50
 
@@ -272,7 +283,7 @@ func ensureReminderAccess() {
         reminderStore.requestFullAccessToReminders { _, _ in done.signal() }
         done.wait()
     }
-    if reminderStatus() != "granted" { fail("denied") }
+    if !waitUntilGranted(reminderStatus) { fail("denied") }
 }
 
 /// Reads "--flag value" pairs after the command. A value is always the next argument, even if it starts with "--".
@@ -419,7 +430,7 @@ func ensureCalendarAccess() {
         CalendarStore.shared.requestFullAccessToEvents { _, _ in done.signal() }
         done.wait()
     }
-    if calendarStatus() != "granted" { fail("denied") }
+    if !waitUntilGranted(calendarStatus) { fail("denied") }
 }
 
 func eventCalendars() -> [EKCalendar] { CalendarStore.shared.calendars(for: .event) }
