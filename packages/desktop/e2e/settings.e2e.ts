@@ -12,7 +12,7 @@ const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   secureStorageAvailable: true,
   month: '2026-11',
   spentUsd: 0.03,
-  permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted', reminders: 'denied' },
+  permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted', reminders: 'denied', calendar: 'denied' },
 })
 
 async function openSettings(page: Page, view: Record<string, unknown>, choice = 'unset', noticeSeen = false): Promise<void> {
@@ -59,6 +59,13 @@ test('shows awareness off by default and says so', async ({ page }) => {
 test('shows a Reminders permission row with its state and a link to System Settings', async ({ page }) => {
   await openSettings(page, { on: false, paused: false, debug: false, stats })
   const row = page.locator('#permissions li', { hasText: 'Reminders' })
+  await expect(row).toContainText('Not granted')
+  await expect(row.getByRole('button', { name: 'Open System Settings' })).toBeVisible()
+})
+
+test('shows a Calendar permission row with its state and a link to System Settings', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  const row = page.locator('#permissions li', { hasText: 'Calendar' })
   await expect(row).toContainText('Not granted')
   await expect(row.getByRole('button', { name: 'Open System Settings' })).toBeVisible()
 })

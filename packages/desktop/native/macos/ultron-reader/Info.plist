@@ -8,5 +8,9 @@
   <string>Ultron adds and reads reminders only when you ask.</string>
   <key>NSRemindersUsageDescription</key>
   <string>Ultron adds and reads reminders only when you ask.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Ultron reads and adds calendar events only when you ask.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Ultron reads and adds calendar events only when you ask.</string>
 </dict>
 </plist>

@@ -13,7 +13,7 @@ import type { Services } from './services'
 import { applySettingsPatch, type Settings } from './store/settings'
 import { monthKey } from './store/spend'
 
-const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders']
+const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar']
 const HOTKEY_IN_USE = 'That shortcut is already used by another app. Try a different one.'
 
 export interface AppIpcDeps {
@@ -28,20 +28,24 @@ export interface AppIpcDeps {
   readonly getAwareness: () => AwarenessView
   /** Asks the native helper whether Reminders access was granted. */
   readonly readRemindersStatus: () => Promise<PermissionStatus>
+  /** Asks the native helper whether Calendar access was granted. */
+  readonly readCalendarStatus: () => Promise<PermissionStatus>
 }
 
 async function readPermissions(
   platformId: PlatformId,
   readRemindersStatus: () => Promise<PermissionStatus>,
+  readCalendarStatus: () => Promise<PermissionStatus>,
 ): Promise<PermissionSnapshot> {
   if (platformId !== 'macos') {
-    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown' }
+    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown', calendar: 'unknown' }
   }
   return {
     screen: mapMediaStatus(systemPreferences.getMediaAccessStatus('screen')),
     microphone: mapMediaStatus(systemPreferences.getMediaAccessStatus('microphone')),
     accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
     reminders: await readRemindersStatus(),
+    calendar: await readCalendarStatus(),
   }
 }
 
@@ -73,7 +77,7 @@ export function registerAppIpc(deps: AppIpcDeps): void {
     secureStorageAvailable: services.secureStorageAvailable(),
     month: monthKey(new Date()),
     spentUsd: services.spentThisMonth(),
-    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus),
+    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus, deps.readCalendarStatus),
   })
 
   const guarded =

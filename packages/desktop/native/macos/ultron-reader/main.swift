@@ -13,6 +13,7 @@ import Vision
 //   ocr                   recognises text in image bytes read from stdin
 //   displays              lists each screen's id and its camera cutout (no permissions needed)
 //   reminders-status|lists|list|get|create|complete   Apple Reminders through EventKit (see runReminders)
+//   calendar-status|calendars|events|get|create|update|delete   Apple Calendar through EventKit (see runCalendar)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -395,6 +396,169 @@ func runReminders(_ args: [String]) -> Never {
     }
 }
 
+// MARK: - calendar
+
+/// Created on first use, so the other commands (read, ocr, displays) never pay for it.
+enum CalendarStore { static let shared = EKEventStore() }
+let maxEvents = 30
+/// Ultron-created events get this alert, in seconds before the start (negative = before).
+let eventAlertOffset: TimeInterval = -15 * 60
+
+func calendarStatus() -> String {
+    switch EKEventStore.authorizationStatus(for: .event) {
+    case .fullAccess: return "granted"
+    case .notDetermined: return "not-determined"
+    case .restricted: return "restricted"
+    default: return "denied"
+    }
+}
+
+func ensureCalendarAccess() {
+    if calendarStatus() == "not-determined" {
+        let done = DispatchSemaphore(value: 0)
+        CalendarStore.shared.requestFullAccessToEvents { _, _ in done.signal() }
+        done.wait()
+    }
+    if calendarStatus() != "granted" { fail("denied") }
+}
+
+func eventCalendars() -> [EKCalendar] { CalendarStore.shared.calendars(for: .event) }
+
+/// `YYYY-MM-DDTHH:mm` for a timed event, `YYYY-MM-DD` for an all-day one (whose end is the last day, inclusive).
+func formatEventTime(_ date: Date, allDay: Bool, isEnd: Bool) -> String {
+    var reference = date
+    if allDay && isEnd && Calendar.current.startOfDay(for: date) == date { reference = date.addingTimeInterval(-1) }
+    let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reference)
+    if allDay { return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0) }
+    return formatLocal(parts) as? String ?? ""
+}
+
+func describeEvent(_ e: EKEvent, includeNotes: Bool) -> [String: Any] {
+    var out: [String: Any] = [
+        "id": e.eventIdentifier ?? "",
+        "title": e.title ?? "",
+        "start": formatEventTime(e.startDate, allDay: e.isAllDay, isEnd: false),
+        "end": formatEventTime(e.endDate, allDay: e.isAllDay, isEnd: true),
+        "allDay": e.isAllDay,
+        "calendar": e.calendar?.title ?? "",
+        "calendarId": e.calendar?.calendarIdentifier ?? "",
+        "location": e.location ?? "",
+        "recurring": e.hasRecurrenceRules,
+        "hasGuests": e.hasAttendees,
+        "organizedByOthers": e.organizer.map { !$0.isCurrentUser } ?? false,
+    ]
+    if includeNotes { out["notes"] = e.notes ?? "" }
+    return out
+}
+
+/// The event to act on, or the reason Ultron must not touch it.
+func editableEvent(_ id: String, allowAllDay: Bool) -> EKEvent {
+    guard let event = CalendarStore.shared.event(withIdentifier: id) else { fail("not_found") }
+    if event.calendar?.allowsContentModifications != true { fail("read_only") }
+    if event.hasRecurrenceRules { fail("recurring") }
+    if event.hasAttendees || (event.organizer.map { !$0.isCurrentUser } ?? false) { fail("guests") }
+    if event.isAllDay && !allowAllDay { fail("all_day") }
+    return event
+}
+
+func runCalendar(_ args: [String]) -> Never {
+    let command = args[1]
+    if command == "calendar-status" { emit(["ok": true, "status": calendarStatus()]) }
+    ensureCalendarAccess()
+    let flags = flagValues(args)
+    let store = CalendarStore.shared
+
+    switch command {
+    case "calendar-calendars":
+        let defaultId = store.defaultCalendarForNewEvents?.calendarIdentifier
+        emit(["ok": true, "calendars": eventCalendars().map {
+            [
+                "id": $0.calendarIdentifier, "name": $0.title, "source": $0.source?.title ?? "",
+                "isDefault": $0.calendarIdentifier == defaultId, "writable": $0.allowsContentModifications,
+            ]
+        }])
+
+    case "calendar-events":
+        guard let from = flags["--from"].flatMap(parseLocal)?.date, let to = flags["--to"].flatMap(parseLocal)?.date else { fail("failed") }
+        var calendars: [EKCalendar]? = nil
+        if let id = flags["--calendar-id"] {
+            guard let found = eventCalendars().first(where: { $0.calendarIdentifier == id }) else { fail("unknown_calendar") }
+            calendars = [found]
+        }
+        let events = store.events(matching: store.predicateForEvents(withStart: from, end: to, calendars: calendars))
+            .sorted { $0.startDate < $1.startDate }
+            .filter { $0.eventIdentifier != nil }
+        emit(["ok": true, "events": events.prefix(maxEvents).map { describeEvent($0, includeNotes: false) }])
+
+    case "calendar-get":
+        guard let id = flags["--id"], let event = store.event(withIdentifier: id) else { fail("not_found") }
+        emit(["ok": true, "event": describeEvent(event, includeNotes: true)])
+
+    case "calendar-create":
+        guard let title = flags["--title"], !title.trimmingCharacters(in: .whitespaces).isEmpty,
+              let start = flags["--start"].flatMap(parseLocal)?.date,
+              let end = flags["--end"].flatMap(parseLocal)?.date, end > start else { fail("failed") }
+        var calendar = store.defaultCalendarForNewEvents
+        if let id = flags["--calendar-id"] {
+            guard let found = eventCalendars().first(where: { $0.calendarIdentifier == id }) else { fail("unknown_calendar") }
+            calendar = found
+        }
+        guard let target = calendar else { fail("failed") }
+        if !target.allowsContentModifications { fail("read_only") }
+        let event = EKEvent(eventStore: store)
+        event.title = title
+        event.startDate = start
+        event.endDate = end
+        event.calendar = target
+        if let location = flags["--location"], !location.isEmpty { event.location = location }
+        if let notes = flags["--notes"], !notes.isEmpty { event.notes = notes }
+        event.addAlarm(EKAlarm(relativeOffset: eventAlertOffset))
+        do {
+            try store.save(event, span: .thisEvent, commit: true)
+            emit(["ok": true, "id": event.eventIdentifier ?? ""])
+        } catch { fail("failed") }
+
+    case "calendar-update":
+        guard let id = flags["--id"] else { fail("failed") }
+        let event = editableEvent(id, allowAllDay: false)
+        if let title = flags["--title"] {
+            if title.trimmingCharacters(in: .whitespaces).isEmpty { fail("failed") }
+            event.title = title
+        }
+        if let text = flags["--start"] {
+            guard let date = parseLocal(text)?.date else { fail("failed") }
+            event.startDate = date
+        }
+        if let text = flags["--end"] {
+            guard let date = parseLocal(text)?.date else { fail("failed") }
+            event.endDate = date
+        }
+        if event.endDate <= event.startDate { fail("failed") }
+        if let calendarId = flags["--calendar-id"] {
+            guard let found = eventCalendars().first(where: { $0.calendarIdentifier == calendarId }) else { fail("unknown_calendar") }
+            if !found.allowsContentModifications { fail("read_only") }
+            event.calendar = found
+        }
+        if let location = flags["--location"] { event.location = location.isEmpty ? nil : location }
+        if let notes = flags["--notes"] { event.notes = notes.isEmpty ? nil : notes }
+        do {
+            try store.save(event, span: .thisEvent, commit: true)
+            emit(["ok": true])
+        } catch { fail("failed") }
+
+    case "calendar-delete":
+        guard let id = flags["--id"] else { fail("failed") }
+        let event = editableEvent(id, allowAllDay: true)
+        do {
+            try store.remove(event, span: .thisEvent, commit: true)
+            emit(["ok": true])
+        } catch { fail("failed") }
+
+    default:
+        fail("failed")
+    }
+}
+
 // MARK: - entry
 
 let args = CommandLine.arguments
@@ -414,6 +578,8 @@ case "ocr":
     runOcr()
 case "reminders-status", "reminders-lists", "reminders-list", "reminders-get", "reminders-create", "reminders-complete":
     runReminders(args)
+case "calendar-status", "calendar-calendars", "calendar-events", "calendar-get", "calendar-create", "calendar-update", "calendar-delete":
+    runCalendar(args)
 default:
     fail("failed")
 }

@@ -11,6 +11,7 @@ const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: str
   { kind: 'microphone', label: 'Microphone', why: 'For voice and dictation.' },
   { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
   { kind: 'reminders', label: 'Reminders', why: 'To add and read reminders when you ask.' },
+  { kind: 'calendar', label: 'Calendar', why: 'To read and add calendar events when you ask.' },
 ]
 
 const STATUS_TEXT: Readonly<Record<PermissionStatus, string>> = {
