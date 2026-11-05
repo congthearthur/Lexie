@@ -22,6 +22,8 @@ export interface ReminderItem {
 export interface ReminderList {
   readonly id: string
   readonly name: string
+  /** The account the list lives in (iCloud, Exchange...), so two lists with one name can be told apart. */
+  readonly source: string
   /** The list new reminders go to when none is named. */
   readonly isDefault: boolean
 }
@@ -36,7 +38,8 @@ export interface CreateInput {
   readonly title: string
   readonly notes?: string
   readonly due?: string
-  readonly list?: string
+  /** The list's id, never its name: names repeat across accounts. */
+  readonly listId?: string
 }
 
 export interface RemindersClient {
@@ -44,6 +47,8 @@ export interface RemindersClient {
   lists(): Promise<RemindersResult<{ lists: readonly ReminderList[] }>>
   list(options: ListOptions): Promise<RemindersResult<{ reminders: readonly ReminderItem[] }>>
   create(input: CreateInput): Promise<RemindersResult<{ id: string }>>
+  /** One reminder by id, open or done: reaches reminders the 50-item list does not. */
+  get(id: string): Promise<RemindersResult<{ reminder: ReminderItem }>>
   complete(id: string): Promise<RemindersResult<Record<never, never>>>
 }
 
@@ -67,7 +72,7 @@ function parseItem(raw: unknown): ReminderItem | undefined {
 
 function parseList(raw: unknown): ReminderList | undefined {
   if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return undefined
-  return { id: raw.id, name: raw.name, isDefault: raw.isDefault === true }
+  return { id: raw.id, name: raw.name, source: typeof raw.source === 'string' ? raw.source : '', isDefault: raw.isDefault === true }
 }
 
 function parseAll<T>(raw: unknown, parse: (item: unknown) => T | undefined, max: number): T[] | undefined {
@@ -110,6 +115,7 @@ export function createRemindersClient(run: RunHelper | undefined): RemindersClie
       lists: async () => UNAVAILABLE,
       list: async () => UNAVAILABLE,
       create: async () => UNAVAILABLE,
+      get: async () => UNAVAILABLE,
       complete: async () => UNAVAILABLE,
     }
   }
@@ -141,10 +147,15 @@ export function createRemindersClient(run: RunHelper | undefined): RemindersClie
       if (input.due !== undefined && input.due !== '' && !isValidDatetimeValue(input.due)) return INVALID
       return call(
         run,
-        ['reminders-create', '--title', input.title, ...optionalArgs([['--notes', input.notes], ['--due', input.due], ['--list', input.list]])],
+        ['reminders-create', '--title', input.title, ...optionalArgs([['--notes', input.notes], ['--due', input.due], ['--list-id', input.listId]])],
         (p) => (typeof p.id === 'string' && p.id !== '' ? { id: p.id } : undefined),
       )
     },
+    get: (id) =>
+      call(run, ['reminders-get', '--id', id], (p) => {
+        const reminder = parseItem(p.reminder)
+        return reminder && { reminder }
+      }),
     complete: (id) => call(run, ['reminders-complete', '--id', id], () => ({})),
   }
 }

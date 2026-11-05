@@ -30,10 +30,10 @@ describe('createRemindersClient', () => {
   })
 
   test('lists parses ids and names', async () => {
-    const { run, calls } = runner(json({ ok: true, lists: [{ id: 'a', name: 'Reminders', isDefault: true }, { id: 'b', name: 'Work' }] }))
+    const { run, calls } = runner(json({ ok: true, lists: [{ id: 'a', name: 'Reminders', source: 'iCloud', isDefault: true }, { id: 'b', name: 'Work' }] }))
     expect(await createRemindersClient(run).lists()).toEqual({
       ok: true,
-      lists: [{ id: 'a', name: 'Reminders', isDefault: true }, { id: 'b', name: 'Work', isDefault: false }],
+      lists: [{ id: 'a', name: 'Reminders', source: 'iCloud', isDefault: true }, { id: 'b', name: 'Work', source: '', isDefault: false }],
     })
     expect(calls[0]).toEqual(['reminders-lists'])
   })
@@ -63,10 +63,10 @@ describe('createRemindersClient', () => {
   test('create passes tricky text as single arguments and returns the id', async () => {
     const { run, calls } = runner(json({ ok: true, id: 'new1' }))
     const title = '--due "quoted"\nnew line 🎉'
-    const result = await createRemindersClient(run).create({ title, notes: '$(rm -rf)', due: '2026-11-13T09:00', list: 'Work' })
+    const result = await createRemindersClient(run).create({ title, notes: '$(rm -rf)', due: '2026-11-13T09:00', listId: 'list-7' })
     expect(result).toEqual({ ok: true, id: 'new1' })
     expect(calls[0]).toEqual([
-      'reminders-create', '--title', title, '--notes', '$(rm -rf)', '--due', '2026-11-13T09:00', '--list', 'Work',
+      'reminders-create', '--title', title, '--notes', '$(rm -rf)', '--due', '2026-11-13T09:00', '--list-id', 'list-7',
     ])
   })
 
@@ -83,6 +83,18 @@ describe('createRemindersClient', () => {
     expect(await client.create({ title: '   ' })).toEqual({ ok: false, reason: 'invalid' })
     expect(await client.create({ title: 'ok', due: 'tomorrow' })).toEqual({ ok: false, reason: 'invalid' })
     expect(calls).toEqual([])
+  })
+
+  test('get fetches one reminder by id, open or not', async () => {
+    const item = { id: 'r9', title: 'Renew passport', notes: '', due: null, list: 'Home', completed: false }
+    const { run, calls } = runner(json({ ok: true, reminder: item }))
+    expect(await createRemindersClient(run).get('r9')).toEqual({ ok: true, reminder: item })
+    expect(calls[0]).toEqual(['reminders-get', '--id', 'r9'])
+  })
+
+  test('get rejects a malformed reminder and maps not_found', async () => {
+    expect(await createRemindersClient(runner(json({ ok: true, reminder: { id: 1 } })).run).get('a')).toEqual({ ok: false, reason: 'failed' })
+    expect(await createRemindersClient(runner(json({ ok: false, reason: 'not_found' })).run).get('a')).toEqual({ ok: false, reason: 'not_found' })
   })
 
   test('complete passes the id', async () => {
@@ -112,5 +124,6 @@ describe('createRemindersClient', () => {
     expect(await client.list({})).toEqual(unavailable)
     expect(await client.create({ title: 'a' })).toEqual(unavailable)
     expect(await client.complete('a')).toEqual(unavailable)
+    expect(await client.get('a')).toEqual(unavailable)
   })
 })

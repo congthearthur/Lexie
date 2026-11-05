@@ -93,7 +93,7 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
   }
 
   function stream(kind: SuggestionKind, app: string): (message: AskMessage) => void {
-    const id = say('ultron', '', { context: app, streaming: true })
+    const id = say('ultron', '', { context: app, streaming: true, fromScreen: true })
     return streamIntoMessage(deps.thread, id, (stopReason) => {
       if (kind === 'reply' && stopReason !== 'refusal') change((thread) => setChips(thread, id, [COPY_CHIP]))
     })
@@ -136,7 +136,7 @@ export function createSuggestionChat(deps: SuggestionChatDeps): SuggestionChat {
     if (which === 'why') {
       change((thread) => removeChip(thread, messageId, 'why'))
       say('me', 'Why?')
-      say('ultron', suggestion.reason)
+      say('ultron', suggestion.reason, { fromScreen: true })
       return
     }
     if (which === 'notNow') {

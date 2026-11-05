@@ -12,7 +12,7 @@ import Vision
 //   read --ignore-pid N   reads the top window that does not belong to process N
 //   ocr                   recognises text in image bytes read from stdin
 //   displays              lists each screen's id and its camera cutout (no permissions needed)
-//   reminders-status|lists|list|create|complete   Apple Reminders through EventKit (see runReminders)
+//   reminders-status|lists|list|get|create|complete   Apple Reminders through EventKit (see runReminders)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -333,7 +333,7 @@ func runReminders(_ args: [String]) -> Never {
     case "reminders-lists":
         let defaultId = reminderStore.defaultCalendarForNewReminders()?.calendarIdentifier
         emit(["ok": true, "lists": reminderCalendars().map {
-            ["id": $0.calendarIdentifier, "name": $0.title, "isDefault": $0.calendarIdentifier == defaultId]
+            ["id": $0.calendarIdentifier, "name": $0.title, "source": $0.source?.title ?? "", "isDefault": $0.calendarIdentifier == defaultId]
         }])
 
     case "reminders-list":
@@ -357,8 +357,8 @@ func runReminders(_ args: [String]) -> Never {
     case "reminders-create":
         guard let title = flags["--title"], !title.trimmingCharacters(in: .whitespaces).isEmpty else { fail("failed") }
         var calendar = reminderStore.defaultCalendarForNewReminders()
-        if let name = flags["--list"] {
-            guard let found = findList(name) else { fail("unknown_list") }
+        if let listId = flags["--list-id"] {
+            guard let found = reminderCalendars().first(where: { $0.calendarIdentifier == listId }) else { fail("unknown_list") }
             calendar = found
         }
         guard let target = calendar else { fail("failed") }
@@ -375,6 +375,11 @@ func runReminders(_ args: [String]) -> Never {
             try reminderStore.save(reminder, commit: true)
             emit(["ok": true, "id": reminder.calendarItemIdentifier])
         } catch { fail("failed") }
+
+    case "reminders-get":
+        guard let id = flags["--id"] else { fail("failed") }
+        guard let reminder = reminderStore.calendarItem(withIdentifier: id) as? EKReminder else { fail("not_found") }
+        emit(["ok": true, "reminder": describe(reminder)])
 
     case "reminders-complete":
         guard let id = flags["--id"] else { fail("failed") }
@@ -407,7 +412,7 @@ case "displays":
     runDisplays()
 case "ocr":
     runOcr()
-case "reminders-status", "reminders-lists", "reminders-list", "reminders-create", "reminders-complete":
+case "reminders-status", "reminders-lists", "reminders-list", "reminders-get", "reminders-create", "reminders-complete":
     runReminders(args)
 default:
     fail("failed")

@@ -53,6 +53,8 @@ export interface AgentTurnDeps {
   requestApproval(
     proposal: ActionProposal,
     execute: (approved: ActionProposal) => Promise<void>,
+    /** The turn's signal: a card still waiting when the turn ends must be dropped, never shown. */
+    signal: AbortSignal,
   ): Promise<'done' | 'failed' | 'denied'>
   cancelPending(): void
   newId(): string
@@ -108,6 +110,11 @@ async function runGated(
     return failureOutcome(error)
   }
 
+  // the turn may have ended while the tool was preparing the card (a slow helper, a permission prompt)
+  if (deps.signal.aborted) {
+    return { status: 'denied', audit: 'denied', text: CANCELLED_NOTE, isError: true, proposalId: proposal.id }
+  }
+
   let committed: Outcome | undefined
   const execute = async (approved: ActionProposal): Promise<void> => {
     onStatus('running')
@@ -127,7 +134,7 @@ async function runGated(
   onStatus('proposed')
   let verdict: 'done' | 'failed' | 'denied'
   try {
-    verdict = await deps.requestApproval(proposal, execute)
+    verdict = await deps.requestApproval(proposal, execute, deps.signal)
   } catch {
     verdict = 'failed'
   }

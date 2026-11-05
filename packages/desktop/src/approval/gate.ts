@@ -26,7 +26,12 @@ export interface ApprovalGate {
    * Errors it throws are logged as-is, so connectors must keep message content, recipients and
    * file contents out of the errors they throw.
    */
-  request(proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>): Promise<GateResult>
+  request(
+    proposal: ActionProposal,
+    execute: (approved: ActionProposal) => Promise<void>,
+    /** When it aborts before the card is shown (or while it is queued) the request is dropped and answered 'denied'. */
+    signal?: AbortSignal,
+  ): Promise<GateResult>
   /** Handles an untrusted renderer event. Invalid or stale events are ignored. */
   handle(rawPayload: unknown): void
   hasPending(): boolean
@@ -96,12 +101,23 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
   }
 
   return {
-    request(proposal, execute) {
+    request(proposal, execute, signal) {
+      if (signal?.aborted) return Promise.resolve('denied')
       if (active === undefined || isTerminal(active.state.phase)) {
         return start(proposal, execute)
       }
       return new Promise((resolve) => {
-        waiting.push(() => resolve(start(proposal, execute)))
+        const turn = (): void => {
+          signal?.removeEventListener('abort', drop)
+          resolve(start(proposal, execute))
+        }
+        const drop = (): void => {
+          const index = waiting.indexOf(turn)
+          if (index >= 0) waiting.splice(index, 1)
+          resolve('denied')
+        }
+        waiting.push(turn)
+        signal?.addEventListener('abort', drop, { once: true })
       })
     },
 

@@ -183,8 +183,10 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     const { text } = parsed.value
     const answerId = deps.newId()
     const at = Date.now()
-    deps.thread.apply((t) => addMessage(t, { id: deps.newId(), from: 'me', text, at, chips: [], streaming: false }, at))
-    deps.thread.apply((t) => addMessage(t, { id: answerId, from: 'ultron', text: '', at, chips: [], streaming: true }, at))
+    // a question about the screen, and its answer, never go back to a turn that has tools
+    const screenMark = parsed.value.includeScreen ? { fromScreen: true } : {}
+    deps.thread.apply((t) => addMessage(t, { id: deps.newId(), from: 'me', text, at, chips: [], streaming: false, ...screenMark }, at))
+    deps.thread.apply((t) => addMessage(t, { id: answerId, from: 'ultron', text: '', at, chips: [], streaming: true, ...screenMark }, at))
     // one request at a time: a new message ends the one before it (and "Not now"s its open card)
     deps.agent?.cancel()
     deps.ask.cancel()

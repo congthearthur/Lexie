@@ -312,3 +312,19 @@ describe('a stale chip', () => {
     expect(asks).toHaveLength(0)
   })
 })
+
+describe('screen-derived messages are marked', () => {
+  test('his reason for a suggestion and the answer to a screen action are marked; fixed copy is not', async () => {
+    const { chat, store, asks, messages, offer } = setup()
+    store.add(suggestion('s1'))
+    chat.sync()
+    await chat.chip(offer().id, 'why')
+    const reason = messages().find((m) => m.text === 'You have stayed on one long document for six minutes.')
+    expect(reason?.fromScreen).toBe(true)
+    expect(offer().fromScreen).toBeUndefined()
+    await chat.chip(offer().id, 'action')
+    asks[0]?.emit({ id: 'x', type: 'delta', text: 'screen words' })
+    const answer = messages().find((m) => m.text === 'screen words')
+    expect(answer?.fromScreen).toBe(true)
+  })
+})

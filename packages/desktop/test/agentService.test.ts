@@ -39,9 +39,10 @@ function setup(options: { rounds?: readonly Round[]; ready?: ReadyProvider; fail
   }
   const client: RemindersClient = {
     status: async () => ({ ok: true, status: 'granted' }),
-    lists: async () => ({ ok: true, lists: [{ id: 'l', name: 'Reminders', isDefault: true }] }),
+    lists: async () => ({ ok: true, lists: [{ id: 'l', name: 'Reminders', source: 'iCloud', isDefault: true }] }),
     list: async () => ({ ok: true, reminders: [] }),
     create: vi.fn(async () => { log.push('client.create'); return { ok: true as const, id: 'n1' } }),
+    get: async () => ({ ok: false as const, reason: 'not_found' as const }),
     complete: vi.fn(async () => ({ ok: true as const })),
   }
   let pending: { proposal: ActionProposal; execute: (a: ActionProposal) => Promise<void>; resolve: (r: 'done' | 'failed' | 'denied') => void } | undefined

@@ -331,4 +331,49 @@ describe('runAgentTurn', () => {
     await runAgentTurn(t.deps)
     expect(t.requests.map((r) => r.effort)).toEqual(['low', 'low'])
   })
+
+  test('abort while propose is still working: no card is requested, nothing is committed, the turn ends cancelled', async () => {
+    const f = fakeTools()
+    let finishPropose: () => void = () => {}
+    const slow: GatedTool = {
+      ...f.write,
+      propose: () => new Promise((resolve) => { finishPropose = () => resolve({ question: 'Add?', primaryLabel: 'Add', doneMessage: 'Added', external: false, fields: FIELDS }) }),
+    }
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('never')], [slow])
+    const running = runAgentTurn(t.deps)
+    await new Promise((r) => setTimeout(r, 10))
+    t.controller.abort()
+    finishPropose()
+    await running
+    expect(t.proposals).toEqual([])
+    expect(f.log).toEqual([])
+    expect(endOf(t.events)).toMatchObject({ reason: 'cancelled' })
+    expect(t.audits[0]).toMatchObject({ outcome: 'denied' })
+  })
+
+  test('abort while propose is working on a tool that needs no card still commits nothing', async () => {
+    const f = fakeTools()
+    let finishPropose: () => void = () => {}
+    const slow: GatedTool = {
+      ...f.write,
+      propose: () => new Promise((resolve) => { finishPropose = () => resolve({ question: 'Add?', primaryLabel: 'Add', doneMessage: 'Added', external: false, fields: FIELDS }) }),
+    }
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('never')], [slow], { approvalOverrides: { write: false } })
+    const running = runAgentTurn(t.deps)
+    await new Promise((r) => setTimeout(r, 10))
+    t.controller.abort()
+    finishPropose()
+    await running
+    expect(f.log).toEqual([])
+  })
+
+  test('the turn signal is handed to the approval gate so a queued card can be dropped', async () => {
+    const f = fakeTools()
+    let seen: AbortSignal | undefined
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('ok')], [f.write], {
+      requestApproval: async (_p, _e, signal) => { seen = signal; return 'denied' },
+    })
+    await runAgentTurn(t.deps)
+    expect(seen).toBe(t.controller.signal)
+  })
 })

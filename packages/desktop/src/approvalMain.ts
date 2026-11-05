@@ -16,7 +16,11 @@ export interface ApprovalMainDeps {
 
 export interface ApprovalMain {
   /** The entry point connectors call before any gated action. */
-  readonly requestApproval: (proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>) => Promise<GateResult>
+  readonly requestApproval: (
+    proposal: ActionProposal,
+    execute: (approved: ActionProposal) => Promise<void>,
+    signal?: AbortSignal,
+  ) => Promise<GateResult>
   readonly hasPending: () => boolean
   /** Denies the open card as "Not now" (Stop, or a new message). Nothing happens if none is open. */
   readonly denyPending: () => void

@@ -134,7 +134,7 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
       ctx: { now: deps.now(), timeZone: deps.timeZone() },
       maxTokens: QUICK_ASK_MAX_TOKENS,
       effort: QUICK_ASK_EFFORT,
-      requestApproval: (proposal: ActionProposal, execute) => deps.approvals.requestApproval(proposal, execute),
+      requestApproval: (proposal: ActionProposal, execute, signal) => deps.approvals.requestApproval(proposal, execute, signal),
       cancelPending: () => deps.approvals.denyPending(),
       newId: deps.newId,
       emit: onEvent,

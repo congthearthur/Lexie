@@ -32,14 +32,33 @@ function readTime(raw: unknown, timeZone: string): string | ToolError | undefine
   return toLocalDatetimeValue(String(raw), timeZone) ?? new ToolError(BAD_TIME)
 }
 
-function pickList(lists: readonly ReminderList[], wanted: unknown): ReminderList {
-  const names = lists.map((list) => list.name).join(', ')
+interface LabelledList {
+  readonly label: string
+  readonly list: ReminderList
+}
+
+/** Lists that share a name (the same name in iCloud and Exchange) are shown as "Name (Account)". */
+function labelLists(lists: readonly ReminderList[]): readonly LabelledList[] {
+  const counts = new Map<string, number>()
+  for (const list of lists) counts.set(list.name.toLowerCase(), (counts.get(list.name.toLowerCase()) ?? 0) + 1)
+  return lists.map((list) => ({
+    list,
+    label: (counts.get(list.name.toLowerCase()) ?? 0) > 1 ? `${list.name} (${list.source || 'other'})` : list.name,
+  }))
+}
+
+function pickList(entries: readonly LabelledList[], wanted: unknown): LabelledList {
+  const labels = entries.map((entry) => entry.label).join(', ')
   if (typeof wanted === 'string' && wanted !== '') {
-    const match = lists.find((list) => list.name.toLowerCase() === wanted.toLowerCase())
-    if (!match) throw new ToolError(`There is no list with that name. The lists are: ${names}.`)
-    return match
+    const key = wanted.toLowerCase()
+    const exact = entries.find((entry) => entry.label.toLowerCase() === key)
+    if (exact) return exact
+    const byName = entries.filter((entry) => entry.list.name.toLowerCase() === key)
+    if (byName.length === 1 && byName[0]) return byName[0]
+    if (byName.length > 1) throw new ToolError(`More than one list has that name. Say which: ${byName.map((entry) => entry.label).join(', ')}.`)
+    throw new ToolError(`There is no list with that name. The lists are: ${labels}.`)
   }
-  const fallback = lists.find((list) => list.isDefault) ?? lists[0]
+  const fallback = entries.find((entry) => entry.list.isDefault) ?? entries[0]
   if (!fallback) throw new ToolError('There are no reminder lists.')
   return fallback
 }
@@ -77,13 +96,14 @@ function createTool(client: RemindersClient): GatedTool {
       if (due instanceof ToolError) throw due
       const lists = await client.lists()
       if (!lists.ok) throw new ToolError(FAILURE_TEXT[lists.reason])
-      const list = pickList(lists.lists, input.list)
+      const entries = labelLists(lists.lists)
+      const list = pickList(entries, input.list)
       const notes = typeof input.notes === 'string' ? input.notes : ''
       const fields: ProposalField[] = [
         { key: 'title', label: 'Reminder', value: title, editable: 'text' },
         ...(notes === '' ? [] : [{ key: 'notes', label: 'Notes', value: notes, editable: 'multiline' as const }]),
         { key: 'due', label: 'When', value: due ?? '', editable: 'datetime' },
-        { key: 'list', label: 'List', value: list.name, editable: 'list', options: lists.lists.map((l) => l.name) },
+        { key: 'list', label: 'List', value: list.label, editable: 'list', options: entries.map((entry) => entry.label) },
       ]
       return { question: 'Add this reminder?', primaryLabel: 'Add it', doneMessage: 'Reminder added', external: false, fields }
     },
@@ -92,15 +112,15 @@ function createTool(client: RemindersClient): GatedTool {
       const due = approved.due ?? ''
       if (title === '' || title.length > MAX_TITLE_LENGTH) return failure('invalid')
       if (due !== '' && !isValidDatetimeValue(due)) return failure('invalid')
-      const listName = approved.list ?? ''
       const lists = await client.lists()
       if (!lists.ok) return failure(lists.reason)
-      if (!lists.lists.some((list) => list.name === listName)) return failure('unknown_list')
+      const target = labelLists(lists.lists).find((entry) => entry.label === (approved.list ?? ''))
+      if (!target) return failure('unknown_list')
       const created = await client.create({
         title,
         ...optional('notes', approved.notes),
         ...optional('due', due),
-        list: listName,
+        listId: target.list.id,
       })
       return created.ok ? { ok: true, text: 'The reminder was added.' } : failure(created.reason)
     },
@@ -155,10 +175,10 @@ function completeTool(client: RemindersClient): GatedTool {
       required: ['id'],
     },
     async propose(input) {
-      const open = await client.list({})
-      if (!open.ok) throw new ToolError(FAILURE_TEXT[open.reason])
-      const found = open.reminders.find((r) => r.id === input.id)
-      if (!found) throw new ToolError(FAILURE_TEXT.not_found)
+      const fetched = await client.get(String(input.id))
+      if (!fetched.ok) throw new ToolError(FAILURE_TEXT[fetched.reason])
+      const found = fetched.reminder
+      if (found.completed) throw new ToolError('That reminder is already done.')
       return {
         question: 'Mark this reminder done?',
         primaryLabel: 'Mark done',

@@ -1,12 +1,12 @@
 import { createRegistry, ToolError, type GatedTool, type ImmediateTool, type ToolContext } from '@ultron/core'
 import { describe, expect, test } from 'vitest'
 import { createRemindersConnector } from '../src/connectors/reminders/connector'
-import type { RemindersClient, RemindersFailure, ReminderItem } from '../src/connectors/reminders/client'
+import type { RemindersClient, RemindersFailure, ReminderItem, ReminderList } from '../src/connectors/reminders/client'
 
 const ctx: ToolContext = { now: new Date('2026-11-12T10:00:00Z'), timeZone: 'Europe/Paris' }
 const LISTS = [
-  { id: 'l1', name: 'Reminders', isDefault: true },
-  { id: 'l2', name: 'Work', isDefault: false },
+  { id: 'l1', name: 'Reminders', source: 'iCloud', isDefault: true },
+  { id: 'l2', name: 'Work', source: 'iCloud', isDefault: false },
 ]
 const item = (id: string, title: string, due: string | null = '2026-11-13T09:00', list = 'Work'): ReminderItem => ({
   id, title, notes: '', due, list, completed: false,
@@ -14,6 +14,9 @@ const item = (id: string, title: string, due: string | null = '2026-11-13T09:00'
 
 interface FakeOptions {
   readonly reminders?: readonly ReminderItem[]
+  /** Reminders the helper can fetch by id but that are not among the ones it lists (it lists only the first 50). */
+  readonly hidden?: readonly ReminderItem[]
+  readonly lists?: readonly ReminderList[]
   readonly fail?: RemindersFailure
 }
 function fakeClient(options: FakeOptions = {}) {
@@ -21,7 +24,12 @@ function fakeClient(options: FakeOptions = {}) {
   const failure = options.fail ? ({ ok: false, reason: options.fail } as const) : undefined
   const client: RemindersClient = {
     status: async () => ({ ok: true, status: 'granted' }),
-    lists: async () => (failure ?? { ok: true, lists: LISTS }),
+    lists: async () => (failure ?? { ok: true, lists: options.lists ?? LISTS }),
+    get: async (id) => {
+      calls.push({ method: 'get', args: id })
+      const found = [...(options.reminders ?? []), ...(options.hidden ?? [])].find((r) => r.id === id)
+      return failure ?? (found ? { ok: true, reminder: found } : { ok: false, reason: 'not_found' })
+    },
     list: async (args) => { calls.push({ method: 'list', args }); return failure ?? { ok: true, reminders: options.reminders ?? [] } },
     create: async (args) => { calls.push({ method: 'create', args }); return failure ?? { ok: true, id: 'new1' } },
     complete: async (id) => { calls.push({ method: 'complete', args: id }); return failure ?? { ok: true } },
@@ -99,13 +107,13 @@ describe('create.commit', () => {
     const { client, calls } = fakeClient()
     const result = await tools(client).create.commit(approved, ctx, {})
     expect(result.ok).toBe(true)
-    expect(calls).toEqual([{ method: 'create', args: { title: 'Call Marie', due: '2026-11-14T10:30', list: 'Work' } }])
+    expect(calls).toEqual([{ method: 'create', args: { title: 'Call Marie', due: '2026-11-14T10:30', listId: 'l2' } }])
   })
 
   test('passes notes along when there are some and leaves out an empty due', async () => {
     const { client, calls } = fakeClient()
     await tools(client).create.commit({ title: 'x', notes: 'n', due: '', list: 'Reminders' }, ctx, {})
-    expect(calls[0]?.args).toEqual({ title: 'x', notes: 'n', list: 'Reminders' })
+    expect(calls[0]?.args).toEqual({ title: 'x', notes: 'n', listId: 'l1' })
   })
 
   test.each([
@@ -190,6 +198,17 @@ describe('complete', () => {
     await expect(tools(client).complete.propose({ id: 'zzz' }, ctx)).rejects.toBeInstanceOf(ToolError)
   })
 
+  test('a reminder the helper does not list (beyond its first 50) can still be completed', async () => {
+    const { client } = fakeClient({ hidden: [item('r77', 'Renew passport')] })
+    const draft = await tools(client).complete.propose({ id: 'r77' }, ctx)
+    expect(draft.fields[0]?.value).toBe('Renew passport')
+  })
+
+  test('a reminder that is already done is refused', async () => {
+    const done = { ...item('r5', 'Old'), completed: true }
+    await expect(tools(fakeClient({ hidden: [done] }).client).complete.propose({ id: 'r5' }, ctx)).rejects.toThrow(/already done/)
+  })
+
   test('commit completes the id from the validated input', async () => {
     const { client, calls } = fakeClient()
     const result = await tools(client).complete.commit({ title: 'Call Marie' }, ctx, { id: 'r1' })
@@ -200,5 +219,35 @@ describe('complete', () => {
   test('commit maps a missing reminder to a plain reason', async () => {
     const result = await tools(fakeClient({ fail: 'not_found' }).client).complete.commit({ title: 'x' }, ctx, { id: 'r1' })
     expect(result).toEqual({ ok: false, text: 'I could not find that reminder.' })
+  })
+})
+
+describe('lists with the same name in different accounts', () => {
+  const TWO = [
+    { id: 'a', name: 'Reminders', source: 'iCloud', isDefault: false },
+    { id: 'b', name: 'Reminders', source: 'Exchange', isDefault: true },
+    { id: 'c', name: 'Work', source: 'iCloud', isDefault: false },
+  ]
+  const draftFor = (input: Record<string, unknown>) => Promise.resolve(tools(fakeClient({ lists: TWO }).client).create.propose(input, ctx))
+
+  test('the card tells them apart by account and preselects the default one', async () => {
+    const list = (await draftFor({ title: 'x' })).fields.find((f) => f.key === 'list')
+    expect(list?.value).toBe('Reminders (Exchange)')
+    expect(list?.options).toEqual(['Reminders (iCloud)', 'Reminders (Exchange)', 'Work'])
+  })
+
+  test('a name that fits two lists is refused, naming both', async () => {
+    await expect(draftFor({ title: 'x', list: 'Reminders' })).rejects.toThrow(/Reminders \(iCloud\).*Reminders \(Exchange\)/)
+  })
+
+  test('a full label picks that list; a unique plain name still works', async () => {
+    expect((await draftFor({ title: 'x', list: 'Reminders (iCloud)' })).fields.find((f) => f.key === 'list')?.value).toBe('Reminders (iCloud)')
+    expect((await draftFor({ title: 'x', list: 'work' })).fields.find((f) => f.key === 'list')?.value).toBe('Work')
+  })
+
+  test('commit creates in exactly the approved account, by id', async () => {
+    const { client, calls } = fakeClient({ lists: TWO })
+    await tools(client).create.commit({ title: 'x', notes: '', due: '', list: 'Reminders (Exchange)' }, ctx, {})
+    expect(calls[0]?.args).toEqual({ title: 'x', listId: 'b' })
   })
 })
