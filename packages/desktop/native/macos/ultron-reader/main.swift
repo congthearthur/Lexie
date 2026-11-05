@@ -624,7 +624,7 @@ on describe_message(m, bodyLimit)
     end try
     set rt to ""
     try
-      set rt to reply to of m
+      set rt to extract address from (reply to of m)
     end try
     return {(id of m) as text, (id of acc) as text, (name of acc) as text, senderName, senderAddr, rt, subject of m, date received of m, (read status of m), (junk mail status of m), (was replied to of m), isBulk, txt}
   end tell
@@ -643,11 +643,17 @@ end find_message
 on accounts_list()
   tell application "Mail"
     set out to {}
-    repeat with a in accounts
+    repeat with i from 1 to (count of accounts)
+      set a to item i of accounts
       set addr to ""
       try
-        set addr to item 1 of (email addresses of a)
+        set addr to (item 1 of (email addresses of a)) as text
       end try
+      if addr is "" then
+        try
+          set addr to (user name of a) as text
+        end try
+      end if
       set end of out to {(id of a) as text, (name of a) as text, addr}
     end repeat
     return out
@@ -689,7 +695,12 @@ on reply_to_message(accId, msgId, bodyText, expectedTo)
       set recips to to recipients of r
       set fromAddr to extract address from sender of r
       set acc to account of mailbox of m
-      if (count of recips) is 1 and (address of item 1 of recips) is expectedTo and (email addresses of acc) contains fromAddr then set okToSend to true
+      set mine to (email addresses of acc) as list
+      set myUser to ""
+      try
+        set myUser to (user name of acc) as text
+      end try
+      if (count of recips) is 1 and (address of item 1 of recips) is expectedTo and (mine contains fromAddr or myUser is fromAddr) then set okToSend to true
     end try
     if not okToSend then
       try
@@ -708,6 +719,13 @@ on junk_message(accId, msgId)
   if m is missing value then return false
   tell application "Mail"
     set junk mail status of m to true
+    try
+      move m to junk mailbox of (account of mailbox of m)
+    on error
+      try
+        move m to junk mailbox
+      end try
+    end try
   end tell
   return true
 end junk_message
@@ -727,6 +745,8 @@ func mailCall(_ handler: String, _ params: [NSAppleEventDescriptor]) -> NSAppleE
     let result = script.executeAppleEvent(event, error: &error)
     if let error = error {
         let code = (error[NSAppleScript.errorNumber] as? Int) ?? 0
+        // only the error number, for diagnosis: never anything that came from an email
+        FileHandle.standardError.write(Data("mail script error \(code)\n".utf8))
         if code == -1743 { fail("denied") }
         if code == -600 || code == -609 { fail("not_running") }
         fail("failed")
