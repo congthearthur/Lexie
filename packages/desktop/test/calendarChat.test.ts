@@ -41,6 +41,26 @@ function setup(options: { verdict?: 'done' | 'failed' | 'denied'; commitOk?: boo
   return { chat, store, thread, audit, ledger, cards, commits, messages, offer, release: () => release(), advance: (ms: number) => { clock += ms } }
 }
 
+describe('midnight', () => {
+  test('a suggestion wiped by the new day is posted again while it still waits', () => {
+    let clock = new Date(2026, 10, 5, 23, 59).getTime()
+    const thread = createThreadStore({ now: () => clock })
+    const store = createCalendarSuggestionStore()
+    const ledger = createLedger({ load: () => undefined, save: () => {}, now: () => clock, hash: (t) => t })
+    const chat = createCalendarChat({
+      thread, store, ledger, audit: () => {}, now: () => clock, newId: (() => { let i = 0; return () => `m${++i}` })(),
+      reminder: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
+      request: async () => 'denied',
+    })
+    store.replaceAll([{ id: 's1', candidate: candidate(), createdAt: 1 }])
+    chat.sync()
+    clock += 10 * 60_000
+    thread.roll()
+    chat.sync()
+    expect(thread.get().messages.filter((m) => m.chips.length > 0)).toHaveLength(1)
+  })
+})
+
 describe('sync', () => {
   test('a waiting suggestion becomes one message with three chips, once, and is audited as shown', () => {
     const t = setup()

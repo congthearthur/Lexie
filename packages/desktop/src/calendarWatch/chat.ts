@@ -63,7 +63,14 @@ export function createCalendarChat(deps: CalendarChatDeps): CalendarChat {
   }
   const alreadyOffered = (suggestionId: string): boolean => [...offers.values()].some((offer) => offer.suggestionId === suggestionId)
 
+  /** A new day empties the chat: an offer whose message is gone is forgotten, so a suggestion that still waits is posted again. */
+  function forgetWipedOffers(): void {
+    const present = new Set(deps.thread.get().messages.map((message) => message.id))
+    for (const messageId of [...offers.keys()]) if (!present.has(messageId)) offers.delete(messageId)
+  }
+
   function sync(): void {
+    forgetWipedOffers()
     const waiting = deps.store.shown()
     if (waiting && !alreadyOffered(waiting.id)) {
       const id = say('ultron', `Want a reminder? “${waiting.candidate.reminderTitle}”`, { chips: CHIPS })
