@@ -30,8 +30,11 @@ describe('createRemindersClient', () => {
   })
 
   test('lists parses ids and names', async () => {
-    const { run, calls } = runner(json({ ok: true, lists: [{ id: 'a', name: 'Reminders' }] }))
-    expect(await createRemindersClient(run).lists()).toEqual({ ok: true, lists: [{ id: 'a', name: 'Reminders' }] })
+    const { run, calls } = runner(json({ ok: true, lists: [{ id: 'a', name: 'Reminders', isDefault: true }, { id: 'b', name: 'Work' }] }))
+    expect(await createRemindersClient(run).lists()).toEqual({
+      ok: true,
+      lists: [{ id: 'a', name: 'Reminders', isDefault: true }, { id: 'b', name: 'Work', isDefault: false }],
+    })
     expect(calls[0]).toEqual(['reminders-lists'])
   })
 

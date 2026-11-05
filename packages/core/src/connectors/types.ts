@@ -16,6 +16,17 @@ export interface ToolResult {
   readonly text: string
 }
 
+/**
+ * A refusal the model can act on (an unknown list, a bad date). Its message is handed to the model,
+ * so it must name keys or choices and never repeat user content. Any other error is hidden.
+ */
+export class ToolError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ToolError'
+  }
+}
+
 /** The part of a proposal the tool decides; the gate fills in id, version, kind and data class. */
 export type ProposalDraft = Omit<ActionProposal, 'id' | 'version' | 'kind' | 'dataClass'>
 
@@ -38,7 +49,12 @@ export interface GatedTool extends ToolBase {
   readonly kind: 'write' | 'send' | 'delete' | 'pay'
   propose(input: Record<string, unknown>, context: ToolContext): Promise<ProposalDraft> | ProposalDraft
   /** Receives the field values as approved (possibly edited), keyed by field key. */
-  commit(approved: Readonly<Record<string, string>>, context: ToolContext): Promise<ToolResult>
+  commit(
+    approved: Readonly<Record<string, string>>,
+    context: ToolContext,
+    /** The validated input the model gave, for facts the card does not carry (such as an id). */
+    input: Readonly<Record<string, unknown>>,
+  ): Promise<ToolResult>
 }
 
 export type Tool = ImmediateTool | GatedTool

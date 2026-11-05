@@ -22,6 +22,8 @@ export interface ReminderItem {
 export interface ReminderList {
   readonly id: string
   readonly name: string
+  /** The list new reminders go to when none is named. */
+  readonly isDefault: boolean
 }
 
 export interface ListOptions {
@@ -65,7 +67,7 @@ function parseItem(raw: unknown): ReminderItem | undefined {
 
 function parseList(raw: unknown): ReminderList | undefined {
   if (!isRecord(raw) || typeof raw.id !== 'string' || typeof raw.name !== 'string') return undefined
-  return { id: raw.id, name: raw.name }
+  return { id: raw.id, name: raw.name, isDefault: raw.isDefault === true }
 }
 
 function parseAll<T>(raw: unknown, parse: (item: unknown) => T | undefined, max: number): T[] | undefined {

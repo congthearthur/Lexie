@@ -1,6 +1,6 @@
 import type { ConnectorRegistry, FoundTool } from '../connectors/registry'
 import { validateInput } from '../connectors/schema'
-import type { GatedTool, ImmediateTool, ToolContext, ToolResult } from '../connectors/types'
+import { ToolError, type GatedTool, type ImmediateTool, type ToolContext, type ToolResult } from '../connectors/types'
 import type {
   ChatMessage,
   ContentPart,
@@ -68,6 +68,11 @@ interface Outcome {
   readonly proposalId?: string
 }
 
+const failureOutcome = (error: unknown, proposalId?: string): Outcome =>
+  error instanceof ToolError
+    ? { ...refused(error.message), ...(proposalId ? { proposalId } : {}) }
+    : { status: 'failed', audit: 'failed', text: FAILED_NOTE, isError: true, ...(proposalId ? { proposalId } : {}) }
+
 const refused = (reason: string): Outcome => ({ status: 'refused', audit: 'refused', text: reason, isError: true })
 
 function fromResult(result: ToolResult, success: Outcome['audit']): Outcome {
@@ -79,8 +84,8 @@ function fromResult(result: ToolResult, success: Outcome['audit']): Outcome {
 async function runImmediate(tool: ImmediateTool, input: Record<string, unknown>, ctx: ToolContext): Promise<Outcome> {
   try {
     return fromResult(await tool.run(input, ctx), 'ran')
-  } catch {
-    return { status: 'failed', audit: 'failed', text: FAILED_NOTE, isError: true }
+  } catch (error) {
+    return failureOutcome(error)
   }
 }
 
@@ -97,17 +102,17 @@ async function runGated(
   try {
     const draft = await tool.propose(input, deps.ctx)
     proposal = { ...draft, id: deps.newId(), version: 1, kind: tool.kind, dataClass: tool.dataClass }
-  } catch {
-    return { status: 'failed', audit: 'failed', text: FAILED_NOTE, isError: true }
+  } catch (error) {
+    return failureOutcome(error)
   }
 
   let committed: Outcome | undefined
   const execute = async (approved: ActionProposal): Promise<void> => {
     onStatus('running')
     try {
-      committed = { ...fromResult(await tool.commit(valuesOf(approved), deps.ctx), 'approved'), proposalId: proposal.id }
-    } catch {
-      committed = { status: 'failed', audit: 'failed', text: FAILED_NOTE, isError: true, proposalId: proposal.id }
+      committed = { ...fromResult(await tool.commit(valuesOf(approved), deps.ctx, input), 'approved'), proposalId: proposal.id }
+    } catch (error) {
+      committed = failureOutcome(error, proposal.id)
     }
     if (committed.isError) throw new Error('commit failed')
   }

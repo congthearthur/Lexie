@@ -14,6 +14,7 @@ import {
   type StreamEvent,
   type Tool,
   type ToolResult,
+  ToolError,
 } from '../src'
 
 const USAGE = { inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0 }
@@ -294,5 +295,33 @@ describe('runAgentTurn', () => {
     await runAgentTurn(t.deps)
     expect(f.log).toEqual([])
     expect(t.audits.map((a) => a.outcome)).toEqual(['ran', 'denied'])
+  })
+
+  test('commit also receives the validated input the model gave', async () => {
+    const f = fakeTools()
+    let seen: unknown
+    const tool: GatedTool = { ...f.write, commit: async (_approved, _ctx, input) => { seen = input; return okResult('made') } }
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('ok')], [tool])
+    await runAgentTurn(t.deps)
+    expect(seen).toEqual({ title: 'x' })
+  })
+
+  test('a ToolError from propose is refused, its message reaches the model and no card is shown', async () => {
+    const f = fakeTools()
+    const tool: GatedTool = { ...f.write, propose: () => { throw new ToolError('There is no list called Work. Lists: Home.') } }
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('ok')], [tool])
+    await runAgentTurn(t.deps)
+    expect(t.proposals).toEqual([])
+    expect(resultsIn(t.requests[1])[0]).toMatchObject({ isError: true, content: 'There is no list called Work. Lists: Home.' })
+    expect(t.audits[0]).toMatchObject({ outcome: 'refused' })
+  })
+
+  test('any other error from propose or run is hidden behind a plain failure', async () => {
+    const f = fakeTools()
+    const tool: GatedTool = { ...f.write, propose: () => { throw new Error('secret internals 10.0.0.1') } }
+    const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('ok')], [tool])
+    await runAgentTurn(t.deps)
+    expect(JSON.stringify(resultsIn(t.requests[1]))).not.toContain('10.0.0.1')
+    expect(t.audits[0]).toMatchObject({ outcome: 'failed' })
   })
 })

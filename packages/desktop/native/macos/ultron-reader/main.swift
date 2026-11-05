@@ -331,7 +331,10 @@ func runReminders(_ args: [String]) -> Never {
 
     switch command {
     case "reminders-lists":
-        emit(["ok": true, "lists": reminderCalendars().map { ["id": $0.calendarIdentifier, "name": $0.title] }])
+        let defaultId = reminderStore.defaultCalendarForNewReminders()?.calendarIdentifier
+        emit(["ok": true, "lists": reminderCalendars().map {
+            ["id": $0.calendarIdentifier, "name": $0.title, "isDefault": $0.calendarIdentifier == defaultId]
+        }])
 
     case "reminders-list":
         var calendars: [EKCalendar]? = nil
