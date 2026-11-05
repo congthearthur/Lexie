@@ -80,3 +80,51 @@ export function isPast(value: string, now: Date, timeZone: string): boolean {
   const current = zonedValue(now, timeZone)
   return parts.time === undefined ? parts.date < current.slice(0, 10) : value < current
 }
+
+/** Milliseconds of a local `YYYY-MM-DDTHH:mm` read as plain wall-clock time (no zone, so no daylight-saving jumps). */
+function wallClockMs(value: string): number | undefined {
+  if (!isValidDatetimeValue(value)) return undefined
+  return Date.parse(`${value}:00Z`)
+}
+
+/** `value` moved by `minutes` on the wall clock; undefined if it is not a real `YYYY-MM-DDTHH:mm`. */
+export function addMinutesLocal(value: string, minutes: number): string | undefined {
+  const base = wallClockMs(value)
+  return base === undefined ? undefined : new Date(base + minutes * 60_000).toISOString().slice(0, 16)
+}
+
+/** End minus start on the wall clock, in minutes (negative when the end is earlier). */
+export function minutesBetween(start: string, end: string): number | undefined {
+  const from = wallClockMs(start)
+  const to = wallClockMs(end)
+  return from === undefined || to === undefined ? undefined : Math.round((to - from) / 60_000)
+}
+
+function fixedParts(value: string): { readonly day: string; readonly time: string | undefined } | undefined {
+  const parts = splitLocal(value)
+  if (!parts) return undefined
+  const day = utcDay(parts.date)
+  const named = `${WEEKDAYS[day.getUTCDay()]} ${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`
+  if (parts.time === undefined) return { day: named, time: undefined }
+  const [hour, minute] = parts.time.split(':')
+  return { day: named, time: `${Number(hour)}:${minute}` }
+}
+
+/** "Tue 10 Nov, 12:00". Never says Today or Tomorrow, so it reads the same whenever it is asked. */
+export function describeFixed(value: string): string {
+  const parts = fixedParts(value)
+  if (!parts) return value
+  return parts.time === undefined ? parts.day : `${parts.day}, ${parts.time}`
+}
+
+/** "Tue 10 Nov, 12:00 – 13:00", across days both are named, and all-day events (dates only) say so. */
+export function describeRange(start: string, end: string): string {
+  const from = fixedParts(start)
+  const to = fixedParts(end)
+  if (!from || !to) return `${start} – ${end}`
+  if (from.time === undefined || to.time === undefined) {
+    return from.day === to.day ? `${from.day}, all day` : `${from.day} – ${to.day}, all day`
+  }
+  if (from.day === to.day) return `${from.day}, ${from.time} – ${to.time}`
+  return `${from.day}, ${from.time} – ${to.day}, ${to.time}`
+}

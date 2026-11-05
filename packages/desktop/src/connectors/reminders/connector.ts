@@ -8,7 +8,7 @@ import {
   type ToolResult,
 } from '@ultron/core'
 import type { RemindersClient, RemindersFailure, ReminderList } from './client'
-import { describeWhen, toLocalDatetimeValue } from './dates'
+import { describeWhen, toLocalDatetimeValue } from '../dates'
 
 export const MAX_TITLE_LENGTH = 200
 export const MAX_LIST_LINES = 30
