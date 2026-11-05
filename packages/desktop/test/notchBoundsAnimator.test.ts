@@ -50,7 +50,8 @@ describe('the notch window grows and shrinks smoothly', () => {
     expect(frames.length).toBeGreaterThan(5)
     const heights = frames.map((f) => f.height)
     expect(heights.some((h) => h > rest.height && h < panel.height)).toBe(true)
-    expect(heights).toEqual([...heights].sort((a, b) => a - b))
+    const peak = heights.indexOf(Math.max(...heights))
+    expect(heights.slice(0, peak + 1)).toEqual([...heights.slice(0, peak + 1)].sort((a, b) => a - b))
     expect(frames.at(-1)).toEqual(panel)
   })
 
@@ -80,6 +81,22 @@ describe('the notch window grows and shrinks smoothly', () => {
     expect(next.height).toBeLessThanOrEqual(midway.height)
     expect(next.height).toBeGreaterThan(rest.height)
     advance(BOUNDS_ANIMATION_MS * 2)
+    expect(frames.at(-1)).toEqual(rest)
+  })
+
+  test('opening overshoots a little and settles back; closing never dips below the resting size', () => {
+    const { animator, frames, advance } = setup()
+    animator.moveTo(rest)
+    animator.moveTo(panel)
+    advance(BOUNDS_ANIMATION_MS + BOUNDS_FRAME_MS * 2)
+    const overshoot = Math.max(...frames.map((f) => f.height)) - panel.height
+    expect(overshoot).toBeGreaterThan(5)
+    expect(overshoot).toBeLessThan(panel.height * 0.08)
+    expect(frames.at(-1)).toEqual(panel)
+    const opened = frames.length
+    animator.moveTo(rest)
+    advance(BOUNDS_CLOSE_MS + BOUNDS_FRAME_MS * 2)
+    expect(Math.min(...frames.slice(opened).map((f) => f.height))).toBeGreaterThanOrEqual(rest.height)
     expect(frames.at(-1)).toEqual(rest)
   })
 

@@ -23,6 +23,10 @@ export interface BoundsAnimator {
 
 /** Gentle at both ends, so neither opening nor closing starts or stops with a jolt. */
 const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
+/** Growing overshoots by this share of the distance once, near the end, and settles back. */
+const OVERSHOOT = 0.045
+const BOUNCE_FROM = 0.65
+const bounce = (t: number): number => OVERSHOOT * Math.sin(Math.PI * Math.min(Math.max((t - BOUNCE_FROM) / (1 - BOUNCE_FROM), 0), 1))
 const lerp = (a: number, b: number, t: number): number => Math.round(a + (b - a) * t)
 /** A move to another screen is a jump, never a slide across the desk. */
 const SAME_SCREEN_CENTRE_PX = 60
@@ -48,7 +52,8 @@ export function createBoundsAnimator(deps: BoundsAnimatorDeps): BoundsAnimator {
 
   function glide(from: Rect, to: Rect): void {
     const startedAt = deps.now()
-    const duration = area(to) < area(from) ? BOUNDS_CLOSE_MS : BOUNDS_ANIMATION_MS
+    const growing = area(to) >= area(from)
+    const duration = growing ? BOUNDS_ANIMATION_MS : BOUNDS_CLOSE_MS
     const frame = (): void => {
       const t = Math.min((deps.now() - startedAt) / duration, 1)
       if (t >= 1) {
@@ -56,7 +61,7 @@ export function createBoundsAnimator(deps: BoundsAnimatorDeps): BoundsAnimator {
         place(to)
         return
       }
-      const k = easeInOutCubic(t)
+      const k = easeInOutCubic(t) + (growing ? bounce(t) : 0)
       place({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), width: lerp(from.width, to.width, k), height: lerp(from.height, to.height, k) })
       timer = deps.setTimer(frame, BOUNDS_FRAME_MS)
     }
