@@ -689,28 +689,46 @@ on reply_to_message(accId, msgId, bodyText, expectedTo)
   set m to my find_message(accId, msgId)
   if m is missing value then return "not_found"
   tell application "Mail"
-    set r to reply m opening window false
-    -- Mail picks the recipients and the sending account itself: nothing is sent unless they are what the card showed
-    set okToSend to false
+    -- Mail's own reply draft starts empty and ignores text set on it, so the reply is a new message: the recipient is
+    -- exactly the address the card showed, it is sent from the account the email arrived in, and the original is quoted
+    set acc to account of mailbox of m
+    set myAddr to ""
     try
-      set recips to to recipients of r
-      set fromAddr to extract address from sender of r
-      set acc to account of mailbox of m
-      set mine to (email addresses of acc) as list
-      set myUser to ""
-      try
-        set myUser to (user name of acc) as text
-      end try
-      if (count of recips) is 1 and (address of item 1 of recips) is expectedTo and (mine contains fromAddr or myUser is fromAddr) then set okToSend to true
+      set myAddr to (item 1 of (email addresses of acc)) as text
     end try
-    if not okToSend then
+    if myAddr is "" then
       try
-        delete r
+        set myAddr to (user name of acc) as text
       end try
-      return "mismatch"
     end if
-    set content of r to bodyText & return & return & (content of r)
-    send r
+    if myAddr is "" then return "mismatch"
+    set origSubject to subject of m
+    set newSubject to origSubject
+    if not (origSubject starts with "Re:" or origSubject starts with "RE:" or origSubject starts with "re:") then set newSubject to "Re: " & origSubject
+    set origText to ""
+    try
+      set origText to (content of m) as text
+    end try
+    if (length of origText) > 3000 then set origText to text 1 thru 3000 of origText
+    set quoted to ""
+    repeat with p in (paragraphs of origText)
+      set quoted to quoted & "> " & (p as text) & linefeed
+    end repeat
+    set who to ""
+    try
+      set who to sender of m
+    end try
+    set stamp to ""
+    try
+      set stamp to (date received of m) as text
+    end try
+    set fullBody to bodyText & linefeed & linefeed & stamp & ", " & who & ":" & linefeed & quoted
+    set n to make new outgoing message with properties {subject:newSubject, content:fullBody, visible:false}
+    tell n
+      make new to recipient at end of to recipients with properties {address:expectedTo}
+      set sender to myAddr
+    end tell
+    send n
   end tell
   return "sent"
 end reply_to_message
