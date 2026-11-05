@@ -32,6 +32,12 @@ function approvalText(record: Record<string, unknown>): string | undefined {
   return undefined
 }
 
+function sortedText(counts: unknown): string | undefined {
+  if (!isRecord(counts)) return undefined
+  const total = ['priority', 'important', 'not_urgent', 'spam'].reduce((sum, key) => sum + (typeof counts[key] === 'number' ? (counts[key] as number) : 0), 0)
+  return total > 0 ? `Sorted ${total} email${total === 1 ? '' : 's'}` : undefined
+}
+
 function entryText(record: Record<string, unknown>): string | undefined {
   switch (record.type) {
     case 'awareness': {
@@ -47,6 +53,8 @@ function entryText(record: Record<string, unknown>): string | undefined {
       return approvalText(record)
     case 'calsuggest':
       return record.outcome === 'shown' ? 'Suggested a reminder' : undefined
+    case 'mailsort':
+      return record.outcome === 'sorted' ? sortedText(record.counts) : undefined
     default:
       return undefined
   }
@@ -70,7 +78,7 @@ export function summariseDay(lines: readonly string[], now: number): DaySummary 
     if (!isRecord(record) || typeof record.ts !== 'string') continue
     const at = Date.parse(record.ts)
     if (Number.isNaN(at) || dayKey(at) !== today) continue
-    if (typeof record.costUsd === 'number' && (record.type === 'ask' || record.type === 'awareness')) spentUsd += record.costUsd
+    if (typeof record.costUsd === 'number' && (record.type === 'ask' || record.type === 'awareness' || record.type === 'mailsort')) spentUsd += record.costUsd
     const text = entryText(record)
     if (text !== undefined) entries.push({ at, text })
   }

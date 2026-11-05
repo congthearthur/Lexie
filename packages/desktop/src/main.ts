@@ -25,6 +25,10 @@ import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
 import { createMailClient } from './connectors/mail/client'
+import { createMailConnector } from './connectors/mail/connector'
+import { createReplyDrafter } from './connectors/mail/draft'
+import { createMailModelSetup } from './mailSort/model'
+import { QUICK_ASK_TIER } from './ask/config'
 import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
 import { createCalendarChat } from './calendarWatch/chat'
@@ -237,7 +241,16 @@ app.whenReady().then(async () => {
   })
   approvalMain = approvals
   const remindersConnector = createRemindersConnector(remindersClient)
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient)] : [])
+  const mailDraftModel = createMailModelSetup({ apiKey: () => requireServices().apiKey() }, QUICK_ASK_TIER)
+  const mailConnector = createMailConnector(mailClient, {
+    draftReply: createReplyDrafter({
+      model: mailDraftModel,
+      isOverCap: () => requireServices().isOverCap(),
+      audit: (entry) => requireServices().recordAudit(entry),
+      newId: () => crypto.randomUUID(),
+    }),
+  })
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient), mailConnector] : [])
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,

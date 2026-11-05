@@ -152,4 +152,14 @@ describe('formatAuditLine', () => {
     const entry = { type: 'calsuggest', id: 'c1', rule: 'halfway', kind: 'exam', outcome: 'shown', title: 'Maths exam', due: '2026-11-10T09:00' } as unknown as Parameters<typeof formatAuditLine>[0]
     expect(JSON.parse(formatAuditLine(entry, now))).toEqual({ ts: '2026-11-03T14:00:00.000Z', type: 'calsuggest', id: 'c1', rule: 'halfway', kind: 'exam', outcome: 'shown' })
   })
+
+  test('a mail line keeps only the outcome, the counts and the cost, never sender, subject, body or reason', () => {
+    const entry = {
+      type: 'mailsort', id: 'm1', outcome: 'sorted', counts: { priority: 1, important: 2, not_urgent: 3, spam: 4, failed: 0 }, costUsd: 0.002,
+      sender: 'marie@example.com', subject: 'Contract', body: 'secret body', reason: 'a contract needs you',
+    } as unknown as Parameters<typeof formatAuditLine>[0]
+    const line = formatAuditLine(entry, now)
+    expect(JSON.parse(line)).toEqual({ ts: '2026-11-03T14:00:00.000Z', type: 'mailsort', id: 'm1', outcome: 'sorted', counts: { priority: 1, important: 2, not_urgent: 3, spam: 4, failed: 0 }, costUsd: 0.002 })
+    expect(line).not.toContain('secret')
+  })
 })
