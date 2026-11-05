@@ -7,8 +7,10 @@ import {
   type ProposalField,
   type ToolResult,
 } from '@ultron/core'
-import type { RemindersClient, RemindersFailure, ReminderList } from './client'
+import type { RemindersClient, RemindersFailure } from './client'
 import { describeWhen, toLocalDatetimeValue } from '../dates'
+import { labelByAccount, pickLabelled } from '../labelled'
+import { oneLine, optional } from '../text'
 
 export const MAX_TITLE_LENGTH = 200
 export const MAX_LIST_LINES = 30
@@ -24,43 +26,11 @@ const FAILURE_TEXT: Readonly<Record<RemindersFailure, string>> = {
 const BAD_TIME = 'Give times as ISO 8601, for example 2026-11-13T09:00.'
 
 const failure = (reason: RemindersFailure): ToolResult => ({ ok: false, text: FAILURE_TEXT[reason] })
-const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 /** Reads a model-supplied time into the Mac's zone, or says why not. */
 function readTime(raw: unknown, timeZone: string): string | ToolError | undefined {
   if (raw === undefined) return undefined
   return toLocalDatetimeValue(String(raw), timeZone) ?? new ToolError(BAD_TIME)
-}
-
-interface LabelledList {
-  readonly label: string
-  readonly list: ReminderList
-}
-
-/** Lists that share a name (the same name in iCloud and Exchange) are shown as "Name (Account)". */
-function labelLists(lists: readonly ReminderList[]): readonly LabelledList[] {
-  const counts = new Map<string, number>()
-  for (const list of lists) counts.set(list.name.toLowerCase(), (counts.get(list.name.toLowerCase()) ?? 0) + 1)
-  return lists.map((list) => ({
-    list,
-    label: (counts.get(list.name.toLowerCase()) ?? 0) > 1 ? `${list.name} (${list.source || 'other'})` : list.name,
-  }))
-}
-
-function pickList(entries: readonly LabelledList[], wanted: unknown): LabelledList {
-  const labels = entries.map((entry) => entry.label).join(', ')
-  if (typeof wanted === 'string' && wanted !== '') {
-    const key = wanted.toLowerCase()
-    const exact = entries.find((entry) => entry.label.toLowerCase() === key)
-    if (exact) return exact
-    const byName = entries.filter((entry) => entry.list.name.toLowerCase() === key)
-    if (byName.length === 1 && byName[0]) return byName[0]
-    if (byName.length > 1) throw new ToolError(`More than one list has that name. Say which: ${byName.map((entry) => entry.label).join(', ')}.`)
-    throw new ToolError(`There is no list with that name. The lists are: ${labels}.`)
-  }
-  const fallback = entries.find((entry) => entry.list.isDefault) ?? entries[0]
-  if (!fallback) throw new ToolError('There are no reminder lists.')
-  return fallback
 }
 
 function checkTitle(title: string): string {
@@ -70,8 +40,6 @@ function checkTitle(title: string): string {
   return trimmed
 }
 
-const optional = (key: string, value: string | undefined): Record<string, string> =>
-  value === undefined || value === '' ? {} : { [key]: value }
 
 function createTool(client: RemindersClient): GatedTool {
   return {
@@ -96,8 +64,8 @@ function createTool(client: RemindersClient): GatedTool {
       if (due instanceof ToolError) throw due
       const lists = await client.lists()
       if (!lists.ok) throw new ToolError(FAILURE_TEXT[lists.reason])
-      const entries = labelLists(lists.lists)
-      const list = pickList(entries, input.list)
+      const entries = labelByAccount(lists.lists)
+      const list = pickLabelled(entries, input.list, 'list')
       const notes = typeof input.notes === 'string' ? input.notes : ''
       const fields: ProposalField[] = [
         { key: 'title', label: 'Reminder', value: title, editable: 'text' },
@@ -114,13 +82,13 @@ function createTool(client: RemindersClient): GatedTool {
       if (due !== '' && !isValidDatetimeValue(due)) return failure('invalid')
       const lists = await client.lists()
       if (!lists.ok) return failure(lists.reason)
-      const target = labelLists(lists.lists).find((entry) => entry.label === (approved.list ?? ''))
+      const target = labelByAccount(lists.lists).find((entry) => entry.label === (approved.list ?? ''))
       if (!target) return failure('unknown_list')
       const created = await client.create({
         title,
         ...optional('notes', approved.notes),
         ...optional('due', due),
-        listId: target.list.id,
+        listId: target.item.id,
       })
       return created.ok ? { ok: true, text: 'The reminder was added.' } : failure(created.reason)
     },
