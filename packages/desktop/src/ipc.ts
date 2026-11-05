@@ -50,6 +50,8 @@ export interface AppState {
   readonly month: string
   readonly spentUsd: number
   readonly permissions: PermissionSnapshot
+  /** The accounts in the Mail app (for the per-account switches); empty until Mail access is granted. */
+  readonly mailAccounts: readonly { readonly id: string; readonly name: string; readonly address: string }[]
 }
 
 export type ActionResult =

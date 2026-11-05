@@ -23,6 +23,8 @@ export interface MailWatcherDeps {
   readonly sort: (header: MailHeader, bodyStart: string) => Promise<SortOutcome>
   /** The monthly spending cap is reached: sorting waits. */
   readonly isOverCap: () => boolean
+  /** False for a mail account the owner switched off: its mail is not read or sorted. */
+  readonly isAccountOn?: (accountId: string) => boolean
   /** The switch is on and Ultron is not paused or asleep. Nothing is read otherwise. */
   readonly isActive: () => boolean
   readonly audit: (entry: AuditEntry) => void
@@ -109,7 +111,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     const sinceMs = lastCheck === undefined ? startedAt - FIRST_LOOK_BACK_HOURS * HOUR_MS : lastCheck - OVERLAP_MINUTES * MINUTE_MS
     const found = await deps.client.inbox({ since: localValue(sinceMs), limit: MAX_INBOX_READ })
     if (!found.ok) return
-    const fresh = found.messages.filter((header) => !deps.ledger.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
+    const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
     const counts = emptyCounts()
     let costUsd = 0
     let sorted = 0

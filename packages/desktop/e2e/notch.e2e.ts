@@ -1336,3 +1336,29 @@ test('calendar suggestion: the offer shows its question with the three chips, an
   expect((await calls(page)).chips).toEqual([['cal', 'action']])
 })
 
+
+test('mail priority: the offer shows the five chips, and each chip reports the message and the chip', async ({ page }) => {
+  const chips = [
+    { id: 'read', label: 'Read it to me', primary: true },
+    { id: 'remind', label: 'Remind me', primary: false },
+    { id: 'draft', label: 'Draft a reply', primary: false },
+    { id: 'notNow', label: 'Not now', primary: false },
+    { id: 'why', label: 'Why?', primary: false },
+  ]
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('mail', 'ultron', 'Priority from Marie: “Contract renewal”', { chips })])
+  await expect(page.locator('[data-id="mail"] .bubble')).toContainText('Priority from Marie')
+  await expect(page.locator('[data-id="mail"] .chip')).toHaveText(['Read it to me', 'Remind me', 'Draft a reply', 'Not now', 'Why?'])
+  for (const label of ['Read it to me', 'Remind me', 'Draft a reply']) await page.locator('[data-id="mail"] .chip', { hasText: label }).click()
+  expect((await calls(page)).chips).toEqual([['mail', 'read'], ['mail', 'remind'], ['mail', 'draft']])
+})
+
+test('mail summary: a posted summary keeps its lines and offers Move to Junk', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('sum', 'ultron', 'Morning mail: 1 important.\nImportant\n• Marie: Dinner?\n3 spam', { chips: [{ id: 'junk', label: 'Move to Junk', primary: false }] })])
+  await expect(page.locator('[data-id="sum"] .bubble')).toContainText('Marie: Dinner?')
+  await page.locator('[data-id="sum"] .chip', { hasText: 'Move to Junk' }).click()
+  expect((await calls(page)).chips).toEqual([['sum', 'junk']])
+})

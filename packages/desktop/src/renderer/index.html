@@ -80,6 +80,25 @@
         <p id="calendar-suggestions-hint" class="panel-hint">Ultron reads your calendar on this Mac every few minutes to suggest reminders: halfway to something far off, the evening before an exam or appointment, a thank-you after an interview. There is no model involved and nothing leaves your Mac. He only suggests; a reminder exists once you approve it. It needs Calendar access (see Permissions above).</p>
       </section>
 
+      <section class="panel" aria-labelledby="mail-sorting-title">
+        <h3 id="mail-sorting-title">Sort my email</h3>
+        <label class="switch-row" for="mail-sorting-toggle">
+          <input id="mail-sorting-toggle" type="checkbox" role="switch" />
+          <span>Let Ultron read my inbox, sort it, and tell me what matters</span>
+        </label>
+        <p id="mail-sorting-hint" class="panel-hint">Ultron reads new email in the Mail app every few minutes and sorts each one as Priority, Important, Not urgent or Spam. The sender, the subject and the first lines of each email are sent to the model to do that, and every call counts toward your monthly cap. A Priority email taps you in the notch; the rest comes in two short summaries a day. He only reads and suggests: a reply is sent, or an email moved to Junk, only after you approve a card. It needs permission to control Mail (see Permissions above), and Mail has to be open.</p>
+        <div id="mail-options" hidden>
+          <div class="field-row">
+            <label for="summary-time-1">First summary</label>
+            <input id="summary-time-1" type="time" />
+            <label for="summary-time-2">Second summary</label>
+            <input id="summary-time-2" type="time" />
+          </div>
+          <h4 class="sub-heading">Accounts</h4>
+          <ul id="mail-accounts" class="mail-accounts"></ul>
+        </div>
+      </section>
+
       <section class="panel" aria-labelledby="exclusions-title">
         <h3 id="exclusions-title">Never read these apps or sites</h3>
         <form id="exclusions-form">

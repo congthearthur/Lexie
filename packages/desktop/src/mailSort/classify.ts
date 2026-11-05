@@ -76,7 +76,7 @@ export interface SortOutcome {
   readonly failed: boolean
 }
 
-const COULD_NOT: Sorted = { level: 'not_urgent', kind: 'other', reason: 'Could not sort this one' }
+export const COULD_NOT_SORT: Sorted = { level: 'not_urgent', kind: 'other', reason: 'Could not sort this one' }
 
 /** Cheap checks first, then one no-tools call to the light model. Never throws; provider details are logged by name only. */
 export async function sortMessage(deps: SortDeps, input: SortInput): Promise<SortOutcome> {
@@ -93,16 +93,16 @@ export async function sortMessage(deps: SortDeps, input: SortInput): Promise<Sor
       if (event.type === 'tool_use') continue // no tools are offered here
       const costUsd = computeCostUsd(event.usage, deps.pricing)
       if (deps.signal.aborted || event.stopReason === 'refusal' || event.stopReason === 'max_tokens') {
-        return { sorted: COULD_NOT, costUsd, failed: true }
+        return { sorted: COULD_NOT_SORT, costUsd, failed: true }
       }
       const parsed = parseSorted(text)
       return parsed === undefined
-        ? { sorted: COULD_NOT, costUsd, failed: true }
+        ? { sorted: COULD_NOT_SORT, costUsd, failed: true }
         : { sorted: capForBulk(input.header, parsed), costUsd, failed: false }
     }
-    return { sorted: COULD_NOT, costUsd: 0, failed: true }
+    return { sorted: COULD_NOT_SORT, costUsd: 0, failed: true }
   } catch (error) {
     console.error('[ultron] Mail sorter failed', error instanceof Error ? error.name : 'unknown')
-    return { sorted: COULD_NOT, costUsd: 0, failed: true }
+    return { sorted: COULD_NOT_SORT, costUsd: 0, failed: true }
   }
 }

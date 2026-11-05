@@ -108,6 +108,19 @@ describe('the mail watcher', () => {
     expect(t.watcher.pendingSummary()).toEqual([expect.objectContaining({ id: 'acc1|1', failed: true })])
   })
 
+  test('mail of an account that is switched off is neither read nor sorted nor remembered', async () => {
+    const t = setup({ messages: [header(1), header(2, { accountId: 'acc2', id: 'acc2|2' })] })
+    const off = createMailWatcher({
+      client: { status: async () => ok({ status: 'granted' as const, running: true }), inbox: async () => ok({ messages: [header(1), header(2, { accountId: 'acc2', id: 'acc2|2' })] }), message: async () => ok({ message: { ...header(1), body: 'b', cut: false } }) },
+      ledger: createMailLedger({ load: () => undefined, save: () => {}, now: () => NOW, hash }), store: t.store,
+      sort: async (h) => { t.calls.sorted.push(h.id); return { sorted: { level: 'not_urgent', kind: 'other', reason: 'r' }, costUsd: 0, failed: false } },
+      isOverCap: () => false, isActive: () => true, isAccountOn: (id) => id !== 'acc2', audit: () => {}, now: () => NOW, newId: () => 'x', setTimer: () => 1, clearTimer: () => {},
+    })
+    await off.readNow()
+    expect(t.calls.sorted).toEqual(['acc1|1'])
+    expect(off.pendingSummary().map((i) => i.id)).toEqual(['acc1|1'])
+  })
+
   test('mail that needs no model is not fetched in full, and the model gets the start of the body', async () => {
     const t = setup({ messages: [header(1, { junk: true }), header(2)] })
     await t.watcher.readNow()

@@ -7,12 +7,13 @@ const settingsUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'ind
 
 const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   platform: 'macos',
-  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen, calendarSuggestions: false },
+  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
   keySource: 'keychain',
   secureStorageAvailable: true,
   month: '2026-11',
   spentUsd: 0.03,
   permissions: { screen: 'granted', microphone: 'not-determined', accessibility: 'granted', reminders: 'denied', calendar: 'denied', mail: 'denied' },
+  mailAccounts: [{ id: 'acc1', name: 'Gmail', address: 'me@gmail.com' }, { id: 'acc2', name: 'Uni', address: 'me@uni.fr' }],
 })
 
 async function openSettings(page: Page, view: Record<string, unknown>, choice = 'unset', noticeSeen = false): Promise<void> {
@@ -86,6 +87,32 @@ test('the calendar switch is off by default, saves the choice, and the hint says
   expect(await saved(page)).toEqual([{ calendarSuggestions: true }])
   await toggle.uncheck()
   expect(await saved(page)).toEqual([{ calendarSuggestions: true }, { calendarSuggestions: false }])
+})
+
+test('the mail switch is off by default, saves the choice and tells the owner the email text goes to the model', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  const toggle = page.locator('#mail-sorting-toggle')
+  await expect(toggle).not.toBeChecked()
+  await expect(page.locator('#mail-sorting-hint')).toContainText('sent to the model')
+  await expect(page.locator('#mail-options')).toBeHidden()
+  await toggle.check()
+  expect(await saved(page)).toEqual([{ mailSorting: true }])
+  await expect(page.locator('#mail-options')).toBeVisible()
+})
+
+test('the summary times and the account switches save what was chosen', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  await page.locator('#mail-sorting-toggle').check()
+  await expect(page.locator('#summary-time-1')).toHaveValue('08:00')
+  await expect(page.locator('#summary-time-2')).toHaveValue('18:00')
+  await page.locator('#summary-time-1').fill('07:30')
+  await page.locator('#summary-time-1').dispatchEvent('change')
+  expect((await saved(page)).at(-1)).toEqual({ summaryTimes: ['07:30', '18:00'] })
+  const account = page.locator('#mail-accounts input[type=checkbox]').first()
+  await expect(page.locator('#mail-accounts li')).toHaveCount(2)
+  await expect(account).toBeChecked()
+  await account.uncheck()
+  expect((await saved(page)).at(-1)).toEqual({ mailAccountsOff: ['acc1'] })
 })
 
 test('turning the switch on saves the explicit choice', async ({ page }) => {
