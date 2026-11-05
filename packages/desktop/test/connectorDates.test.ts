@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { describeWhen, isPast, toLocalDatetimeValue } from '../src/connectors/reminders/dates'
+import { addMinutesLocal, describeFixed, describeRange, describeWhen, isPast, minutesBetween, toLocalDatetimeValue } from '../src/connectors/dates'
 
 const PARIS = 'Europe/Paris'
 const HCM = 'Asia/Ho_Chi_Minh'
@@ -85,5 +85,72 @@ describe('isPast', () => {
 
   test('unreadable text is not flagged', () => {
     expect(isPast('soon', now, PARIS)).toBe(false)
+  })
+})
+
+describe('addMinutesLocal', () => {
+  test('adds minutes on the wall clock', () => {
+    expect(addMinutesLocal('2026-11-10T12:00', 60)).toBe('2026-11-10T13:00')
+  })
+
+  test('rolls over midnight, months and leap days', () => {
+    expect(addMinutesLocal('2026-11-10T23:30', 60)).toBe('2026-11-11T00:30')
+    expect(addMinutesLocal('2026-12-31T23:30', 60)).toBe('2027-01-01T00:30')
+    expect(addMinutesLocal('2028-02-28T23:30', 60)).toBe('2028-02-29T00:30')
+  })
+
+  test('goes backwards with negative minutes', () => {
+    expect(addMinutesLocal('2026-11-11T00:15', -30)).toBe('2026-11-10T23:45')
+  })
+
+  test.each(['', 'soon', '2026-02-30T09:00', '2026-11-10'])('refuses %j', (bad) => {
+    expect(addMinutesLocal(bad, 60)).toBeUndefined()
+  })
+})
+
+describe('minutesBetween', () => {
+  test('is end minus start on the wall clock', () => {
+    expect(minutesBetween('2026-11-10T12:00', '2026-11-10T13:00')).toBe(60)
+    expect(minutesBetween('2026-11-10T23:00', '2026-11-11T01:30')).toBe(150)
+  })
+
+  test('is negative when the end is earlier', () => {
+    expect(minutesBetween('2026-11-10T13:00', '2026-11-10T12:00')).toBe(-60)
+  })
+
+  test('is undefined for text it cannot read', () => {
+    expect(minutesBetween('x', '2026-11-10T12:00')).toBeUndefined()
+    expect(minutesBetween('2026-11-10T12:00', '')).toBeUndefined()
+  })
+})
+
+describe('describeFixed', () => {
+  test('names the weekday and never says Today or Tomorrow', () => {
+    expect(describeFixed('2026-11-10T12:00')).toBe('Tue 10 Nov, 12:00')
+    expect(describeFixed('2026-11-10T09:05')).toBe('Tue 10 Nov, 9:05')
+  })
+
+  test('a date alone is just the day; unreadable text comes back unchanged', () => {
+    expect(describeFixed('2026-11-10')).toBe('Tue 10 Nov')
+    expect(describeFixed('soon')).toBe('soon')
+  })
+})
+
+describe('describeRange', () => {
+  test('one day shows the times once', () => {
+    expect(describeRange('2026-11-10T12:00', '2026-11-10T13:00')).toBe('Tue 10 Nov, 12:00 – 13:00')
+  })
+
+  test('across days names both', () => {
+    expect(describeRange('2026-11-10T12:00', '2026-11-11T09:00')).toBe('Tue 10 Nov, 12:00 – Wed 11 Nov, 9:00')
+  })
+
+  test('all-day events say so', () => {
+    expect(describeRange('2026-11-10', '2026-11-10')).toBe('Tue 10 Nov, all day')
+    expect(describeRange('2026-11-10', '2026-11-12')).toBe('Tue 10 Nov – Thu 12 Nov, all day')
+  })
+
+  test('is the same text for the same event whenever it is asked (stable between a card and its commit)', () => {
+    expect(describeRange('2026-11-10T12:00', '2026-11-10T13:00')).toBe(describeRange('2026-11-10T12:00', '2026-11-10T13:00'))
   })
 })

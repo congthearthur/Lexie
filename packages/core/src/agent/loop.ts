@@ -50,6 +50,8 @@ export interface AgentTurnDeps {
   readonly ctx: ToolContext
   readonly maxTokens: number
   readonly effort?: Effort
+  /** Called with a successful tool's note, so a later turn can refer to what it showed. Never part of events or audit. */
+  remember?(note: string): void
   requestApproval(
     proposal: ActionProposal,
     execute: (approved: ActionProposal) => Promise<void>,
@@ -70,6 +72,7 @@ interface Outcome {
   readonly text: string
   readonly isError: boolean
   readonly proposalId?: string
+  readonly remember?: string
 }
 
 const failureOutcome = (error: unknown, proposalId?: string): Outcome =>
@@ -81,7 +84,7 @@ const refused = (reason: string): Outcome => ({ status: 'refused', audit: 'refus
 
 function fromResult(result: ToolResult, success: Outcome['audit']): Outcome {
   return result.ok
-    ? { status: 'done', audit: success, text: result.text, isError: false }
+    ? { status: 'done', audit: success, text: result.text, isError: false, ...(result.remember ? { remember: result.remember } : {}) }
     : { status: 'failed', audit: 'failed', text: result.text || FAILED_NOTE, isError: true }
 }
 
@@ -164,6 +167,7 @@ async function runOne(use: ToolUsePart, deps: AgentTurnDeps): Promise<ToolResult
   }
 
   emitStatus(outcome.status)
+  if (outcome.remember && !outcome.isError) deps.remember?.(outcome.remember)
   if (found) {
     deps.audit({
       connector: found.connector.id,

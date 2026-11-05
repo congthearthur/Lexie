@@ -1,4 +1,4 @@
-import { createRegistry, type ActionProposal, type ModelProvider, type ModelRequest, type StreamEvent } from '@ultron/core'
+import { createRegistry, type ActionProposal, type Connector, type ModelProvider, type ModelRequest, type StreamEvent } from '@ultron/core'
 import { describe, expect, test, vi } from 'vitest'
 import { createAgentService } from '../src/agent/service'
 import type { AskMessage } from '../src/ask/controller'
@@ -21,7 +21,7 @@ const createCall = (title = MARKER): StreamEvent => ({
 const toolRound = (...events: StreamEvent[]): Round => [...events, done('tool_use')]
 const finalRound = (text: string): Round => [say(text), done()]
 
-function setup(options: { rounds?: readonly Round[]; ready?: ReadyProvider; failProvider?: boolean } = {}) {
+function setup(options: { rounds?: readonly Round[]; ready?: ReadyProvider; failProvider?: boolean; connector?: Connector; clock?: () => Date; maxNoteTurns?: number } = {}) {
   const log: string[] = []
   const audit: AuditEntry[] = []
   const requests: ModelRequest[] = []
@@ -64,12 +64,13 @@ function setup(options: { rounds?: readonly Round[]; ready?: ReadyProvider; fail
   const service = createAgentService({
     services: () => services as never,
     provider: () => options.ready ?? { ok: true, provider },
-    registry: createRegistry([createRemindersConnector(client)]),
+    registry: createRegistry([options.connector ?? createRemindersConnector(client)]),
     approvals,
     thread,
-    now: () => new Date('2026-11-12T10:00:00Z'),
+    now: options.clock ?? (() => new Date('2026-11-12T10:00:00Z')),
     timeZone: () => 'Europe/Paris',
     newId: () => `id${++counter}`,
+    ...(options.maxNoteTurns === undefined ? {} : { maxNoteTurns: options.maxNoteTurns }),
   })
   const emit = (m: AskMessage) => { messages.push(m) }
   const approve = async () => {
@@ -79,7 +80,7 @@ function setup(options: { rounds?: readonly Round[]; ready?: ReadyProvider; fail
     await current.execute(current.proposal)
     current.resolve('done')
   }
-  return { service, audit, requests, messages, emit, approvals, client, log, approve, hasCard: () => pending !== undefined }
+  return { service, audit, requests, messages, emit, approvals, client, log, approve, thread, hasCard: () => pending !== undefined }
 }
 
 const wait = (check: () => void) => vi.waitFor(check)
@@ -196,5 +197,80 @@ describe('createAgentService', () => {
     expect(seen).not.toContain(MARKER)
     expect(seen).not.toContain('2026-11-13')
     expect(seen).not.toContain('The reminder was added')
+  })
+})
+
+describe('notes for the next turn', () => {
+  const NOTE = 'NOTE-e7 | Lunch with Marie | Tue 10 Nov, 12:00 – 13:00'
+  const noteTool = (ok = true): Connector => ({
+    id: 'things',
+    name: 'Things',
+    tools: [{ name: 'look', description: 'look', kind: 'read', dataClass: 'personal', input: { type: 'object', properties: {} }, run: async () => ({ ok, text: 'listed', remember: NOTE }) }],
+  })
+  const lookRounds = [toolRound({ type: 'tool_use', id: 'u1', name: 'things_look', input: {} }), finalRound('You have lunch at noon.')]
+  const lastUserText = (request: ModelRequest | undefined): string => JSON.stringify(request?.messages ?? [])
+
+  test('what a tool left is in the next turn\'s history, on the answer it belongs to', async () => {
+    const t = setup({ rounds: lookRounds, connector: noteTool() })
+    await t.service.start(input, t.emit, { answerId: 'a1' })
+    await wait(() => expect(t.messages.at(-1)?.type).toBe('done'))
+    t.thread.apply((th) => addMessage(th, { id: 'a1', from: 'ultron', text: 'You have lunch at noon.', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    t.thread.apply((th) => addMessage(th, { id: 'm2', from: 'me', text: 'move it to 1pm', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    await t.service.start({ ...input, id: 'q2', text: 'move it to 1pm' }, t.emit, { answerId: 'a2' })
+    await wait(() => expect(t.requests.length).toBeGreaterThanOrEqual(3))
+    expect(lastUserText(t.requests[2])).toContain('NOTE-e7')
+  })
+
+  test('a failed call leaves no note', async () => {
+    const t = setup({ rounds: lookRounds, connector: noteTool(false) })
+    await t.service.start(input, t.emit, { answerId: 'a1' })
+    await wait(() => expect(t.messages.at(-1)?.type).toBe('done'))
+    t.thread.apply((th) => addMessage(th, { id: 'a1', from: 'ultron', text: 'Sorry.', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    await t.service.start({ ...input, id: 'q2' }, t.emit, { answerId: 'a2' })
+    await wait(() => expect(t.requests.length).toBeGreaterThanOrEqual(3))
+    expect(lastUserText(t.requests[2])).not.toContain('NOTE-e7')
+  })
+
+  test('only the newest turns\' notes are kept, so memory stays bounded', async () => {
+    // every turn is a tool round (leaves a note) then an answer: two model rounds per turn
+    let counter = 0
+    const numbered: Connector = {
+      id: 'things',
+      name: 'Things',
+      tools: [{ name: 'look', description: 'look', kind: 'read', dataClass: 'personal', input: { type: 'object', properties: {} }, run: async () => ({ ok: true, text: 'listed', remember: `NOTE-${counter++}` }) }],
+    }
+    const rounds = Array.from({ length: 20 }, (_, i) => (i % 2 === 0 ? toolRound({ type: 'tool_use', id: `u${i}`, name: 'things_look', input: {} }) : finalRound('ok')))
+    const t = setup({ rounds, connector: numbered, maxNoteTurns: 2 })
+    for (let i = 0; i < 3; i += 1) {
+      t.messages.length = 0
+      await t.service.start({ ...input, id: `q${i}` }, t.emit, { answerId: `a${i}` })
+      await wait(() => expect(t.messages.at(-1)?.type).toBe('done'))
+      t.thread.apply((th) => addMessage(th, { id: `a${i}`, from: 'ultron', text: `answer ${i}`, at: Date.now(), chips: [], streaming: false }, Date.now()))
+    }
+    await t.service.start({ ...input, id: 'last' }, t.emit, { answerId: 'alast' })
+    await wait(() => expect(t.requests.length).toBeGreaterThan(6))
+    const seen = JSON.stringify(t.requests[6]?.messages ?? [])
+    expect(seen).toContain('NOTE-1')
+    expect(seen).toContain('NOTE-2')
+    expect(seen).not.toContain('NOTE-0')
+  })
+
+  test('notes are cleared when the day changes', async () => {
+    let now = new Date('2026-11-12T10:00:00')
+    const t = setup({ rounds: lookRounds, connector: noteTool(), clock: () => now })
+    await t.service.start(input, t.emit, { answerId: 'a1' })
+    await wait(() => expect(t.messages.at(-1)?.type).toBe('done'))
+    t.thread.apply((th) => addMessage(th, { id: 'a1', from: 'ultron', text: 'Lunch.', at: Date.now(), chips: [], streaming: false }, Date.now()))
+    now = new Date('2026-11-13T09:00:00')
+    await t.service.start({ ...input, id: 'q2' }, t.emit, { answerId: 'a2' })
+    await wait(() => expect(t.requests.length).toBeGreaterThanOrEqual(3))
+    expect(lastUserText(t.requests[2])).not.toContain('NOTE-e7')
+  })
+
+  test('the note is in no emitted message and no audit entry', async () => {
+    const t = setup({ rounds: lookRounds, connector: noteTool() })
+    await t.service.start(input, t.emit, { answerId: 'a1' })
+    await wait(() => expect(t.messages.at(-1)?.type).toBe('done'))
+    expect(JSON.stringify([t.messages, t.audit])).not.toContain('NOTE-e7')
   })
 })
