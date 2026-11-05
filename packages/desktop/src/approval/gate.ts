@@ -32,6 +32,8 @@ export interface ApprovalGate {
   hasPending(): boolean
   isWorking(): boolean
   currentProposal(): ActionProposal | undefined
+  /** Answers the open card with "Not now" if the user has not approved it yet. A card being carried out is left to finish. */
+  denyCurrent(): void
   /** The state currently on screen, for resending to a card that reloaded. */
   currentState(): ApprovalState | undefined
 }
@@ -119,6 +121,12 @@ export function createApprovalGate(deps: ApprovalGateDeps): ApprovalGate {
       if (current.state.phase === 'denied') {
         finish(current, 'denied', { ...auditBase(current.state), outcome: 'denied' })
       }
+    },
+
+    denyCurrent() {
+      const current = active
+      if (!current || isTerminal(current.state.phase) || !apply(current, { type: 'deny' })) return
+      finish(current, 'denied', { ...auditBase(current.state), outcome: 'denied' })
     },
 
     hasPending: () => active !== undefined && !isTerminal(active.state.phase),

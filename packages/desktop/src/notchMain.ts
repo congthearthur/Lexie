@@ -1,6 +1,8 @@
 import path from 'node:path'
 import { BrowserWindow, ipcMain, screen, systemPreferences } from 'electron'
 import { parseAskInput } from './ask/input'
+import { routeAsk } from './agent/route'
+import type { AgentService } from './agent/service'
 import type { AskService } from './ask/service'
 import { createThreadExposure } from './chat/exposure'
 import { streamIntoMessage } from './chat/streaming'
@@ -38,6 +40,8 @@ export interface NotchMainDeps {
     readonly openSettings: () => void
   }
   readonly ask: AskService
+  /** Typed requests without screen context go here when it exists (it has tools). */
+  readonly agent?: AgentService
   readonly newId: () => string
 }
 
@@ -181,7 +185,11 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     const at = Date.now()
     deps.thread.apply((t) => addMessage(t, { id: deps.newId(), from: 'me', text, at, chips: [], streaming: false }, at))
     deps.thread.apply((t) => addMessage(t, { id: answerId, from: 'ultron', text: '', at, chips: [], streaming: true }, at))
-    deps.ask
+    // one request at a time: a new message ends the one before it (and "Not now"s its open card)
+    deps.agent?.cancel()
+    deps.ask.cancel()
+    const run = routeAsk(parsed.value, deps.agent !== undefined) === 'agent' && deps.agent ? deps.agent : deps.ask
+    run
       .start(parsed.value, streamIntoMessage(deps.thread, answerId))
       .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
   }
@@ -212,7 +220,9 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     if (fromNotch(event)) deps.onWake()
   }
   const onCancel = (event: Electron.IpcMainEvent): void => {
-    if (fromNotch(event)) deps.ask.cancel()
+    if (!fromNotch(event)) return
+    deps.agent?.cancel()
+    deps.ask.cancel()
   }
   const onDisplays = (): void => {
     void refreshNotches().then((alive) => alive && controller.displaysChanged())

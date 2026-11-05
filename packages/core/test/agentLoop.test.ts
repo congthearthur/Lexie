@@ -324,4 +324,11 @@ describe('runAgentTurn', () => {
     expect(JSON.stringify(resultsIn(t.requests[1]))).not.toContain('10.0.0.1')
     expect(t.audits[0]).toMatchObject({ outcome: 'failed' })
   })
+
+  test('the effort setting is passed to every model round', async () => {
+    const f = fakeTools()
+    const t = setup([toolRound(call('u1', 'things_look', {})), finalRound('k')], [f.read], { effort: 'low' })
+    await runAgentTurn(t.deps)
+    expect(t.requests.map((r) => r.effort)).toEqual(['low', 'low'])
+  })
 })

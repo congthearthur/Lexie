@@ -125,4 +125,17 @@ describe('buildDayReply', () => {
     expect(JSON.stringify(errors)).not.toContain('someone')
     expect(errors).toHaveLength(1)
   })
+
+  test('a request answered through two rounds shows one line and counts the full cost', () => {
+    const summary = summariseDay(
+      [
+        line({ type: 'ask', id: 'a', modelId: 'm', outcome: 'done', costUsd: 0.02 }, at(5, 10)),
+        line({ type: 'ask', id: 'b', modelId: 'm', outcome: 'done', purpose: 'tool', costUsd: 0.03 }, at(5, 10, 1)),
+        line({ type: 'tool', id: 'c', connector: 'reminders', tool: 'create', kind: 'write', outcome: 'approved', proposalId: 'p' }, at(5, 10, 2)),
+      ],
+      NOW,
+    )
+    expect(summary.entries.map((e) => e.text)).toEqual(['Answered a question'])
+    expect(summary.spentUsd).toBeCloseTo(0.05)
+  })
 })

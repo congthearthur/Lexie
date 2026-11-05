@@ -126,4 +126,25 @@ describe('formatAuditLine', () => {
     })
     expect(line).not.toMatch(/Marie|secret|Unanswered/)
   })
+
+  test('a tool call line keeps only connector, tool, kind, outcome and the proposal id', () => {
+    const entry = {
+      type: 'tool', id: 't1', connector: 'reminders', tool: 'create', kind: 'write', outcome: 'approved', proposalId: 'p1',
+      title: 'Call Marie', args: { title: 'x' }, result: 'secret',
+    } as unknown as Parameters<typeof formatAuditLine>[0]
+    const parsed = JSON.parse(formatAuditLine(entry, now))
+    expect(parsed).toEqual({
+      ts: '2026-11-03T14:00:00.000Z', type: 'tool', id: 't1', connector: 'reminders', tool: 'create', kind: 'write', outcome: 'approved', proposalId: 'p1',
+    })
+  })
+
+  test('a tool line without a proposal id has none', () => {
+    const parsed = JSON.parse(formatAuditLine({ type: 'tool', id: 't2', connector: 'reminders', tool: 'list', kind: 'read', outcome: 'ran' }, now))
+    expect(parsed).not.toHaveProperty('proposalId')
+  })
+
+  test('a later round of a tool turn is marked as one', () => {
+    const parsed = JSON.parse(formatAuditLine({ type: 'ask', id: 'r2', modelId: 'm', outcome: 'done', purpose: 'tool', costUsd: 0.002 }, now))
+    expect(parsed).toMatchObject({ purpose: 'tool', costUsd: 0.002 })
+  })
 })

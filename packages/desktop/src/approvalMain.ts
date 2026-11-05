@@ -18,6 +18,8 @@ export interface ApprovalMain {
   /** The entry point connectors call before any gated action. */
   readonly requestApproval: (proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>) => Promise<GateResult>
   readonly hasPending: () => boolean
+  /** Denies the open card as "Not now" (Stop, or a new message). Nothing happens if none is open. */
+  readonly denyPending: () => void
   /** The approval on screen, if one is waiting or being worked on. */
   readonly state: () => ApprovalState | undefined
   /** An untrusted answer from the notch page. Invalid, stale or too-early events are ignored by the gate. */
@@ -63,6 +65,7 @@ export function registerApproval(deps: ApprovalMainDeps): ApprovalMain {
   return {
     requestApproval: gate.request,
     hasPending: gate.hasPending,
+    denyPending: gate.denyCurrent,
     state: gate.currentState,
     handleEvent: gate.handle,
     revise,

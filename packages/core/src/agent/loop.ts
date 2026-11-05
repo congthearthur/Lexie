@@ -4,6 +4,7 @@ import { ToolError, type GatedTool, type ImmediateTool, type ToolContext, type T
 import type {
   ChatMessage,
   ContentPart,
+  Effort,
   ModelProvider,
   ToolResultPart,
   ToolUsePart,
@@ -48,6 +49,7 @@ export interface AgentTurnDeps {
   readonly registry: ConnectorRegistry
   readonly ctx: ToolContext
   readonly maxTokens: number
+  readonly effort?: Effort
   requestApproval(
     proposal: ActionProposal,
     execute: (approved: ActionProposal) => Promise<void>,
@@ -184,6 +186,7 @@ async function streamRound(deps: AgentTurnDeps, messages: readonly ChatMessage[]
     system: deps.system,
     messages,
     maxTokens: deps.maxTokens,
+    ...(deps.effort === undefined ? {} : { effort: deps.effort }),
     tools: deps.registry.definitions(),
     signal: deps.signal,
   })

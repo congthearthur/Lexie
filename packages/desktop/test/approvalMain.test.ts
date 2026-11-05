@@ -111,4 +111,30 @@ describe('registerApproval', () => {
     expect(await approvals.revise({ id: 'p1', message: 'x', tone: 'warmer' })).toEqual({ ok: false, reason: 'This draft is no longer open.' })
     expect(await approvals.revise('nonsense')).toEqual({ ok: false, reason: 'Payload must be an object' })
   })
+
+  test('denyPending answers the open card with not now and records the denial', async () => {
+    const { approvals, audit, states } = setup()
+    const run = vi.fn(async () => {})
+    const result = approvals.requestApproval(createSampleProposal('p1'), run)
+    approvals.denyPending()
+    await expect(result).resolves.toBe('denied')
+    expect(run).not.toHaveBeenCalled()
+    expect(states.at(-1)).toMatchObject({ phase: 'denied' })
+    expect(audit).toEqual([{ type: 'approval', id: 'p1', kind: 'send', outcome: 'denied' }])
+  })
+
+  test('denyPending does nothing when nothing is open, and cannot stop a card already being carried out', async () => {
+    const { approvals, audit } = setup()
+    approvals.denyPending()
+    expect(audit).toEqual([])
+    let release: () => void = () => {}
+    const run = vi.fn(() => new Promise<void>((resolve) => { release = resolve }))
+    const result = approvals.requestApproval(createSampleProposal('p2'), run)
+    vi.advanceTimersByTime(APPROVE_ARM_MS + 10)
+    approvals.handleEvent({ id: 'p2', event: { type: 'approve', version: 1 } })
+    approvals.denyPending()
+    release()
+    await expect(result).resolves.toBe('done')
+    expect(run).toHaveBeenCalledOnce()
+  })
 })
