@@ -180,7 +180,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false },
     env: process.env,
     now: () => new Date(),
   })

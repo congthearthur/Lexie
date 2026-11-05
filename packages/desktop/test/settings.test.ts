@@ -15,6 +15,7 @@ const defaults: Settings = {
   screenExclusions: [],
   awarenessChoice: 'unset',
   awarenessNoticeSeen: false,
+  calendarSuggestions: false,
 }
 
 describe('validateHotkey', () => {
@@ -56,6 +57,7 @@ describe('parseSettings', () => {
       screenExclusions: [],
       awarenessChoice: 'unset',
       awarenessNoticeSeen: false,
+      calendarSuggestions: false,
     })
   })
 
@@ -213,5 +215,25 @@ describe('awarenessNoticeSeen', () => {
     expect(result.ok && [result.value.awarenessChoice, result.value.awarenessNoticeSeen]).toEqual(['unset', true])
     const pending = applySettingsPatch(defaults, { monthlyCapUsd: 3 })
     expect(pending.ok && [pending.value.awarenessChoice, pending.value.awarenessNoticeSeen]).toEqual(['unset', false])
+  })
+})
+
+describe('calendarSuggestions', () => {
+  test('is off by default: older files without the field load as off, and bad values are ignored', () => {
+    expect(parseSettings({ hotkey: defaults.hotkey }, defaults).calendarSuggestions).toBe(false)
+    expect(parseSettings({ calendarSuggestions: 'yes' }, defaults).calendarSuggestions).toBe(false)
+    expect(parseSettings({ calendarSuggestions: true }, defaults).calendarSuggestions).toBe(true)
+  })
+
+  test('is saved when patched, and refused when it is not a yes or no', () => {
+    const turnedOn = applySettingsPatch(defaults, { calendarSuggestions: true })
+    expect(turnedOn.ok && turnedOn.value.calendarSuggestions).toBe(true)
+    expect(applySettingsPatch(defaults, { calendarSuggestions: 'yes' as unknown as boolean }).ok).toBe(false)
+  })
+
+  test('saving other settings leaves the switch as it was', () => {
+    const on = { ...defaults, calendarSuggestions: true }
+    const next = applySettingsPatch(on, { monthlyCapUsd: 20 })
+    expect(next.ok && next.value.calendarSuggestions).toBe(true)
   })
 })

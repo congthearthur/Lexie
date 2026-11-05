@@ -4,7 +4,7 @@ import { addMessage, createThreadStore } from '../src/chat/thread'
 import { applySettingsPatch, type Settings } from '../src/store/settings'
 
 const NOW = new Date(2026, 10, 5, 9, 0).getTime()
-const base: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false }
+const base: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false }
 
 function setup(initial: Partial<Settings> = {}, options: { saveFails?: boolean } = {}) {
   let settings: Settings = { ...base, ...initial }

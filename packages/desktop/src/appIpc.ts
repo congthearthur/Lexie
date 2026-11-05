@@ -54,7 +54,7 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
@@ -64,6 +64,7 @@ function pickSettingsPatch(payload: unknown): Partial<Settings> {
     ...(awarenessChoice === 'on' || awarenessChoice === 'off' || awarenessChoice === 'unset'
       ? { awarenessChoice }
       : {}),
+    ...(typeof calendarSuggestions === 'boolean' ? { calendarSuggestions } : {}),
   }
 }
 

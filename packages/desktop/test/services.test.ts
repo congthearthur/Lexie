@@ -28,7 +28,7 @@ function setup(env: Record<string, string | undefined> = {}, enc: Encryptor = en
     settingsIo: files.settings,
     spendIo: files.spend,
     appendAudit: (line) => audit.push(line),
-    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false },
+    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false },
     env,
     now: () => new Date('2026-11-03T14:00:00Z'),
   })
@@ -43,6 +43,7 @@ describe('settings', () => {
       screenExclusions: [],
       awarenessChoice: 'unset',
       awarenessNoticeSeen: false,
+      calendarSuggestions: false,
     })
   })
 
@@ -50,7 +51,7 @@ describe('settings', () => {
     const { services, files } = setup()
     expect(services.updateSettings({ monthlyCapUsd: 25 })).toEqual({
       ok: true,
-      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false },
+      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false },
     })
     expect(services.getSettings().monthlyCapUsd).toBe(25)
     expect(files.settings.content).toContain('25')
