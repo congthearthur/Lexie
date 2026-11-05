@@ -1,7 +1,8 @@
 import type { ApprovalEvent } from '@ultron/core'
 import type { ThreadMessage } from '../chat/thread'
 import type { NotchBridge } from '../ipc'
-import { buildEditForm } from './approvalForm'
+import { buildEditForm, PAST_NOTE } from './approvalForm'
+import { describeLocalValue, isPastLocalValue } from './when'
 
 const PICK_SOMETHING = 'Pick a tone or tell Ultron what to change.'
 
@@ -45,7 +46,13 @@ export function mountApprovalCard(message: ThreadMessage, bridge: NotchBridge, c
 
   if (card.mode === 'review') {
     const draft = node('dl', 'ac-draft')
-    for (const field of card.fields) draft.append(node('dt', '', field.label), node('dd', '', field.value))
+    for (const field of card.fields) {
+      // a date reads as words with its weekday; a past time carries a note beside it
+      const isDate = field.editable === 'datetime'
+      const value = node('dd', '', isDate ? describeLocalValue(field.value) : field.value)
+      if (isDate && isPastLocalValue(field.value, new Date())) value.append(' ', node('span', 'ac-past', PAST_NOTE))
+      draft.append(node('dt', '', field.label), value)
+    }
     box.append(draft)
   }
 
@@ -64,12 +71,13 @@ export function mountApprovalCard(message: ThreadMessage, bridge: NotchBridge, c
   box.append(error)
 
   async function revise(): Promise<void> {
-    if (!form?.messageControl) return
+    if (!form?.messageControl || !form.reviseButton) return
     const tone = form.selectedTone()
     const instruction = form.instruction()
     if (tone === undefined && instruction === '') return showError(PICK_SOMETHING)
     const requested = form
-    requested.reviseButton.disabled = true
+    const reviseButton = form.reviseButton
+    reviseButton.disabled = true
     showError(undefined)
     const reply = await bridge.revise({
       id: card!.proposalId,
@@ -77,7 +85,7 @@ export function mountApprovalCard(message: ThreadMessage, bridge: NotchBridge, c
       ...(instruction === '' ? {} : { instruction }),
       ...(tone === undefined ? {} : { tone }),
     })
-    requested.reviseButton.disabled = false
+    reviseButton.disabled = false
     if (!item.isConnected) return // the card was replaced while the model worked
     if (reply.ok && requested.messageControl) requested.messageControl.value = reply.text
     else if (!reply.ok) showError(reply.reason)

@@ -1237,3 +1237,86 @@ test('asleep: the browser click count alone does not wake him below three', asyn
   expect((await calls(page)).wakes).toBe(0)
   expect((await calls(page)).click).toBe(1)
 })
+
+// ---------- reminder cards: date and list controls ----------
+
+const REMINDER_FIELDS = [
+  { key: 'title', label: 'Reminder', value: 'Call Marie', editable: 'text' },
+  { key: 'due', label: 'When', value: '2026-11-13T09:00', editable: 'datetime' },
+  { key: 'list', label: 'List', value: 'Reminders', editable: 'list', options: ['Reminders', 'Work'] },
+]
+const REMINDER = { title: 'Add this reminder?', primaryLabel: 'Add it', mood: 'asking', eyebrow: 'Ultron asks', fields: REMINDER_FIELDS }
+const REMINDER_EDIT = { ...REMINDER, phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false }
+
+test('reminder card: review shows the title, the date in words, the list and the three buttons', async ({ page }) => {
+  await openWithApproval(page, REMINDER)
+  const item = page.locator('[data-id="ap1"]')
+  await expect(item.locator('.ac-draft dt')).toHaveText(['Reminder', 'When', 'List'])
+  await expect(item.locator('.ac-draft dd')).toHaveText(['Call Marie', 'Fri 13 Nov, 9:00', 'Reminders'])
+  await expect(item.locator('.ac-primary')).toHaveText('Add it')
+  await expect(item.locator('.ac-edit')).toBeVisible()
+  await expect(item.locator('.ac-secondary')).toHaveText('Not now')
+  await expect(item.locator('.ac-past')).toHaveCount(0)
+  await item.screenshot({ path: path.join(shotDir, 'reminder-review.png') })
+})
+
+test('reminder card: a date in the past carries a visible note', async ({ page }) => {
+  const past = REMINDER_FIELDS.map((f) => (f.key === 'due' ? { ...f, value: '1969-12-31T09:00' } : f))
+  await openWithApproval(page, { ...REMINDER, fields: past })
+  await expect(page.locator('[data-id="ap1"] .ac-past')).toContainText('in the past')
+})
+
+test('reminder card: a card with no date says so', async ({ page }) => {
+  const none = REMINDER_FIELDS.map((f) => (f.key === 'due' ? { ...f, value: '' } : f))
+  await openWithApproval(page, { ...REMINDER, fields: none })
+  await expect(page.locator('[data-id="ap1"] .ac-draft dd').nth(1)).toHaveText('No date')
+})
+
+test('reminder card: edit has a date-time picker and a list choice, and Review reports exactly the new strings', async ({ page }) => {
+  await openWithApproval(page, REMINDER_EDIT)
+  const item = page.locator('[data-id="ap1"]')
+  const due = item.locator('input[data-key="due"]')
+  await expect(due).toHaveAttribute('type', 'datetime-local')
+  await expect(due).toHaveValue('2026-11-13T09:00')
+  const list = item.locator('select[data-key="list"]')
+  await expect(list.locator('option')).toHaveText(['Reminders', 'Work'])
+  await expect(list).toHaveValue('Reminders')
+  await due.fill('2026-11-14T10:30')
+  await list.selectOption('Work')
+  await expect(item.locator('.ac-when')).toHaveText(/Sat 14 Nov, 10:30/)
+  await item.locator('.ac-primary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'applyEdits', values: { title: 'Call Marie', due: '2026-11-14T10:30', list: 'Work' } }])
+  await item.screenshot({ path: path.join(shotDir, 'reminder-edit.png') })
+})
+
+test('reminder card: the live words follow the picker and flag a past time', async ({ page }) => {
+  await openWithApproval(page, REMINDER_EDIT)
+  const item = page.locator('[data-id="ap1"]')
+  await item.locator('input[data-key="due"]').fill('1969-12-30T08:00')
+  await expect(item.locator('.ac-past')).toContainText('in the past')
+  await item.locator('input[data-key="due"]').fill('2026-11-14T10:30')
+  await expect(item.locator('.ac-past')).toBeHidden()
+})
+
+test('reminder card: no Revise row and no tone chips; a card with a multiline field still has them', async ({ page }) => {
+  await openWithApproval(page, REMINDER_EDIT)
+  await expect(page.locator('.ac-revise')).toHaveCount(0)
+  await expect(page.locator('.draft-chip')).toHaveCount(0)
+  await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
+  await expect(page.locator('.ac-revise')).toHaveCount(1)
+  await expect(page.locator('.draft-chip')).toHaveCount(4)
+})
+
+test('reminder card: title and notes are shown as text, never as HTML', async ({ page }) => {
+  const evil = [{ key: 'title', label: 'Reminder', value: '<img src=x onerror="window.__pwned=1">', editable: 'text' }, ...REMINDER_FIELDS.slice(1)]
+  await openWithApproval(page, { ...REMINDER, fields: evil })
+  await expect(page.locator('.ac-draft dd').first()).toHaveText('<img src=x onerror="window.__pwned=1">')
+  expect(await page.evaluate(() => document.querySelectorAll('.ac-draft img').length)).toBe(0)
+  expect(await page.evaluate(() => (window as unknown as { __pwned?: number }).__pwned)).toBeUndefined()
+})
+
+test('reminder card: Enter in the title field does not approve', async ({ page }) => {
+  await openWithApproval(page, REMINDER_EDIT)
+  await page.locator('input[data-key="title"]').press('Enter')
+  expect(await approvals(page)).toEqual([])
+})
