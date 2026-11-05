@@ -54,14 +54,18 @@ describe('the notch window grows and shrinks smoothly', () => {
     expect(frames.at(-1)).toEqual(panel)
   })
 
-  test('it starts quickly and slows down at the end', () => {
+  test('it eases in and out: gentle at the start, quicker in the middle, gentle at the end', () => {
     const { animator, frames, advance } = setup()
     animator.moveTo(rest)
     animator.moveTo(panel)
     advance(BOUNDS_ANIMATION_MS)
-    const grown = frames.map((f) => f.height - rest.height)
-    const firstHalf = grown[Math.floor(grown.length / 2)] ?? 0
-    expect(firstHalf).toBeGreaterThan((panel.height - rest.height) / 2)
+    const distance = panel.height - rest.height
+    const grown = frames.map((f) => (f.height - rest.height) / distance)
+    expect(grown[0]).toBeLessThan(0.02)
+    expect(grown[Math.floor(grown.length / 2)]).toBeGreaterThan(0.4)
+    expect(grown[Math.floor(grown.length / 2)]).toBeLessThan(0.6)
+    const lastStep = grown.at(-1)! - grown.at(-3)!
+    expect(lastStep).toBeLessThan(0.05)
   })
 
   test('a new target mid-way starts from where the window is now, never from the old target', () => {

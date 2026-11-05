@@ -1,9 +1,9 @@
 import type { Rect } from './layout'
 
 /** How long the window takes to grow into the panel or shrink back. */
-export const BOUNDS_ANIMATION_MS = 260
+export const BOUNDS_ANIMATION_MS = 450
 /** Shrinking back is quicker: it should feel like letting go, not like waiting. */
-export const BOUNDS_CLOSE_MS = 170
+export const BOUNDS_CLOSE_MS = 340
 /** One frame, about 60 per second. */
 export const BOUNDS_FRAME_MS = 16
 
@@ -21,7 +21,8 @@ export interface BoundsAnimator {
   stop(): void
 }
 
-const easeOutCubic = (t: number): number => 1 - (1 - t) ** 3
+/** Gentle at both ends, so neither opening nor closing starts or stops with a jolt. */
+const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
 const lerp = (a: number, b: number, t: number): number => Math.round(a + (b - a) * t)
 /** A move to another screen is a jump, never a slide across the desk. */
 const SAME_SCREEN_CENTRE_PX = 60
@@ -55,7 +56,7 @@ export function createBoundsAnimator(deps: BoundsAnimatorDeps): BoundsAnimator {
         place(to)
         return
       }
-      const k = easeOutCubic(t)
+      const k = easeInOutCubic(t)
       place({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), width: lerp(from.width, to.width, k), height: lerp(from.height, to.height, k) })
       timer = deps.setTimer(frame, BOUNDS_FRAME_MS)
     }

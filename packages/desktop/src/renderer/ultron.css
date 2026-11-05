@@ -337,7 +337,14 @@ body.notch {
 
 /* The window grows first; the panel's words arrive once there is room, so nothing is squeezed on the way. */
 body.notch #panel:not([hidden]) {
-  animation: panel-in 170ms ease-out 100ms both;
+  animation: panel-in 220ms ease-out 160ms both;
+}
+
+body.notch #panel.leaving {
+  animation: none;
+  opacity: 0;
+  transition: opacity 120ms ease-in;
+  pointer-events: none;
 }
 
 @keyframes panel-in {
@@ -356,6 +363,10 @@ body.notch #panel:not([hidden]) {
 
   body.notch #panel:not([hidden]) {
     animation: none;
+  }
+
+  body.notch #panel.leaving {
+    transition: none;
   }
 }
 
