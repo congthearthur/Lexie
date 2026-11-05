@@ -71,6 +71,15 @@ Reminders and Calendar do what the owner asks. The owner also wants Ultron to **
 - **Accepting uses the Reminders create path directly**, not the model: no tokens, no chance of a wrong date from a model.
 - **Dedupe by hashed event id**, not by title, so renaming an event does not make it new, and moving it does re-suggest (the date the suggestion rests on has changed).
 
+## More calls I made (from my own builder read; the fresh reader hit a usage limit, so this check is weaker, flag any you disagree with)
+
+1. **When a suggestion appears.** As soon as the watcher sees an event whose rule time is still in the future, the suggestion appears with that rule time already filled in as the reminder's due date (for example, an exam 10 days out: a halfway reminder and a day-before 18:00 heads-up). If the rule time has passed, there is no suggestion. When several are due at once they queue: one waits at a time, soonest event first, and the next appears when the first is answered or expires.
+2. **Which calendars.** Only calendars Ultron could write to; holidays, birthdays, subscribed and Siri-suggestion calendars are never read for this (otherwise every public holiday would get a nudge).
+3. **All-day events** get no suggestions, with no exceptions (an all-day "exam week" must not produce a pile).
+4. **A busy calendar.** One read returns at most 30 events, so the watcher reads the 30 days in 7-day slices and warns in the log-free way (nothing) if a slice is full; a student's full week of lectures must not push an exam out of view.
+5. **Pause and sleep.** The watcher follows the owner's Pause and the sleeping state of Ultron like the screen awareness does: nothing is read while paused or asleep.
+6. **After an event moved.** A moved event re-suggests (its date changed); a deleted or past event removes its suggestion at the next read, and a suggestion whose rule time has passed expires.
+
 ## Left to the builder
 
 How a calendar suggestion is shaped inside the shared store and the notch source, the keyword lists, the exact wording of each suggestion and "Why?", the timer and its interaction with sleep and pause, the file format and hashing, Settings layout, the order of tasks.
