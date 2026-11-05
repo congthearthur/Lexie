@@ -37,10 +37,13 @@ The main window is Settings only. The brief has no main-window design, so this i
 Size is relative (S, M, L), not a time promise.
 
 **Phase A: make him do something real (the approval gate finally earns its keep)**
-1. A connector framework: tool interface, scopes, "read and draft freely, write behind the gate", contract tests. (M)
-2. First local connectors through the Swift helper, in the owner's order: **Apple Reminders**, then **task automations** (standing "remind me when…" style tasks built on Reminders), then **Apple Calendar**. Suggestion → card showing exactly what will be added → Send it → done and audited. Local only, no accounts. (M each)
-3. **Start the Google OAuth app verification on Wed 11 Nov 2026** (a reminder is set in the owner's Reminders app for 09:00). It can take weeks and Gmail/Drive scopes need a security assessment (roadmap risk 2). It runs in parallel and blocks nothing. (S, but a long wait)
-4. **Gmail** (read, draft, and send behind the gate), then Google Calendar. (L)
+1. **The connector framework and Reminders you ask for.** The model learns to call tools; "remind me Friday at 9 to call Marie" becomes a card you confirm. Design: `2026-11-05-connector-framework-reminders-design.md`. (M)
+2. **Apple Calendar** the same way: "book lunch with Marie Tuesday at noon" gives a card with exactly what will be created. (M)
+3. **Smart reminders Ultron suggests himself.** The "halfway there" rule for far-off meetings needs no model call (a date check on your calendar). Post-interview "send a thank-you" starts from a calendar event. Each suggestion has a "Why?". (M)
+4. **Apple Mail (local).** Reads, drafts and sends (send behind the gate) through every account you added to the Mail app, so **Gmail and Outlook accounts come along without waiting for Google or Microsoft verification.** (L)
+5. **Start the Google OAuth app verification on Wed 11 Nov 2026** (a reminder is set in the owner's Reminders app for 09:00). It can take weeks and Gmail/Drive scopes need a security assessment (roadmap risk 2). It runs in parallel and blocks nothing. (S, but a long wait)
+6. **Automations (watchers):** inbox sorting with the light model tier, a summary of one sender's emails (the accountant), a weekly report drafted every Monday at 9. (L)
+7. **Direct Gmail and Outlook connectors** (OAuth), for background access when the Mail app is closed, and Google Calendar. (L)
 
 **Phase B: voice (the owner's priority; see section 4)**
 5. Voice shootout: listen to the candidate voices on this Mac before choosing. (S)
@@ -80,7 +83,7 @@ Figures come from web searches on 2026-11-05. Prices change and sources disagree
 
 1. **Order:** approved. Google verification starts in one week (reminder set for Wed 11 Nov 2026, 09:00).
 2. **Voice:** do the shootout first (a listening page with free local voices; paid voices only if the free ones are not good enough).
-3. **First real actions:** Reminders, then task automations, then Calendar, then Gmail.
+3. **First real actions:** Reminders, then Calendar, then smart reminders, then mail (local Apple Mail first, since the owner uses Apple Mail, Gmail and Outlook), then automations. (Revised 2026-11-05 after the owner described the automations.)
 4. **Clean-build rule, clarified by the owner:** we may look at other assistants for ideas, and having comparable (or better) features is fine. We build our **own** design, names, art, copy, layout, templates and code. `docs/feature-spec.md` stays reference-only: nothing is copied from it.
 5. **Still open:** the product name (trademark clearance for "Ultron" is a hard gate before any public branding).
 
