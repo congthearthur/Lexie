@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import {
   approvalMood,
   isTerminal,
+  isValidDatetimeValue,
   proposalMood,
   reduceApproval,
   startApproval,
@@ -179,5 +180,54 @@ describe('approvalMood and isTerminal', () => {
   test('done, failed and denied are terminal', () => {
     expect(['done', 'failed', 'denied'].every((p) => isTerminal(p as never))).toBe(true)
     expect(['proposed', 'editing', 'approved', 'working'].some((p) => isTerminal(p as never))).toBe(false)
+  })
+})
+
+describe('datetime and list fields', () => {
+  const when = proposal({
+    fields: [
+      { key: 'due', label: 'When', value: '2026-11-13T09:00', editable: 'datetime' },
+      { key: 'list', label: 'List', value: 'Reminders', editable: 'list', options: ['Reminders', 'Work'] },
+      { key: 'title', label: 'Title', value: 'Call Marie', editable: 'text' },
+    ],
+  })
+  const edit = (values: Record<string, string>) =>
+    reduceApproval(stateIn('editing', when), { type: 'applyEdits', values })
+
+  test('a valid datetime edit changes the value, bumps the version and marks edited', () => {
+    const next = edit({ due: '2026-11-14T10:30' })
+    expect(next.proposal.fields[0]?.value).toBe('2026-11-14T10:30')
+    expect(next.proposal.version).toBe(2)
+    expect(next.edited).toBe(true)
+  })
+
+  test.each(['2026-02-30T09:00', '2026-11-13 09:00', '', '2026-11-13T25:00', '2026-11-13T09:60', 'tomorrow'])(
+    'a datetime edit to %j is ignored',
+    (bad) => {
+      const next = edit({ due: bad })
+      expect(next.proposal.fields).toBe(when.fields)
+      expect(next.proposal.version).toBe(1)
+      expect(next.edited).toBe(false)
+      expect(next.phase).toBe('proposed')
+    },
+  )
+
+  test('a list edit to one of the options is applied, to anything else ignored', () => {
+    expect(edit({ list: 'Work' }).proposal.fields[1]?.value).toBe('Work')
+    const bad = edit({ list: 'Secret' })
+    expect(bad.proposal.fields).toBe(when.fields)
+    expect(bad.edited).toBe(false)
+  })
+
+  test('a valid edit still applies when another edit in the same batch is invalid', () => {
+    const next = edit({ due: 'nonsense', title: 'Call Marie today' })
+    expect(next.proposal.fields[0]?.value).toBe('2026-11-13T09:00')
+    expect(next.proposal.fields[2]?.value).toBe('Call Marie today')
+  })
+
+  test('isValidDatetimeValue accepts real local times only', () => {
+    expect(isValidDatetimeValue('2028-02-29T23:59')).toBe(true)
+    expect(isValidDatetimeValue('2027-02-29T09:00')).toBe(false)
+    expect(isValidDatetimeValue('2026-11-13T09:00:00')).toBe(false)
   })
 })

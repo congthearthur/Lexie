@@ -10,6 +10,7 @@ const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: str
   { kind: 'screen', label: 'Screen recording', why: 'Lets Ultron see your screen when you ask about it.' },
   { kind: 'microphone', label: 'Microphone', why: 'For voice and dictation.' },
   { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
+  { kind: 'reminders', label: 'Reminders', why: 'To add and read reminders when you ask.' },
 ]
 
 const STATUS_TEXT: Readonly<Record<PermissionStatus, string>> = {

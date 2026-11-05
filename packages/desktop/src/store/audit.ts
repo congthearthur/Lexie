@@ -11,8 +11,8 @@ export interface AskAuditEntry {
   readonly usedScreen?: boolean
   /** Whether the screen went to the model as read text or as a picture. */
   readonly screenSource?: 'text' | 'image'
-  /** Set when the model call only rewrote a draft (Revise), so "what I did today" does not call it a question. */
-  readonly purpose?: 'revise'
+  /** Set when the model call only rewrote a draft (Revise) or was a later round of a tool request, so "what I did today" does not call it a question. */
+  readonly purpose?: 'revise' | 'tool'
 }
 
 export interface ApprovalAuditEntry {
@@ -32,7 +32,19 @@ export interface AwarenessAuditEntry {
   readonly costUsd?: number
 }
 
-export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry
+/** One tool call: which tool, what kind of action, how it ended. Never the arguments or the result. */
+export interface ToolAuditEntry {
+  readonly type: 'tool'
+  readonly id: string
+  readonly connector: string
+  readonly tool: string
+  readonly kind: ActionKind
+  readonly outcome: 'ran' | 'approved' | 'denied' | 'failed' | 'refused'
+  /** The id of the approval line for the same call. */
+  readonly proposalId?: string
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry
 
 function approvalRecord(entry: ApprovalAuditEntry) {
   return {
@@ -52,6 +64,18 @@ function awarenessRecord(entry: AwarenessAuditEntry) {
     outcome: entry.outcome,
     ...(entry.kind === undefined ? {} : { kind: entry.kind }),
     ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
+  }
+}
+
+function toolRecord(entry: ToolAuditEntry) {
+  return {
+    type: entry.type,
+    id: entry.id,
+    connector: entry.connector,
+    tool: entry.tool,
+    kind: entry.kind,
+    outcome: entry.outcome,
+    ...(entry.proposalId === undefined ? {} : { proposalId: entry.proposalId }),
   }
 }
 
@@ -79,6 +103,8 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
       ? approvalRecord(entry)
       : entry.type === 'awareness'
         ? awarenessRecord(entry)
-        : askRecord(entry)
+        : entry.type === 'tool'
+          ? toolRecord(entry)
+          : askRecord(entry)
   return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }

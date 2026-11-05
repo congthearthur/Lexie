@@ -311,3 +311,102 @@ describe('createClaudeProvider', () => {
     })
   })
 })
+
+
+describe('tool use', () => {
+  const tools = [
+    {
+      name: 'reminders_create',
+      description: 'Add a reminder',
+      inputSchema: { type: 'object' as const, properties: { title: { type: 'string' as const } }, required: ['title'] },
+    },
+  ]
+  const baseRequest: ModelRequest = { modelId: 'm', messages: [{ role: 'user', content: 'hi' }], maxTokens: 100 }
+  const run = async (client: ClaudeClientLike, request: ModelRequest): Promise<StreamEvent[]> => {
+    const out: StreamEvent[] = []
+    for await (const event of createClaudeProvider(client, { refusalFallback: false }).stream(request)) out.push(event)
+    return out
+  }
+
+  test('sends tools as name, description and input_schema, and omits them when there are none', async () => {
+    const withTools = fakeClient(fakeStream([], finalMessage()))
+    await run(withTools.client, { ...baseRequest, tools })
+    expect(withTools.calls[0]?.params.tools).toEqual([
+      { name: 'reminders_create', description: 'Add a reminder', input_schema: tools[0]!.inputSchema },
+    ])
+    const without = fakeClient(fakeStream([], finalMessage()))
+    await run(without.client, baseRequest)
+    expect(without.calls[0]?.params).not.toHaveProperty('tools')
+  })
+
+  test('maps tool_use and tool_result parts in messages', async () => {
+    const { client, calls } = fakeClient(fakeStream([], finalMessage()))
+    await run(client, {
+      ...baseRequest,
+      tools,
+      messages: [
+        { role: 'user', content: 'remind me' },
+        {
+          role: 'assistant',
+          content: [
+            { type: 'text', text: 'Sure.' },
+            { type: 'tool_use', id: 'tu_1', name: 'reminders_create', input: { title: 'Call Marie' } },
+          ],
+        },
+        { role: 'user', content: [{ type: 'tool_result', toolUseId: 'tu_1', content: 'Added', isError: false }] },
+        { role: 'user', content: [{ type: 'tool_result', toolUseId: 'tu_2', content: 'Denied', isError: true }] },
+      ],
+    })
+    const messages = calls[0]?.params.messages as { role: string; content: unknown }[]
+    expect(messages[1]?.content).toEqual([
+      { type: 'text', text: 'Sure.' },
+      { type: 'tool_use', id: 'tu_1', name: 'reminders_create', input: { title: 'Call Marie' } },
+    ])
+    expect(messages[2]?.content).toEqual([{ type: 'tool_result', tool_use_id: 'tu_1', content: 'Added' }])
+    expect(messages[3]?.content).toEqual([{ type: 'tool_result', tool_use_id: 'tu_2', content: 'Denied', is_error: true }])
+  })
+
+  test('emits one tool_use event per block, in order, after the text and before done with stopReason tool_use', async () => {
+    const { client } = fakeClient(
+      fakeStream([textDelta('On it.')], finalMessage({
+        stop_reason: 'tool_use',
+        content: [
+          { type: 'text', text: 'On it.' },
+          { type: 'tool_use', id: 'tu_1', name: 'reminders_create', input: { title: 'A' } },
+          { type: 'tool_use', id: 'tu_2', name: 'reminders_list', input: {} },
+        ],
+      })),
+    )
+    const events = await run(client, { ...baseRequest, tools })
+    expect(events.map((e) => e.type)).toEqual(['text', 'tool_use', 'tool_use', 'done'])
+    expect(events[1]).toEqual({ type: 'tool_use', id: 'tu_1', name: 'reminders_create', input: { title: 'A' } })
+    expect(events[2]).toMatchObject({ id: 'tu_2', name: 'reminders_list' })
+    expect(events[3]).toMatchObject({ type: 'done', stopReason: 'tool_use' })
+  })
+
+  test('a tool_use whose input is missing or not an object yields an empty object, and a malformed block is skipped', async () => {
+    const { client } = fakeClient(
+      fakeStream([], finalMessage({
+        stop_reason: 'tool_use',
+        content: [
+          { type: 'tool_use', id: 'a', name: 'x' },
+          { type: 'tool_use', id: 'b', name: 'y', input: 'nope' },
+          { type: 'tool_use', name: 'no_id', input: {} },
+          { type: 'tool_use', id: 'c', input: {} },
+        ],
+      })),
+    )
+    const events = await run(client, { ...baseRequest, tools })
+    expect(events.filter((e) => e.type === 'tool_use')).toEqual([
+      { type: 'tool_use', id: 'a', name: 'x', input: {} },
+      { type: 'tool_use', id: 'b', name: 'y', input: {} },
+    ])
+  })
+
+  test('a text-only answer has no tool events and keeps its stop reason', async () => {
+    const { client } = fakeClient(fakeStream([textDelta('Hello')], finalMessage()))
+    const events = await run(client, { ...baseRequest, tools })
+    expect(events.map((e) => e.type)).toEqual(['text', 'done'])
+    expect(events[1]).toMatchObject({ stopReason: 'end_turn' })
+  })
+})

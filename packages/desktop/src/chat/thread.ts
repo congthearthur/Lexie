@@ -24,6 +24,8 @@ export interface ThreadMessage {
   /** An approval request shown as a card; such a message has no text. */
   readonly approval?: ApprovalCard
   readonly streaming: boolean
+  /** Came from reading the screen (a suggestion's reason, an answer about the screen). Never sent to a turn that has tools. */
+  readonly fromScreen?: boolean
 }
 
 export interface Thread {

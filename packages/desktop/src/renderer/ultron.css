@@ -990,6 +990,7 @@ body.notch .draft-field {
 }
 
 body.notch .draft-field input,
+body.notch .draft-field select,
 body.notch .draft-field textarea,
 body.notch .ac-revise input {
   padding: 6px 9px;
@@ -1007,10 +1008,35 @@ body.notch .draft-field textarea {
 }
 
 body.notch .draft-field input:focus,
+body.notch .draft-field select:focus,
 body.notch .draft-field textarea:focus,
 body.notch .ac-revise input:focus {
   border-color: #6a6a6e;
   outline: none;
+}
+
+body.notch .draft-field input[type='datetime-local'],
+body.notch .draft-field select {
+  color-scheme: dark;
+}
+
+body.notch .ac-when-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 11.5px;
+}
+
+body.notch .ac-when {
+  color: #d6d6d8;
+}
+
+body.notch .ac-past {
+  color: #ffb36b;
+}
+
+body.notch .ac-past[hidden] {
+  display: none;
 }
 
 body.notch .draft-chips,

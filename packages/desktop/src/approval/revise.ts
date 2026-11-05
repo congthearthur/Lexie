@@ -80,6 +80,7 @@ export async function reviseMessage(deps: ReviseDeps, input: ReviseInput): Promi
         text += event.text
         continue
       }
+      if (event.type === 'tool_use') continue // no tools are offered here
       const costUsd = deps.pricing === undefined ? undefined : computeCostUsd(event.usage, deps.pricing)
       const withCost = costUsd === undefined ? {} : { costUsd }
       if (event.stopReason === 'refusal') {

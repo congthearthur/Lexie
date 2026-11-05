@@ -248,4 +248,37 @@ describe('queueing and validation', () => {
     await result
     expect(Object.keys(records[0] ?? {}).sort()).toEqual(['id', 'kind', 'outcome', 'result', 'type'])
   })
+
+  test('a request whose turn is already over is denied and never shown', async () => {
+    const { gate, states } = setup()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(gate.request(proposal('late'), async () => {}, controller.signal)).resolves.toBe('denied')
+    expect(states).toEqual([])
+    expect(gate.hasPending()).toBe(false)
+  })
+
+  test('a queued request whose turn ends while it waits is dropped: it is denied and never shown', async () => {
+    const { gate, states, send } = setup()
+    const first = gate.request(proposal('p1'), async () => {})
+    const controller = new AbortController()
+    const run = vi.fn(async () => {})
+    const second = gate.request(proposal('p2'), run, controller.signal)
+    controller.abort()
+    await expect(second).resolves.toBe('denied')
+    send('p1', { type: 'deny' })
+    await first
+    expect(states.map((s) => s.proposal.id)).not.toContain('p2')
+    expect(run).not.toHaveBeenCalled()
+    expect(gate.hasPending()).toBe(false)
+  })
+
+  test('a queued request that is still wanted is shown when its turn comes', async () => {
+    const { gate, states, send } = setup()
+    const first = gate.request(proposal('p1'), async () => {})
+    void gate.request(proposal('p2'), async () => {}, new AbortController().signal)
+    send('p1', { type: 'deny' })
+    await first
+    expect(states.map((s) => s.proposal.id)).toContain('p2')
+  })
 })

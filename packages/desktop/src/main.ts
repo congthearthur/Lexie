@@ -1,6 +1,6 @@
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
-import { createClaudeProvider, fromSdkClient } from '@ultron/core'
+import { createClaudeProvider, createRegistry, fromSdkClient } from '@ultron/core'
 import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
@@ -20,6 +20,9 @@ import { buildDayReply } from './chat/daySummary'
 import { createThreadStore } from './chat/thread'
 import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
+import { createRemindersClient } from './connectors/reminders/client'
+import { createRemindersConnector } from './connectors/reminders/connector'
+import { createAgentService, type AgentService } from './agent/service'
 import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
 import { CHANNELS } from './ipc'
@@ -44,6 +47,15 @@ const screenReader = createScreenReader(
   platform.id === 'macos' ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader')) : undefined,
 )
 
+// The first Reminders call can wait on the macOS permission prompt, so it gets a longer limit than screen reads.
+const REMINDERS_TIMEOUT_MS = 60_000
+const remindersClient = createRemindersClient(
+  platform.id === 'macos'
+    ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: REMINDERS_TIMEOUT_MS })
+    : undefined,
+)
+
+let agent: AgentService | undefined
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let services: Services | null = null
@@ -184,7 +196,7 @@ app.whenReady().then(async () => {
   const awarenessMain = registerAwareness({
     services: requireServices,
     reader: screenReader,
-    isBusy: () => askService.isBusy(),
+    isBusy: () => askService.isBusy() || (agent?.isBusy() ?? false),
     debug: !app.isPackaged,
   })
   awareness = awarenessMain
@@ -200,6 +212,19 @@ app.whenReady().then(async () => {
     getProvider: askService.provider,
   })
   approvalMain = approvals
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient)] : [])
+  if (agentRegistry.definitions().length > 0) {
+    agent = createAgentService({
+      services: requireServices,
+      provider: askService.provider,
+      registry: agentRegistry,
+      approvals,
+      thread,
+      now: () => new Date(),
+      timeZone: () => Intl.DateTimeFormat().resolvedOptions().timeZone,
+      newId: () => crypto.randomUUID(),
+    })
+  }
   {
     const suggestionChat = createSuggestionChat({
       thread,
@@ -278,6 +303,7 @@ app.whenReady().then(async () => {
         openSettings: openMainWindow,
       },
       ask: askService,
+      ...(agent === undefined ? {} : { agent }),
       newId: () => crypto.randomUUID(),
     })
   }
@@ -291,6 +317,10 @@ app.whenReady().then(async () => {
     },
     onSettingsChanged: awarenessMain.onSettingsChanged,
     getAwareness: awarenessMain.view,
+    readRemindersStatus: async () => {
+      const result = await remindersClient.status()
+      return result.ok ? result.status : 'unknown'
+    },
   })
 
   app.on('activate', () => {
@@ -305,6 +335,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   notch?.dispose()
   awareness?.dispose()
+  agent?.cancel()
   askService.cancel()
   globalShortcut.unregisterAll()
   tray?.destroy()

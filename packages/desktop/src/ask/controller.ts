@@ -48,6 +48,7 @@ export async function runAsk(options: RunAskOptions): Promise<void> {
         emit({ id, type: 'delta', text: event.text })
         continue
       }
+      if (event.type === 'tool_use') continue // no tools are offered here
       emit({
         id,
         type: 'done',

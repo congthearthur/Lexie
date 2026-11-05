@@ -98,6 +98,17 @@ if (process.platform === 'darwin') {
         'Vision',
         '-framework',
         'Carbon',
+        '-framework',
+        'EventKit',
+        // The usage description macOS shows in the Reminders prompt lives inside the binary itself.
+        '-Xlinker',
+        '-sectcreate',
+        '-Xlinker',
+        '__TEXT',
+        '-Xlinker',
+        '__info_plist',
+        '-Xlinker',
+        'native/macos/ultron-reader/Info.plist',
       ],
       { stdio: 'inherit' },
     )

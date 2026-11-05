@@ -39,7 +39,8 @@ function entryText(record: Record<string, unknown>): string | undefined {
       return record.outcome === 'suggested' && kind ? `Suggested ${kind}` : undefined
     }
     case 'ask':
-      if (record.purpose === 'revise') return undefined // rewriting a draft is not a question; its cost still counts
+      // rewriting a draft, or a later round of one request, is not a question of its own; its cost still counts
+      if (record.purpose === 'revise' || record.purpose === 'tool') return undefined
       if (record.outcome === 'done') return 'Answered a question'
       return record.outcome === 'blocked' ? 'Stopped by the spending cap' : undefined
     case 'approval':
