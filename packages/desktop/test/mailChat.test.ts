@@ -95,6 +95,32 @@ describe('email text is marked so it never meets a turn with tools as his own wo
   })
 })
 
+describe('midnight', () => {
+  test('an offer wiped by the new day is posted again while the email still waits', () => {
+    let clock = new Date(2026, 10, 5, 23, 59).getTime()
+    const thread = createThreadStore({ now: () => clock })
+    const store = createMailSuggestionStore()
+    const ledger = createMailLedger({ load: () => undefined, save: () => {}, now: () => clock, hash: (t) => t })
+    let ids = 0
+    const chat = createMailChat({
+      thread, store, ledger, now: () => clock, newId: () => `m${++ids}`, readToMe: async () => '',
+      reminder: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
+      junk: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
+      note: () => {}, request: async () => 'denied',
+    })
+    store.replaceAll([{ id: 's1', item: item(1), createdAt: 1 }])
+    chat.sync()
+    expect(thread.get().messages.filter((m) => m.chips.length > 0)).toHaveLength(1)
+    clock += 10 * 60_000 // 00:09 next day
+    thread.roll()
+    expect(thread.get().messages).toHaveLength(0)
+    chat.sync()
+    const again = thread.get().messages.filter((m) => m.chips.length > 0)
+    expect(again).toHaveLength(1)
+    expect(again[0]!.text).toContain('Priority from Marie 1')
+  })
+})
+
 describe('the chips', () => {
   test('Why? gives the reason once', async () => {
     const t = setup()
