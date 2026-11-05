@@ -44,7 +44,16 @@ export interface ToolAuditEntry {
   readonly proposalId?: string
 }
 
-export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry
+/** A reminder idea from the calendar: only the rule and the kind of event, never a title or a time. */
+export interface CalendarSuggestionAuditEntry {
+  readonly type: 'calsuggest'
+  readonly id: string
+  readonly rule: 'halfway' | 'day_before' | 'follow_up'
+  readonly kind: 'exam' | 'health' | 'interview' | 'travel' | 'deadline' | 'other'
+  readonly outcome: 'shown' | 'accepted' | 'not_now' | 'expired'
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry | CalendarSuggestionAuditEntry
 
 function approvalRecord(entry: ApprovalAuditEntry) {
   return {
@@ -79,6 +88,10 @@ function toolRecord(entry: ToolAuditEntry) {
   }
 }
 
+function calendarSuggestionRecord(entry: CalendarSuggestionAuditEntry) {
+  return { type: entry.type, id: entry.id, rule: entry.rule, kind: entry.kind, outcome: entry.outcome }
+}
+
 function askRecord(entry: AskAuditEntry) {
   return {
     type: entry.type,
@@ -105,6 +118,8 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
         ? awarenessRecord(entry)
         : entry.type === 'tool'
           ? toolRecord(entry)
-          : askRecord(entry)
+          : entry.type === 'calsuggest'
+            ? calendarSuggestionRecord(entry)
+            : askRecord(entry)
   return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }

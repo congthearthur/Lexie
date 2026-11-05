@@ -147,4 +147,9 @@ describe('formatAuditLine', () => {
     const parsed = JSON.parse(formatAuditLine({ type: 'ask', id: 'r2', modelId: 'm', outcome: 'done', purpose: 'tool', costUsd: 0.002 }, now))
     expect(parsed).toMatchObject({ purpose: 'tool', costUsd: 0.002 })
   })
+
+  test('a calendar suggestion line keeps only the rule, the kind of event and the outcome', () => {
+    const entry = { type: 'calsuggest', id: 'c1', rule: 'halfway', kind: 'exam', outcome: 'shown', title: 'Maths exam', due: '2026-11-10T09:00' } as unknown as Parameters<typeof formatAuditLine>[0]
+    expect(JSON.parse(formatAuditLine(entry, now))).toEqual({ ts: '2026-11-03T14:00:00.000Z', type: 'calsuggest', id: 'c1', rule: 'halfway', kind: 'exam', outcome: 'shown' })
+  })
 })

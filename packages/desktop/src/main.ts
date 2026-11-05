@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClaudeProvider, createRegistry, fromSdkClient } from '@ultron/core'
@@ -25,6 +26,11 @@ import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
 import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
+import { createCalendarChat } from './calendarWatch/chat'
+import { createLedger } from './calendarWatch/ledger'
+import { withCalendarSuggestions } from './calendarWatch/source'
+import { createCalendarSuggestionStore } from './calendarWatch/store'
+import { createWatcher, type Watcher } from './calendarWatch/watcher'
 import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
 import { CHANNELS } from './ipc'
@@ -64,6 +70,7 @@ const calendarClient = createCalendarClient(
 )
 
 let agent: AgentService | undefined
+let calendarWatcher: Watcher | undefined
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let services: Services | null = null
@@ -220,7 +227,8 @@ app.whenReady().then(async () => {
     getProvider: askService.provider,
   })
   approvalMain = approvals
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient), createCalendarConnector(calendarClient)] : [])
+  const remindersConnector = createRemindersConnector(remindersClient)
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient)] : [])
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,
@@ -233,6 +241,54 @@ app.whenReady().then(async () => {
       newId: () => crypto.randomUUID(),
     })
   }
+  // Calendar reminder suggestions: reads the calendar on a timer (only when the switch is on), applies local
+  // rules, and offers a reminder through the Reminders connector and the normal approval card. No model call.
+  const calendarSuggestions = createCalendarSuggestionStore()
+  const calendarLedgerIo = fsFileIo(path.join(app.getPath('userData'), 'calendar-suggestions.json'))
+  const calendarLedger = createLedger({
+    load: () => calendarLedgerIo.read() ?? undefined,
+    save: (text) => calendarLedgerIo.write(text),
+    now: () => Date.now(),
+    hash: (text) => createHash('sha256').update(text).digest('hex').slice(0, 24),
+  })
+  const createReminder = remindersConnector.tools.find((tool) => tool.name === 'create')
+  const reminderContext = () => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })
+  const calendarChat = createCalendarChat({
+    thread,
+    store: calendarSuggestions,
+    ledger: calendarLedger,
+    audit: (entry) => requireServices().recordAudit(entry),
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    reminder: {
+      propose: async (candidate) => {
+        if (!createReminder || !('propose' in createReminder)) throw new Error('no reminder tool')
+        return createReminder.propose({ title: candidate.reminderTitle, due: candidate.dueLocal }, reminderContext())
+      },
+      commit: async (approved) => {
+        if (!createReminder || !('commit' in createReminder)) return { ok: false, text: 'no reminder tool' }
+        return createReminder.commit(approved, reminderContext(), {})
+      },
+    },
+    request: (proposal, execute) => approvals.requestApproval(proposal, execute),
+  })
+  const isCalendarOn = (): boolean => platform.id === 'macos' && requireServices().getSettings().calendarSuggestions
+  calendarWatcher = createWatcher({
+    client: calendarClient,
+    ledger: calendarLedger,
+    store: calendarSuggestions,
+    isActive: () => isCalendarOn() && !awarenessMain.notchSource.paused(),
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    setTimer: (fn, ms) => setInterval(fn, ms),
+    clearTimer: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  })
+  calendarSuggestions.subscribe(calendarChat.sync)
+  const applyCalendarSetting = (): void => {
+    if (isCalendarOn()) calendarWatcher?.start()
+    else calendarWatcher?.stop()
+  }
+  applyCalendarSetting()
   {
     const suggestionChat = createSuggestionChat({
       thread,
@@ -270,13 +326,16 @@ app.whenReady().then(async () => {
       sync() {
         suggestionChat.sync()
         notice.sync()
+        calendarChat.sync()
       },
       chip: async (messageId, chip) => {
-        if (!notice.chip(messageId, chip)) await suggestionChat.chip(messageId, chip)
+        if (notice.chip(messageId, chip)) return
+        if (await calendarChat.chip(messageId, chip)) return
+        await suggestionChat.chip(messageId, chip)
       },
     }
     notch = registerNotch({
-      source: withApprovals(withNotice(awarenessMain.notchSource, notice), approvalSignals),
+      source: withApprovals(withNotice(withCalendarSuggestions(awarenessMain.notchSource, calendarSuggestions, isCalendarOn), notice), approvalSignals),
       onPanelOpened: notice.sync,
       onNoticeShown: notice.shown,
       onWake: () => {
@@ -323,7 +382,10 @@ app.whenReady().then(async () => {
     onKeyChanged: () => {
       askService.resetProvider()
     },
-    onSettingsChanged: awarenessMain.onSettingsChanged,
+    onSettingsChanged: (saved) => {
+      awarenessMain.onSettingsChanged(saved)
+      applyCalendarSetting()
+    },
     getAwareness: awarenessMain.view,
     readRemindersStatus: async () => {
       const result = await remindersClient.status()
@@ -347,6 +409,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   notch?.dispose()
   awareness?.dispose()
+  calendarWatcher?.stop()
   agent?.cancel()
   askService.cancel()
   globalShortcut.unregisterAll()

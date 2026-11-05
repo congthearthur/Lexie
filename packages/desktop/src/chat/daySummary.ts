@@ -45,6 +45,8 @@ function entryText(record: Record<string, unknown>): string | undefined {
       return record.outcome === 'blocked' ? 'Stopped by the spending cap' : undefined
     case 'approval':
       return approvalText(record)
+    case 'calsuggest':
+      return record.outcome === 'shown' ? 'Suggested a reminder' : undefined
     default:
       return undefined
   }
