@@ -72,7 +72,7 @@ const clean = (value: string, max: number): string =>
   trimAtWord(value.replace(CONTROL_CHARS, '').trim(), max)
 
 /** The first balanced `{...}` in the reply, tolerating fences and surrounding prose. */
-function firstJsonObject(raw: string): string | undefined {
+export function firstJsonObject(raw: string): string | undefined {
   const start = raw.indexOf('{')
   if (start < 0) return undefined
   let depth = 0
