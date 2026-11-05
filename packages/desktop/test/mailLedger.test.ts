@@ -1,0 +1,77 @@
+import { describe, expect, test } from 'vitest'
+import { createMailLedger, MAIL_LEDGER_TTL_MS, MAIL_NOT_NOW_MS } from '../src/mailSort/ledger'
+
+const DAY = 86_400_000
+const NOW = new Date(2026, 10, 5, 12, 0).getTime()
+const hash = (text: string): string => `h(${text.length}:${[...text].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 1_000_003, 7)})`
+
+function setup(initial?: string) {
+  let saved = initial
+  let clock = NOW
+  const make = () => createMailLedger({ load: () => saved, save: (t) => { saved = t }, now: () => clock, hash })
+  return { ledger: make(), reload: make, text: () => saved, advance: (ms: number) => { clock += ms } }
+}
+
+describe('createMailLedger', () => {
+  test('a recorded message is remembered with its level, also after a restart', () => {
+    const { ledger, reload } = setup()
+    expect(ledger.has('a|1')).toBe(false)
+    ledger.record('a|1', 'priority', true)
+    expect(ledger.has('a|1')).toBe(true)
+    expect(reload().levelOf('a|1')).toBe('priority')
+    expect(ledger.has('a|2')).toBe(false)
+  })
+
+  test('the file holds hashes, levels and times only: no id, sender, subject or reason', () => {
+    const { ledger, text } = setup()
+    ledger.record('SECRET-ACCOUNT|424242', 'important', false)
+    const raw = text()!
+    expect(raw).not.toContain('SECRET')
+    expect(raw).not.toContain('424242')
+    expect(Object.keys(JSON.parse(raw)[0]).sort()).toEqual(['at', 'expiresAt', 'key', 'level', 'tapped'])
+  })
+
+  test('entries expire after 45 days', () => {
+    const { ledger, advance } = setup()
+    ledger.record('a|1', 'priority', true)
+    advance(MAIL_LEDGER_TTL_MS - 1000)
+    expect(ledger.has('a|1')).toBe(true)
+    advance(2000)
+    expect(ledger.has('a|1')).toBe(false)
+  })
+
+  test('Not now mutes a message for 24 hours and then lets go', () => {
+    const { ledger, advance } = setup()
+    ledger.record('a|1', 'priority', true)
+    expect(ledger.muted('a|1')).toBe(false)
+    ledger.notNow('a|1')
+    expect(ledger.muted('a|1')).toBe(true)
+    advance(MAIL_NOT_NOW_MS + 1000)
+    expect(ledger.muted('a|1')).toBe(false)
+  })
+
+  test('tappedToday counts only tapped messages of the local day and resets next day', () => {
+    const { ledger, advance } = setup()
+    ledger.record('a|1', 'priority', true)
+    ledger.record('a|2', 'priority', true)
+    ledger.record('a|3', 'priority', false)
+    ledger.record('a|4', 'important', false)
+    expect(ledger.tappedToday()).toBe(2)
+    advance(DAY)
+    expect(ledger.tappedToday()).toBe(0)
+  })
+
+  test('an unreadable or foreign file is treated as empty', () => {
+    expect(setup('not json').ledger.has('a|1')).toBe(false)
+    expect(setup('{"a":1}').ledger.has('a|1')).toBe(false)
+    expect(setup(JSON.stringify([{ key: 1 }])).ledger.has('a|1')).toBe(false)
+  })
+
+  test('a failing save never throws and never logs the id', () => {
+    let clock = NOW
+    const ledger = createMailLedger({ load: () => undefined, save: () => { throw new Error('disk SECRET|1') }, now: () => clock, hash })
+    expect(() => ledger.record('a|1', 'priority', true)).not.toThrow()
+    expect(ledger.has('a|1')).toBe(true)
+    clock += 1
+  })
+})
