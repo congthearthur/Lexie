@@ -53,7 +53,16 @@ export interface CalendarSuggestionAuditEntry {
   readonly outcome: 'shown' | 'accepted' | 'not_now' | 'expired'
 }
 
-export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry | CalendarSuggestionAuditEntry
+/** Mail work that used the model: counts per level and the cost, never a sender, subject, body or reason. */
+export interface MailAuditEntry {
+  readonly type: 'mailsort'
+  readonly id: string
+  readonly outcome: 'sorted' | 'read' | 'draft' | 'error'
+  readonly counts?: { readonly priority: number; readonly important: number; readonly not_urgent: number; readonly spam: number; readonly failed: number }
+  readonly costUsd?: number
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry | CalendarSuggestionAuditEntry | MailAuditEntry
 
 function approvalRecord(entry: ApprovalAuditEntry) {
   return {
@@ -92,6 +101,17 @@ function calendarSuggestionRecord(entry: CalendarSuggestionAuditEntry) {
   return { type: entry.type, id: entry.id, rule: entry.rule, kind: entry.kind, outcome: entry.outcome }
 }
 
+function mailRecord(entry: MailAuditEntry) {
+  const { counts } = entry
+  return {
+    type: entry.type,
+    id: entry.id,
+    outcome: entry.outcome,
+    ...(counts === undefined ? {} : { counts: { priority: counts.priority, important: counts.important, not_urgent: counts.not_urgent, spam: counts.spam, failed: counts.failed } }),
+    ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
+  }
+}
+
 function askRecord(entry: AskAuditEntry) {
   return {
     type: entry.type,
@@ -120,6 +140,8 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
           ? toolRecord(entry)
           : entry.type === 'calsuggest'
             ? calendarSuggestionRecord(entry)
-            : askRecord(entry)
+            : entry.type === 'mailsort'
+              ? mailRecord(entry)
+              : askRecord(entry)
   return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }

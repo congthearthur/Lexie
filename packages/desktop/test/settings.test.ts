@@ -16,6 +16,9 @@ const defaults: Settings = {
   awarenessChoice: 'unset',
   awarenessNoticeSeen: false,
   calendarSuggestions: false,
+  mailSorting: false,
+  summaryTimes: ['08:00', '18:00'],
+  mailAccountsOff: [],
 }
 
 describe('validateHotkey', () => {
@@ -58,6 +61,9 @@ describe('parseSettings', () => {
       awarenessChoice: 'unset',
       awarenessNoticeSeen: false,
       calendarSuggestions: false,
+      mailSorting: false,
+      summaryTimes: ['08:00', '18:00'],
+      mailAccountsOff: [],
     })
   })
 
@@ -235,5 +241,41 @@ describe('calendarSuggestions', () => {
     const on = { ...defaults, calendarSuggestions: true }
     const next = applySettingsPatch(on, { monthlyCapUsd: 20 })
     expect(next.ok && next.value.calendarSuggestions).toBe(true)
+  })
+})
+
+describe('mail settings', () => {
+  test('sorting is off by default and the summaries are at 08:00 and 18:00; bad stored values fall back', () => {
+    const parsed = parseSettings({ hotkey: defaults.hotkey }, defaults)
+    expect([parsed.mailSorting, parsed.summaryTimes, parsed.mailAccountsOff]).toEqual([false, ['08:00', '18:00'], []])
+    const bad = parseSettings({ mailSorting: 'yes', summaryTimes: ['25:00'], mailAccountsOff: [1] }, defaults)
+    expect([bad.mailSorting, bad.summaryTimes, bad.mailAccountsOff]).toEqual([false, ['08:00', '18:00'], []])
+    expect(parseSettings({ mailSorting: true, summaryTimes: ['07:30'], mailAccountsOff: ['acc1'] }, defaults)).toMatchObject({ mailSorting: true, summaryTimes: ['07:30'], mailAccountsOff: ['acc1'] })
+  })
+
+  test('the switch must be a yes or no', () => {
+    const on = applySettingsPatch(defaults, { mailSorting: true })
+    expect(on.ok && on.value.mailSorting).toBe(true)
+    expect(applySettingsPatch(defaults, { mailSorting: 'yes' as unknown as boolean }).ok).toBe(false)
+  })
+
+  test('summary times are HH:mm, between one and four, with no repeats, and are kept in order', () => {
+    const ok = applySettingsPatch(defaults, { summaryTimes: ['18:30', '07:00'] })
+    expect(ok.ok && ok.value.summaryTimes).toEqual(['07:00', '18:30'])
+    for (const times of [[], ['8:00'], ['24:00'], ['08:60'], ['08:00', '08:00'], ['01:00', '02:00', '03:00', '04:00', '05:00']]) {
+      expect(applySettingsPatch(defaults, { summaryTimes: times }).ok).toBe(false)
+    }
+  })
+
+  test('accounts that are switched off are a short list of ids', () => {
+    expect(applySettingsPatch(defaults, { mailAccountsOff: ['acc1'] }).ok).toBe(true)
+    expect(applySettingsPatch(defaults, { mailAccountsOff: [7 as unknown as string] }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { mailAccountsOff: Array.from({ length: 51 }, (_, i) => `a${i}`) }).ok).toBe(false)
+  })
+
+  test('saving other settings leaves them as they were', () => {
+    const set = { ...defaults, mailSorting: true, summaryTimes: ['07:00'], mailAccountsOff: ['acc1'] }
+    const next = applySettingsPatch(set, { monthlyCapUsd: 20 })
+    expect(next.ok && [next.value.mailSorting, next.value.summaryTimes, next.value.mailAccountsOff]).toEqual([true, ['07:00'], ['acc1']])
   })
 })

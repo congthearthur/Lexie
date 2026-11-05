@@ -27,6 +27,7 @@ describe('permissionSettingsUrl', () => {
     expect(permissionSettingsUrl('accessibility')).toContain('Privacy_Accessibility')
     expect(permissionSettingsUrl('reminders')).toContain('Privacy_Reminders')
     expect(permissionSettingsUrl('calendar')).toContain('Privacy_Calendars')
+    expect(permissionSettingsUrl('mail')).toContain('Privacy_Automation')
   })
 })
 
@@ -37,6 +38,7 @@ describe('summarisePermissions', () => {
     accessibility: status,
     reminders: status,
     calendar: status,
+    mail: status,
   })
 
   test('lists nothing to fix when everything is granted', () => {
@@ -50,6 +52,7 @@ describe('summarisePermissions', () => {
       'accessibility',
       'reminders',
       'calendar',
+      'mail',
     ])
   })
 

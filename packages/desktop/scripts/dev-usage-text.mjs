@@ -10,12 +10,13 @@ import path from 'node:path'
 
 if (process.platform !== 'darwin') process.exit(0)
 
-const WORDING = 'Ultron reads and adds your reminders and calendar events only when you ask.'
+const WORDING = 'Ultron reads and adds your reminders, calendar events and mail only when you ask.'
 const KEYS = [
   'NSRemindersFullAccessUsageDescription',
   'NSRemindersUsageDescription',
   'NSCalendarsFullAccessUsageDescription',
   'NSCalendarsUsageDescription',
+  'NSAppleEventsUsageDescription',
 ]
 
 const electronBinary = createRequire(import.meta.url)('electron')

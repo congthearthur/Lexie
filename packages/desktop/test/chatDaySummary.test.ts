@@ -152,4 +152,16 @@ describe('buildDayReply', () => {
     expect(summary.entries.map((e) => e.text)).toEqual(['Suggested a reminder'])
     expect(summary.spentUsd).toBe(0)
   })
+
+  test('sorting mail shows as a count and its cost is spent; drafting adds only cost', () => {
+    const summary = summariseDay(
+      [
+        line({ type: 'mailsort', id: 'a', outcome: 'sorted', counts: { priority: 1, important: 2, not_urgent: 3, spam: 4, failed: 0 }, costUsd: 0.01 }, at(5, 9)),
+        line({ type: 'mailsort', id: 'b', outcome: 'draft', costUsd: 0.02 }, at(5, 10)),
+      ],
+      NOW,
+    )
+    expect(summary.entries.map((e) => e.text)).toEqual(['Sorted 10 emails'])
+    expect(summary.spentUsd).toBeCloseTo(0.03)
+  })
 })

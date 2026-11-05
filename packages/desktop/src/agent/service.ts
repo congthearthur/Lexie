@@ -41,6 +41,8 @@ export interface AgentService {
   start(input: AskInput, emit: (message: AskMessage) => void, options?: { readonly answerId?: string }): Promise<void>
   cancel(): void
   isBusy(): boolean
+  /** Gives the next turn a note about one of Ultron's chat messages (such as which email a chip was about). */
+  addNote(messageId: string, note: string): void
 }
 
 type AskEnd = Extract<AgentEvent, { type: 'end' }>['reason']
@@ -173,5 +175,10 @@ export function createAgentService(deps: AgentServiceDeps): AgentService {
       })
   }
 
-  return { start, cancel, isBusy: () => current !== null }
+  function addNote(messageId: string, note: string): void {
+    notes.set(messageId, note)
+    for (const oldest of [...notes.keys()].slice(0, Math.max(0, notes.size - maxNoteTurns))) notes.delete(oldest)
+  }
+
+  return { start, cancel, isBusy: () => current !== null, addNote }
 }

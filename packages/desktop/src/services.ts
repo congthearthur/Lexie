@@ -86,7 +86,7 @@ export function createServices(deps: ServiceDeps) {
       isOverMonthlyCap(readLedger(), currentMonth(), getSettings().monthlyCapUsd),
 
     recordAudit(entry: AuditEntry): void {
-      if ((entry.type === 'ask' || entry.type === 'awareness') && entry.costUsd !== undefined) {
+      if ((entry.type === 'ask' || entry.type === 'awareness' || entry.type === 'mailsort') && entry.costUsd !== undefined) {
         deps.spendIo.write(
           JSON.stringify(addSpend(readLedger(), currentMonth(), entry.costUsd)),
         )

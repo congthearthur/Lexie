@@ -14,7 +14,18 @@ export interface Settings {
   readonly awarenessNoticeSeen: boolean
   /** Whether Ultron may read the calendar in the background to suggest reminders. Off until the user turns it on. */
   readonly calendarSuggestions: boolean
+  /** Whether Ultron may read the inbox and sort it (the email text goes to the model). Off until the user turns it on. */
+  readonly mailSorting: boolean
+  /** When the mail summaries come, local `HH:mm`, in order. */
+  readonly summaryTimes: readonly string[]
+  /** Mail accounts (by id) that are switched off for sorting. */
+  readonly mailAccountsOff: readonly string[]
 }
+
+export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '18:00']
+export const MAX_SUMMARY_TIMES = 4
+export const MAX_MAIL_ACCOUNTS_OFF = 50
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export type Result<T> =
   | { readonly ok: true; readonly value: T }
@@ -109,6 +120,20 @@ function isStringList(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === 'string')
 }
 
+function checkSummaryTimes(raw: unknown): Result<readonly string[]> {
+  if (!isStringList(raw) || raw.length < 1 || raw.length > MAX_SUMMARY_TIMES || raw.some((time) => !TIME_PATTERN.test(time)) || new Set(raw).size !== raw.length) {
+    return { ok: false, reason: `Give between 1 and ${MAX_SUMMARY_TIMES} different times, like 08:00.` }
+  }
+  return { ok: true, value: [...raw].sort() }
+}
+
+function checkAccountsOff(raw: unknown): Result<readonly string[]> {
+  if (!isStringList(raw) || raw.length > MAX_MAIL_ACCOUNTS_OFF || raw.some((id) => id === '' || id.length > MAX_EXCLUSION_LENGTH * 2)) {
+    return { ok: false, reason: 'The list of switched-off mail accounts is not valid.' }
+  }
+  return { ok: true, value: [...raw] }
+}
+
 function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
   const rules = normaliseExclusions(raw)
   if (rules.length > MAX_SCREEN_EXCLUSIONS) {
@@ -123,7 +148,7 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff } = raw as Record<string, unknown>
   const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
@@ -133,6 +158,9 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     awarenessChoice: isAwarenessChoice(awarenessChoice) ? awarenessChoice : defaults.awarenessChoice,
     awarenessNoticeSeen: typeof awarenessNoticeSeen === 'boolean' ? awarenessNoticeSeen : defaults.awarenessNoticeSeen,
     calendarSuggestions: typeof calendarSuggestions === 'boolean' ? calendarSuggestions : defaults.calendarSuggestions,
+    mailSorting: typeof mailSorting === 'boolean' ? mailSorting : defaults.mailSorting,
+    summaryTimes: checkSummaryTimes(summaryTimes).ok ? [...(summaryTimes as string[])].sort() : defaults.summaryTimes,
+    mailAccountsOff: checkAccountsOff(mailAccountsOff).ok ? (mailAccountsOff as string[]) : defaults.mailAccountsOff,
   }
 }
 
@@ -156,5 +184,14 @@ export function applySettingsPatch(
   if (typeof awarenessNoticeSeen !== 'boolean') return { ok: false, reason: 'The notice flag must be yes or no.' }
   const calendarSuggestions = patch.calendarSuggestions ?? current.calendarSuggestions
   if (typeof calendarSuggestions !== 'boolean') return { ok: false, reason: 'The calendar switch must be on or off.' }
-  return { ok: true, value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions } }
+  const mailSorting = patch.mailSorting ?? current.mailSorting
+  if (typeof mailSorting !== 'boolean') return { ok: false, reason: 'The mail switch must be on or off.' }
+  const summaryTimes = checkSummaryTimes(patch.summaryTimes ?? current.summaryTimes)
+  if (!summaryTimes.ok) return summaryTimes
+  const mailAccountsOff = checkAccountsOff(patch.mailAccountsOff ?? current.mailAccountsOff)
+  if (!mailAccountsOff.ok) return mailAccountsOff
+  return {
+    ok: true,
+    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, mailAccountsOff: mailAccountsOff.value },
+  }
 }

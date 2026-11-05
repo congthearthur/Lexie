@@ -12,6 +12,7 @@ const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: str
   { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
   { kind: 'reminders', label: 'Reminders', why: 'To add and read reminders when you ask.' },
   { kind: 'calendar', label: 'Calendar', why: 'To read and add calendar events when you ask.' },
+  { kind: 'mail', label: 'Mail', why: 'To read your inbox and send the replies you approve. Mail must be open for macOS to ask.' },
 ]
 
 const STATUS_TEXT: Readonly<Record<PermissionStatus, string>> = {
@@ -38,6 +39,11 @@ const spendMeter = byId<HTMLMeterElement>('spend-meter')
 const exclusionsInput = byId<HTMLTextAreaElement>('exclusions-input')
 const awarenessToggle = byId<HTMLInputElement>('awareness-toggle')
 const calendarToggle = byId<HTMLInputElement>('calendar-suggestions-toggle')
+const mailToggle = byId<HTMLInputElement>('mail-sorting-toggle')
+const mailOptions = byId<HTMLDivElement>('mail-options')
+const summaryTime1 = byId<HTMLInputElement>('summary-time-1')
+const summaryTime2 = byId<HTMLInputElement>('summary-time-2')
+const mailAccountsList = byId<HTMLUListElement>('mail-accounts')
 const awarenessStatus = byId<HTMLParagraphElement>('awareness-status')
 const awarenessDebug = byId<HTMLDivElement>('awareness-debug')
 const awarenessDebugStats = byId<HTMLParagraphElement>('awareness-debug-stats')
@@ -92,6 +98,30 @@ function renderPermissions(state: AppState): void {
   )
 }
 
+function renderMail(state: AppState): void {
+  mailToggle.checked = state.settings.mailSorting
+  mailOptions.hidden = !state.settings.mailSorting
+  const [first = '08:00', second = '18:00'] = state.settings.summaryTimes
+  summaryTime1.value = first
+  summaryTime2.value = second
+  mailAccountsList.replaceChildren(
+    ...state.mailAccounts.map((account) => {
+      const item = document.createElement('li')
+      const label = document.createElement('label')
+      const box = document.createElement('input')
+      box.type = 'checkbox'
+      box.checked = !state.settings.mailAccountsOff.includes(account.id)
+      box.addEventListener('change', () => {
+        const off = box.checked ? state.settings.mailAccountsOff.filter((id) => id !== account.id) : [...state.settings.mailAccountsOff, account.id]
+        void perform(() => bridge.saveSettings({ mailAccountsOff: off }), box.checked ? `Ultron will sort ${account.name}.` : `Ultron will leave ${account.name} alone.`).then(() => bridge.getState().then(render))
+      })
+      label.append(box, ` ${account.name} (${account.address})`) // textContent only: names come from the Mail app
+      item.append(label)
+      return item
+    }),
+  )
+}
+
 function render(state: AppState): void {
   keyStatus.textContent = describeKey(state)
   hotkeyInput.value = state.settings.hotkey
@@ -107,6 +137,7 @@ function render(state: AppState): void {
   exclusionsInput.value = state.settings.screenExclusions.join('\n')
   awarenessToggle.checked = isAwarenessOn(state.settings)
   calendarToggle.checked = state.settings.calendarSuggestions
+  renderMail(state)
   void refreshAwareness()
   renderPermissions(state)
 }
@@ -206,6 +237,21 @@ calendarToggle.addEventListener('change', () => {
     on ? 'Ultron will look ahead in your calendar to suggest reminders.' : 'Ultron has stopped reading your calendar.',
   ).then(() => bridge.getState().then(render))
 })
+
+mailToggle.addEventListener('change', () => {
+  const on = mailToggle.checked
+  void perform(
+    () => bridge.saveSettings({ mailSorting: on }),
+    on ? 'Ultron will sort your email.' : 'Ultron has stopped reading your email.',
+  ).then(() => bridge.getState().then(render))
+})
+
+for (const input of [summaryTime1, summaryTime2]) {
+  input.addEventListener('change', () => {
+    if (input.value === '') return
+    void perform(() => bridge.saveSettings({ summaryTimes: [summaryTime1.value, summaryTime2.value] }), 'Summary times updated.').then(() => bridge.getState().then(render))
+  })
+}
 
 setInterval(() => {
   if (!document.hidden) void refreshAwareness()

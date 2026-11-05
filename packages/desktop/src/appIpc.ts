@@ -13,7 +13,7 @@ import type { Services } from './services'
 import { applySettingsPatch, type Settings } from './store/settings'
 import { monthKey } from './store/spend'
 
-const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar']
+const PERMISSION_KINDS: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar', 'mail']
 const HOTKEY_IN_USE = 'That shortcut is already used by another app. Try a different one.'
 
 export interface AppIpcDeps {
@@ -30,15 +30,20 @@ export interface AppIpcDeps {
   readonly readRemindersStatus: () => Promise<PermissionStatus>
   /** Asks the native helper whether Calendar access was granted. */
   readonly readCalendarStatus: () => Promise<PermissionStatus>
+  /** Asks the native helper whether Ultron may control Mail (unknown while Mail is not running). */
+  readonly readMailStatus: () => Promise<PermissionStatus>
+  /** The accounts in the Mail app; empty when Mail access is not granted. */
+  readonly readMailAccounts: () => Promise<AppState['mailAccounts']>
 }
 
 async function readPermissions(
   platformId: PlatformId,
   readRemindersStatus: () => Promise<PermissionStatus>,
   readCalendarStatus: () => Promise<PermissionStatus>,
+  readMailStatus: () => Promise<PermissionStatus>,
 ): Promise<PermissionSnapshot> {
   if (platformId !== 'macos') {
-    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown', calendar: 'unknown' }
+    return { screen: 'unknown', microphone: 'unknown', accessibility: 'unknown', reminders: 'unknown', calendar: 'unknown', mail: 'unknown' }
   }
   return {
     screen: mapMediaStatus(systemPreferences.getMediaAccessStatus('screen')),
@@ -46,6 +51,7 @@ async function readPermissions(
     accessibility: systemPreferences.isTrustedAccessibilityClient(false) ? 'granted' : 'denied',
     reminders: await readRemindersStatus(),
     calendar: await readCalendarStatus(),
+    mail: await readMailStatus(),
   }
 }
 
@@ -54,7 +60,7 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
@@ -65,6 +71,9 @@ function pickSettingsPatch(payload: unknown): Partial<Settings> {
       ? { awarenessChoice }
       : {}),
     ...(typeof calendarSuggestions === 'boolean' ? { calendarSuggestions } : {}),
+    ...(typeof mailSorting === 'boolean' ? { mailSorting } : {}),
+    ...(Array.isArray(summaryTimes) && summaryTimes.every((time) => typeof time === 'string') ? { summaryTimes: summaryTimes as string[] } : {}),
+    ...(Array.isArray(mailAccountsOff) && mailAccountsOff.every((id) => typeof id === 'string') ? { mailAccountsOff: mailAccountsOff as string[] } : {}),
   }
 }
 
@@ -78,7 +87,8 @@ export function registerAppIpc(deps: AppIpcDeps): void {
     secureStorageAvailable: services.secureStorageAvailable(),
     month: monthKey(new Date()),
     spentUsd: services.spentThisMonth(),
-    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus, deps.readCalendarStatus),
+    permissions: await readPermissions(deps.platformId, deps.readRemindersStatus, deps.readCalendarStatus, deps.readMailStatus),
+    mailAccounts: await deps.readMailAccounts(),
   })
 
   const guarded =

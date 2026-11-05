@@ -14,6 +14,7 @@ import Vision
 //   displays              lists each screen's id and its camera cutout (no permissions needed)
 //   reminders-status|lists|list|get|create|complete   Apple Reminders through EventKit (see runReminders)
 //   calendar-status|calendars|events|get|create|update|delete   Apple Calendar through EventKit (see runCalendar)
+//   mail-status|accounts|inbox|message|reply|junk   Apple Mail through its scripting interface (see runMail)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -570,6 +571,320 @@ func runCalendar(_ args: [String]) -> Never {
     }
 }
 
+// MARK: - Mail (Apple Mail through its scripting interface)
+
+let mailBundleId = "com.apple.mail"
+let mailInboxScanLimit = 200
+let mailSnippetChars = 160
+let mailLeadChars = 600
+let mailBodyChars = 6000
+let mailBodyFetchForSnippet = 600
+
+func mailIsRunning() -> Bool { !NSRunningApplication.runningApplications(withBundleIdentifier: mailBundleId).isEmpty }
+
+/// The answer for Mail only exists while Mail is running. `ask` shows the macOS prompt once when undetermined.
+func mailPermission(ask: Bool) -> String {
+    guard mailIsRunning() else { return "unknown" }
+    let target = NSAppleEventDescriptor(bundleIdentifier: mailBundleId)
+    guard let desc = target.aeDesc else { return "unknown" }
+    let code = AEDeterminePermissionToAutomateTarget(desc, AEEventClass(typeWildCard), AEEventID(typeWildCard), ask)
+    switch code {
+    case 0: return "granted"
+    case -1744: return "not-determined"
+    case -1743: return "denied"
+    default: return "unknown"
+    }
+}
+
+/// Asks once when undetermined (this is what shows the macOS prompt, and only while Mail is running); fails with "denied" otherwise.
+func ensureMailAccess() {
+    guard mailIsRunning() else { fail("not_running") }
+    if mailPermission(ask: true) != "granted" { fail("denied") }
+}
+
+/// Handlers take their values as parameters, so nothing from an email is ever pasted into script text.
+let mailScript = """
+on describe_message(m, bodyLimit)
+  tell application "Mail"
+    set acc to account of mailbox of m
+    set hdr to ""
+    try
+      set hdr to all headers of m
+    end try
+    set isBulk to (hdr contains "List-Unsubscribe") or (hdr contains "Precedence: bulk")
+    set txt to ""
+    try
+      set txt to content of m
+    end try
+    if (length of txt) > bodyLimit then set txt to text 1 thru bodyLimit of txt
+    set senderName to ""
+    set senderAddr to ""
+    try
+      set senderName to extract name from sender of m
+      set senderAddr to extract address from sender of m
+    end try
+    set rt to ""
+    try
+      set rt to extract address from (reply to of m)
+    end try
+    return {(id of m) as text, (id of acc) as text, (name of acc) as text, senderName, senderAddr, rt, subject of m, date received of m, (read status of m), (junk mail status of m), (was replied to of m), isBulk, txt}
+  end tell
+end describe_message
+
+on find_message(accId, msgId)
+  tell application "Mail"
+    set cands to (messages of inbox whose id is msgId)
+    repeat with m in cands
+      if (id of (account of (mailbox of m))) as text is accId then return m
+    end repeat
+  end tell
+  return missing value
+end find_message
+
+on accounts_list()
+  tell application "Mail"
+    set out to {}
+    repeat with i from 1 to (count of accounts)
+      set a to item i of accounts
+      set addr to ""
+      try
+        set addr to (item 1 of (email addresses of a)) as text
+      end try
+      if addr is "" then
+        try
+          set addr to (user name of a) as text
+        end try
+      end if
+      set end of out to {(id of a) as text, (name of a) as text, addr}
+    end repeat
+    return out
+  end tell
+end accounts_list
+
+on inbox_between(secsAgo, secsUntil, maxCount, accId, bodyLimit)
+  tell application "Mail"
+    set cutoff to (current date) - secsAgo
+    set upTo to (current date) - secsUntil
+    set found to (messages of inbox whose date received > cutoff and date received < upTo)
+    set out to {}
+    set n to 0
+    repeat with m in found
+      if accId is "" or ((id of (account of (mailbox of m))) as text) is accId then
+        set n to n + 1
+        if n > maxCount then exit repeat
+        set end of out to my describe_message(m, bodyLimit)
+      end if
+    end repeat
+    return out
+  end tell
+end inbox_between
+
+on message_detail(accId, msgId, bodyLimit)
+  set m to my find_message(accId, msgId)
+  if m is missing value then return {}
+  return my describe_message(m, bodyLimit)
+end message_detail
+
+on reply_to_message(accId, msgId, bodyText, expectedTo)
+  set m to my find_message(accId, msgId)
+  if m is missing value then return "not_found"
+  tell application "Mail"
+    set r to reply m opening window false
+    -- Mail picks the recipients and the sending account itself: nothing is sent unless they are what the card showed
+    set okToSend to false
+    try
+      set recips to to recipients of r
+      set fromAddr to extract address from sender of r
+      set acc to account of mailbox of m
+      set mine to (email addresses of acc) as list
+      set myUser to ""
+      try
+        set myUser to (user name of acc) as text
+      end try
+      if (count of recips) is 1 and (address of item 1 of recips) is expectedTo and (mine contains fromAddr or myUser is fromAddr) then set okToSend to true
+    end try
+    if not okToSend then
+      try
+        delete r
+      end try
+      return "mismatch"
+    end if
+    set content of r to bodyText & return & return & (content of r)
+    send r
+  end tell
+  return "sent"
+end reply_to_message
+
+on junk_message(accId, msgId)
+  set m to my find_message(accId, msgId)
+  if m is missing value then return false
+  tell application "Mail"
+    set junk mail status of m to true
+    try
+      move m to junk mailbox of (account of mailbox of m)
+    on error
+      try
+        move m to junk mailbox
+      end try
+    end try
+  end tell
+  return true
+end junk_message
+"""
+
+func mailCall(_ handler: String, _ params: [NSAppleEventDescriptor]) -> NSAppleEventDescriptor {
+    guard let script = NSAppleScript(source: mailScript) else { fail("failed") }
+    var error: NSDictionary?
+    script.compileAndReturnError(&error)
+    if error != nil { fail("failed") }
+    let list = NSAppleEventDescriptor.list()
+    for (i, p) in params.enumerated() { list.insert(p, at: i + 1) }
+    let target = NSAppleEventDescriptor.currentProcess()
+    let event = NSAppleEventDescriptor(eventClass: AEEventClass(kASAppleScriptSuite), eventID: AEEventID(kASSubroutineEvent), targetDescriptor: target, returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    event.setParam(NSAppleEventDescriptor(string: handler), forKeyword: AEKeyword(keyASSubroutineName))
+    event.setParam(list, forKeyword: AEKeyword(keyDirectObject))
+    let result = script.executeAppleEvent(event, error: &error)
+    if let error = error {
+        let code = (error[NSAppleScript.errorNumber] as? Int) ?? 0
+        // only the error number, for diagnosis: never anything that came from an email
+        FileHandle.standardError.write(Data("mail script error \(code)\n".utf8))
+        if code == -1743 { fail("denied") }
+        if code == -600 || code == -609 { fail("not_running") }
+        fail("failed")
+    }
+    return result
+}
+
+func mailString(_ d: NSAppleEventDescriptor?) -> String { d?.stringValue ?? "" }
+
+func mailMessage(_ row: NSAppleEventDescriptor, includeBody: Bool, bodyLimit: Int) -> [String: Any] {
+    func item(_ i: Int) -> NSAppleEventDescriptor? { row.atIndex(i) }
+    let accountId = mailString(item(2))
+    let messageId = mailString(item(1))
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone.current
+    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+    let when = item(8)?.dateValue.map { formatter.string(from: $0) } ?? ""
+    let text = mailString(item(13))
+    let flat = text.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
+    var out: [String: Any] = [
+        "id": "\(accountId)|\(messageId)",
+        "accountId": accountId,
+        "account": mailString(item(3)),
+        "fromName": mailString(item(4)),
+        "fromAddress": mailString(item(5)),
+        "replyTo": mailString(item(6)),
+        "subject": mailString(item(7)),
+        "date": when,
+        "unread": !(item(9)?.booleanValue ?? true),
+        "junk": item(10)?.booleanValue ?? false,
+        "replied": item(11)?.booleanValue ?? false,
+        "bulk": item(12)?.booleanValue ?? false,
+        "snippet": String(flat.prefix(mailSnippetChars)),
+    ]
+    if !includeBody { out["lead"] = String(flat.prefix(mailLeadChars)) }
+    if includeBody {
+        out["body"] = String(text.prefix(bodyLimit))
+        // the script is asked for one character more than the limit, so a body of exactly the limit is not "cut"
+        out["cut"] = text.count > bodyLimit
+    }
+    return out
+}
+
+/// An id is "<account id>|<Mail's message id>"; both parts are checked before they reach a script.
+func splitMailId(_ id: String) -> (String, Int)? {
+    let parts = id.split(separator: "|", maxSplits: 1).map(String.init)
+    guard parts.count == 2, parts[1].count <= 9, let number = Int(parts[1]), number > 0 else { return nil }
+    let allowed = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.@:")
+    guard !parts[0].isEmpty, parts[0].unicodeScalars.allSatisfy({ allowed.contains($0) }) else { return nil }
+    return (parts[0], number)
+}
+
+func runMail(_ args: [String]) -> Never {
+    let command = args[1]
+    if command == "mail-status" {
+        emit(["ok": true, "status": mailPermission(ask: false), "running": mailIsRunning()])
+    }
+    ensureMailAccess()
+    let flags = flagValues(args)
+
+    switch command {
+    case "mail-accounts":
+        let result = mailCall("accounts_list", [])
+        var accounts: [[String: Any]] = []
+        if result.numberOfItems > 0 {
+            for i in 1...result.numberOfItems {
+                guard let row = result.atIndex(i) else { continue }
+                accounts.append(["id": mailString(row.atIndex(1)), "name": mailString(row.atIndex(2)), "address": mailString(row.atIndex(3))])
+            }
+        }
+        emit(["ok": true, "accounts": accounts])
+
+    case "mail-inbox":
+        guard let text = flags["--since"], let since = parseLocal(text)?.date else { fail("invalid") }
+        let limit = min(max(Int(flags["--limit"] ?? "") ?? 50, 1), mailInboxScanLimit)
+        let accountId = flags["--account"] ?? ""
+        if !accountId.isEmpty, splitMailId("\(accountId)|1") == nil { fail("invalid") }
+        var until = Date()
+        if let beforeText = flags["--before"] {
+            guard let before = parseLocal(beforeText)?.date else { fail("invalid") }
+            until = before
+        }
+        let secondsAgo = max(0, Int(Date().timeIntervalSince(since)))
+        let secondsUntil = max(0, Int(Date().timeIntervalSince(until)))
+        // one more than the scan limit, so a window that held more than it can show is known to be cut
+        let result = mailCall("inbox_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(secondsUntil)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
+        var messages: [[String: Any]] = []
+        if result.numberOfItems > 0 {
+            for i in 1...result.numberOfItems {
+                guard let row = result.atIndex(i) else { continue }
+                messages.append(mailMessage(row, includeBody: false, bodyLimit: 0))
+            }
+        }
+        let truncated = messages.count > min(limit, mailInboxScanLimit)
+        messages.sort { (($0["date"] as? String) ?? "") > (($1["date"] as? String) ?? "") }
+        emit(["ok": true, "messages": Array(messages.prefix(limit)), "truncated": truncated])
+
+    case "mail-message":
+        guard let id = flags["--id"], let (accountId, number) = splitMailId(id) else { fail("invalid") }
+        let result = mailCall("message_detail", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(int32: Int32(mailBodyChars + 1))])
+        if result.numberOfItems == 0 { fail("not_found") }
+        emit(["ok": true, "message": mailMessage(result, includeBody: true, bodyLimit: mailBodyChars)])
+
+    case "mail-reply":
+        guard let id = flags["--id"], let (accountId, number) = splitMailId(id) else { fail("invalid") }
+        let body = String(data: FileHandle.standardInput.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        if body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { fail("invalid") }
+        guard let expectedTo = flags["--to"], !expectedTo.isEmpty else { fail("invalid") }
+        let result = mailCall("reply_to_message", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number)), NSAppleEventDescriptor(string: body), NSAppleEventDescriptor(string: expectedTo)])
+        switch result.stringValue ?? "" {
+        case "sent": emit(["ok": true])
+        case "mismatch": fail("mismatch")
+        default: fail("not_found")
+        }
+
+    case "mail-junk":
+        var moved = 0
+        var index = 2
+        var ids: [String] = []
+        while index + 1 < args.count {
+            if args[index] == "--id" { ids.append(args[index + 1]) }
+            index += 2
+        }
+        if ids.isEmpty { fail("invalid") }
+        for id in ids {
+            guard let (accountId, number) = splitMailId(id) else { fail("invalid") }
+            let result = mailCall("junk_message", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number))])
+            if result.booleanValue { moved += 1 }
+        }
+        emit(["ok": true, "moved": moved])
+
+    default:
+        fail("failed")
+    }
+}
+
 // MARK: - entry
 
 let args = CommandLine.arguments
@@ -591,6 +906,8 @@ case "reminders-status", "reminders-lists", "reminders-list", "reminders-get", "
     runReminders(args)
 case "calendar-status", "calendar-calendars", "calendar-events", "calendar-get", "calendar-create", "calendar-update", "calendar-delete":
     runCalendar(args)
+case "mail-status", "mail-accounts", "mail-inbox", "mail-message", "mail-reply", "mail-junk":
+    runMail(args)
 default:
     fail("failed")
 }

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { wakePatch } from '../src/store/wake'
 import type { Settings } from '../src/store/settings'
 
-const base: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'off', awarenessNoticeSeen: true, calendarSuggestions: false }
+const base: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'off', awarenessNoticeSeen: true, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] }
 
 describe('wakePatch', () => {
   test('someone who turned him off is woken by choosing on, and counts as having been told', () => {

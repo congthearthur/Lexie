@@ -24,6 +24,21 @@ import { runHelperBinary } from './screen/helperBinary'
 import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
+import { createMailClient } from './connectors/mail/client'
+import { createMailConnector } from './connectors/mail/connector'
+import { createReplyDrafter } from './connectors/mail/draft'
+import { createMailChat } from './mailSort/chat'
+import { createMailLedger } from './mailSort/ledger'
+import { createMailModelSetup } from './mailSort/model'
+import { createReadToMe } from './mailSort/readToMe'
+import { createSorter } from './mailSort/sorter'
+import { withMailSuggestions } from './mailSort/source'
+import { createMailSuggestionStore } from './mailSort/store'
+import { createSummaryDelivery } from './mailSort/summary'
+import { createSummaryClock } from './mailSort/summaryClock'
+import { createSummaryTap } from './mailSort/summaryTap'
+import { createMailWatcher, type MailWatcher } from './mailSort/watcher'
+import { AWARENESS_TIER, QUICK_ASK_TIER } from './ask/config'
 import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
 import { createCalendarChat } from './calendarWatch/chat'
@@ -69,8 +84,20 @@ const calendarClient = createCalendarClient(
     : undefined,
 )
 
+// Reading a busy inbox through Mail's scripting interface can take a while, and the first call waits on the macOS prompt.
+const MAIL_TIMEOUT_MS = 90_000
+/** How often the mail summary clock looks at the time (a summary is due once a slot has passed). */
+const MAIL_SUMMARY_TICK_MS = 60_000
+const mailClient = createMailClient(
+  platform.id === 'macos'
+    ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: MAIL_TIMEOUT_MS })
+    : undefined,
+)
+
 let agent: AgentService | undefined
 let calendarWatcher: Watcher | undefined
+let mailWatcher: MailWatcher | undefined
+let mailSummaryTimer: ReturnType<typeof setInterval> | undefined
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let services: Services | null = null
@@ -187,7 +214,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
     env: process.env,
     now: () => new Date(),
   })
@@ -228,7 +255,16 @@ app.whenReady().then(async () => {
   })
   approvalMain = approvals
   const remindersConnector = createRemindersConnector(remindersClient)
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient)] : [])
+  const mailDraftModel = createMailModelSetup({ apiKey: () => requireServices().apiKey() }, QUICK_ASK_TIER)
+  const mailConnector = createMailConnector(mailClient, {
+    draftReply: createReplyDrafter({
+      model: mailDraftModel,
+      isOverCap: () => requireServices().isOverCap(),
+      audit: (entry) => requireServices().recordAudit(entry),
+      newId: () => crypto.randomUUID(),
+    }),
+  })
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient), mailConnector] : [])
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,
@@ -272,6 +308,111 @@ app.whenReady().then(async () => {
     },
     request: (proposal, execute) => approvals.requestApproval(proposal, execute),
   })
+  // Mail: sorts the inbox on a timer (only when the switch is on), taps for priority mail, summarises twice a day.
+  const isMailOn = (): boolean => platform.id === 'macos' && requireServices().getSettings().mailSorting
+  const isMailActive = (): boolean => isMailOn() && !awarenessMain.notchSource.paused()
+  const mailSuggestions = createMailSuggestionStore()
+  const mailLedgerIo = fsFileIo(path.join(app.getPath('userData'), 'mail-sort.json'))
+  const mailLedger = createMailLedger({
+    load: () => mailLedgerIo.read() ?? undefined,
+    save: (text) => mailLedgerIo.write(text),
+    now: () => Date.now(),
+    hash: (text) => createHash('sha256').update(text).digest('hex').slice(0, 24),
+  })
+  const mailSortModel = createMailModelSetup({ apiKey: () => requireServices().apiKey() }, AWARENESS_TIER)
+  const summaryTap = createSummaryTap()
+  const junkTool = mailConnector.tools.find((tool) => tool.name === 'move_to_junk')
+  const mailChat = createMailChat({
+    thread,
+    store: mailSuggestions,
+    ledger: mailLedger,
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    readToMe: createReadToMe({
+      client: mailClient,
+      model: mailSortModel,
+      isOverCap: () => requireServices().isOverCap(),
+      isOn: isMailOn,
+      audit: (entry) => requireServices().recordAudit(entry),
+      newId: () => crypto.randomUUID(),
+    }),
+    reminder: {
+      propose: async (title) => {
+        if (!createReminder || !('propose' in createReminder)) throw new Error('no reminder tool')
+        return createReminder.propose({ title }, reminderContext())
+      },
+      commit: async (approved) => {
+        if (!createReminder || !('commit' in createReminder)) return { ok: false, text: 'no reminder tool' }
+        return createReminder.commit(approved, reminderContext(), {})
+      },
+    },
+    junk: {
+      propose: async (ids) => {
+        if (!junkTool || !('propose' in junkTool)) throw new Error('no junk tool')
+        return junkTool.propose({ ids: ids.join(',') }, reminderContext())
+      },
+      commit: async (ids) => {
+        if (!junkTool || !('commit' in junkTool)) return { ok: false, text: 'no junk tool' }
+        return junkTool.commit({}, reminderContext(), { ids: ids.join(',') })
+      },
+    },
+    note: (messageId, note) => agent?.addNote(messageId, note),
+    request: (proposal, execute) => approvals.requestApproval(proposal, execute),
+  })
+  mailWatcher = createMailWatcher({
+    client: mailClient,
+    ledger: mailLedger,
+    store: mailSuggestions,
+    sort: createSorter(mailSortModel),
+    isOverCap: () => requireServices().isOverCap(),
+    onCapped: () => mailChat.postNote('I paused sorting your email: the monthly spending cap is reached. It carries on when the cap is raised or the month changes.'),
+    isActive: isMailActive,
+    isAccountOn: (accountId) => !requireServices().getSettings().mailAccountsOff.includes(accountId),
+    audit: (entry) => requireServices().recordAudit(entry),
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    setTimer: (fn, ms) => setInterval(fn, ms),
+    clearTimer: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+  })
+  mailSuggestions.subscribe(mailChat.sync)
+  const mailSummaryIo = fsFileIo(path.join(app.getPath('userData'), 'mail-summary.json'))
+  const localNow = (): string => {
+    const d = new Date()
+    const two = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+  }
+  const summaryDelivery = createSummaryDelivery({
+    // a summary only goes out once the inbox has been read since the Mac woke, so it never covers a half-read night
+    isActive: () => isMailActive() && (mailWatcher?.caughtUp() ?? false),
+    take: () => mailWatcher?.takeSummary() ?? [],
+    chat: mailChat,
+    tap: summaryTap,
+    label: (key) => (Number(key.slice(-5, -3)) < 12 ? 'Morning' : 'Evening'),
+  })
+  const summaryClock = createSummaryClock({
+    slots: () => requireServices().getSettings().summaryTimes,
+    nowLocal: localNow,
+    load: () => {
+      const text = mailSummaryIo.read()
+      return typeof text === 'string' && /^\d{4}-\d{2}-\d{2}@\d{2}:\d{2}$/.test(text.trim()) ? text.trim() : undefined
+    },
+    save: (key) => mailSummaryIo.write(key),
+    deliver: (key) => summaryDelivery.deliver(key),
+  })
+  const applyMailSetting = (): void => {
+    if (isMailOn()) {
+      mailWatcher?.start()
+      mailSummaryTimer ??= setInterval(() => {
+        // read first when a summary is due, so the summary covers what arrived while he was asleep
+        void (summaryClock.isDue() && isMailActive() ? (mailWatcher?.readNow() ?? Promise.resolve()) : Promise.resolve()).then(() => summaryClock.tick())
+      }, MAIL_SUMMARY_TICK_MS)
+    } else {
+      mailWatcher?.stop()
+      if (mailSummaryTimer !== undefined) clearInterval(mailSummaryTimer)
+      mailSummaryTimer = undefined
+    }
+  }
+  applyMailSetting()
   const isCalendarOn = (): boolean => platform.id === 'macos' && requireServices().getSettings().calendarSuggestions
   calendarWatcher = createWatcher({
     client: calendarClient,
@@ -327,16 +468,21 @@ app.whenReady().then(async () => {
         suggestionChat.sync()
         notice.sync()
         calendarChat.sync()
+        mailChat.sync()
       },
       chip: async (messageId, chip) => {
         if (notice.chip(messageId, chip)) return
         if (await calendarChat.chip(messageId, chip)) return
+        if (await mailChat.chip(messageId, chip)) return
         await suggestionChat.chip(messageId, chip)
       },
     }
     notch = registerNotch({
-      source: withApprovals(withNotice(withCalendarSuggestions(awarenessMain.notchSource, calendarSuggestions, isCalendarOn), notice), approvalSignals),
-      onPanelOpened: notice.sync,
+      source: withApprovals(withNotice(withMailSuggestions(withCalendarSuggestions(awarenessMain.notchSource, calendarSuggestions, isCalendarOn), mailSuggestions, isMailOn, summaryTap), notice), approvalSignals),
+      onPanelOpened: () => {
+        notice.sync()
+        summaryTap.clear() // opening the panel is how a posted summary is read
+      },
       onNoticeShown: notice.shown,
       onWake: () => {
         // only a sleeping Ultron can be woken this way; the first hello is never skipped
@@ -385,6 +531,7 @@ app.whenReady().then(async () => {
     onSettingsChanged: (saved) => {
       awarenessMain.onSettingsChanged(saved)
       applyCalendarSetting()
+      applyMailSetting()
     },
     getAwareness: awarenessMain.view,
     readRemindersStatus: async () => {
@@ -393,6 +540,17 @@ app.whenReady().then(async () => {
     },
     readCalendarStatus: async () => {
       const result = await calendarClient.status()
+      return result.ok ? result.status : 'unknown'
+    },
+    readMailAccounts: async () => {
+      if (!requireServices().getSettings().mailSorting) return []
+      const status = await mailClient.status()
+      if (!status.ok || status.status !== 'granted' || !status.running) return []
+      const accounts = await mailClient.accounts()
+      return accounts.ok ? accounts.accounts : []
+    },
+    readMailStatus: async () => {
+      const result = await mailClient.status()
       return result.ok ? result.status : 'unknown'
     },
   })
@@ -410,6 +568,8 @@ app.on('will-quit', () => {
   notch?.dispose()
   awareness?.dispose()
   calendarWatcher?.stop()
+  mailWatcher?.stop()
+  if (mailSummaryTimer !== undefined) clearInterval(mailSummaryTimer)
   agent?.cancel()
   askService.cancel()
   globalShortcut.unregisterAll()

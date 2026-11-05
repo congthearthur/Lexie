@@ -225,6 +225,27 @@ meter {
   resize: vertical;
 }
 
+.field-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 10px;
+}
+
+.sub-heading {
+  margin: 14px 0 6px;
+  font-size: 13px;
+}
+
+.mail-accounts {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .switch-row {
   display: flex;
   gap: 10px;

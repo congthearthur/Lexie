@@ -1,4 +1,4 @@
-export type PermissionKind = 'screen' | 'microphone' | 'accessibility' | 'reminders' | 'calendar'
+export type PermissionKind = 'screen' | 'microphone' | 'accessibility' | 'reminders' | 'calendar' | 'mail'
 
 export type PermissionStatus =
   | 'granted'
@@ -21,6 +21,7 @@ const SETTINGS_URLS: Readonly<Record<PermissionKind, string>> = {
   accessibility: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility',
   reminders: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders',
   calendar: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars',
+  mail: 'x-apple.systempreferences:com.apple.preference.security?Privacy_Automation',
 }
 
 /** Fixed deep links only; never built from renderer input. */
@@ -29,6 +30,6 @@ export const permissionSettingsUrl = (kind: PermissionKind): string => SETTINGS_
 export function summarisePermissions(snapshot: PermissionSnapshot): {
   readonly needsAttention: readonly PermissionKind[]
 } {
-  const kinds: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar']
+  const kinds: readonly PermissionKind[] = ['screen', 'microphone', 'accessibility', 'reminders', 'calendar', 'mail']
   return { needsAttention: kinds.filter((kind) => snapshot[kind] !== 'granted') }
 }
