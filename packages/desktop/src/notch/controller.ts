@@ -152,6 +152,8 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
   let samplerMs = 0
   let insideSince: number | undefined
   let outsideSince: number | undefined
+  /** The pointer has been on the open panel, so leaving it means something (a hotkey open starts without it). */
+  let enteredPanel = false
   const expiryTimers = new Set<unknown>()
 
   const later = (ms: number): void => {
@@ -176,13 +178,26 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     deps.window.sendPointer(offset)
   }
 
+  /** The open panel closes as soon as the pointer, having been on it, leaves (the reducer spares a pinned one). */
+  function trackPanel(at: { readonly x: number; readonly y: number }, now: number, rect: Rect): void {
+    if (inside(at, rect)) {
+      enteredPanel = true
+      outsideSince = undefined
+      return
+    }
+    if (!enteredPanel) return
+    outsideSince ??= now
+    if (now - outsideSince >= PEEK_GRACE_MS) surfaceEvent({ type: 'pointerLeft' })
+  }
+
   /** Dwell before a peek, a short grace before it folds back. Never for the open panel. */
   function trackHover(at: { readonly x: number; readonly y: number }, now: number): void {
     const { surface } = surfaceState
-    if (!layout || surface === 'open' || !isVisible()) {
+    if (!layout || !isVisible()) {
       insideSince = outsideSince = undefined
       return
     }
+    if (surface === 'open') return trackPanel(at, now, layout.rect)
     if (inside(at, layout.rect)) {
       outsideSince = undefined
       insideSince ??= now
@@ -335,12 +350,13 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
 
   function surfaceEvent(event: SurfaceEvent): void {
     // clicking elsewhere must not throw away a draft the user is in the middle of editing
-    if (event.type === 'blur' && deps.source.approval()?.editing === true) return
+    if ((event.type === 'blur' || event.type === 'pointerLeft') && deps.source.approval()?.editing === true) return
     const next = reduceSurface(surfaceState, event, { visible: isVisible() })
     if (next === surfaceState) return
     if (event.type === 'hotkey' && next.surface === 'open') focusInput += 1
     surfaceState = next
     insideSince = outsideSince = undefined
+    enteredPanel = false
     update()
   }
 

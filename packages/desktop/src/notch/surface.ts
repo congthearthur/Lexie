@@ -9,6 +9,8 @@ export interface SurfaceState {
 export type SurfaceEvent =
   | { readonly type: 'hoverStart' }
   | { readonly type: 'hoverEnd' }
+  /** The pointer has left the open panel (after being on it). */
+  | { readonly type: 'pointerLeft' }
   | { readonly type: 'click' }
   | { readonly type: 'hotkey' }
   | { readonly type: 'escape' }
@@ -31,6 +33,8 @@ export function reduceSurface(state: SurfaceState, event: SurfaceEvent, context:
       return state.surface === 'rest' && context.visible ? { surface: 'peek', pinned: false } : state
     case 'hoverEnd':
       return state.surface === 'peek' ? INITIAL_SURFACE : state
+    case 'pointerLeft':
+      return isOpen && !state.pinned ? INITIAL_SURFACE : state
     case 'click':
       if (isOpen) return INITIAL_SURFACE
       return context.visible ? OPEN : state

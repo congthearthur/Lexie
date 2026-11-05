@@ -399,6 +399,70 @@ describe('the peek', () => {
   })
 })
 
+describe('the open panel follows the pointer', () => {
+  const onPanel = { x: 700, y: 100 }
+  const away = { x: 100, y: 700 }
+  const openIt = () => {
+    const t = setup()
+    t.controller.update()
+    t.controller.surfaceEvent({ type: 'click' })
+    return t
+  }
+
+  test('closes as soon as the pointer has left the panel', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(away.x, away.y)
+    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('a quick slip off the edge and back does not close it', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(POINTER_SAMPLE_MS)
+    moveCursor(onPanel.x, onPanel.y)
+    advance(PEEK_GRACE_MS * 3)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+  })
+
+  test('opened by the hotkey with the pointer elsewhere, it stays until the pointer has been on it', () => {
+    const { window, moveCursor, advance } = openIt()
+    moveCursor(away.x, away.y)
+    advance(PEEK_GRACE_MS * 10)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('a pinned panel stays open when the pointer leaves', () => {
+    const { controller, window, moveCursor, advance } = openIt()
+    controller.surfaceEvent({ type: 'togglePin' })
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PEEK_GRACE_MS * 4)
+    expect(window.sent.at(-1)).toMatchObject({ surface: 'open', pinned: true })
+  })
+
+  test('a draft being edited on a card is never thrown away by the pointer leaving', () => {
+    const { state, window, moveCursor, advance } = openIt()
+    state.approval = { phase: 'review', risky: false, editing: true }
+    moveCursor(onPanel.x, onPanel.y)
+    advance(POINTER_SAMPLE_MS * 4)
+    moveCursor(away.x, away.y)
+    advance(PEEK_GRACE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+  })
+})
+
 describe('the open panel', () => {
   test('a click opens it, makes the window focusable and focuses it', () => {
     const { controller, window } = setup()
