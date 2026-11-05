@@ -68,6 +68,16 @@ The approval card works, but nothing real asks for it. The owner wants to say, i
 - **Time zone:** the Mac's local zone, sent explicitly with every request.
 - **One list:** the default Reminders list unless the owner names another; unknown list names are refused with the available names offered.
 
+## More calls I made (from the builder check; flag any you disagree with)
+
+1. **How it is run:** a dev launch (`npm start`) is what the owner uses today; a signed app comes at launch time. The first task is a **spike on the owner's Mac**: a tiny helper that asks for Reminders access with its usage description embedded, to see where macOS attributes the permission prompt and what Settings should report. It will show one macOS prompt, and I will warn before running it. The framework does not depend on the answer; only the helper's packaging does.
+2. **One conversation:** the panel chat is one conversation for the day. Recent turns (the last 20 messages, as plain text, with tool calls summarised without content) go back to the model, so "make it 10 instead" and "complete the second one" work. The 4-round cap counts model rounds inside one request, not across the conversation. Cost is counted as today.
+3. **Stop and new typing:** a card belongs to the turn that proposed it. **Stop, or sending a new message, answers that card with "Not now"** ("I left it alone") before anything else happens, so no card can outlive its turn and nothing can be created after the turn has ended.
+4. **Editing a date:** a new editable kind `datetime` shown as the system date and time picker, parsed by code, never re-read by the model; and a `list` kind shown as a choice of the lists that exist. The date on the card is whatever the picker holds, so what is approved is exactly what is created.
+5. **Revise** is hidden on reminder cards in this step (it rewrites message text); only Edit is offered. Revise becomes per-tool when mail drafts arrive.
+6. **Where tools are offered:** only on typed requests in the panel **without** screen context. Not on requests that attach the screen (Command+Enter). Screen text can contain instructions written by someone else, and mixing it with tools that write is the classic way to trick an assistant. Suggestions derived from the screen (step 3) go through a narrow, validated path instead of free tool use.
+7. **Audit:** one new `tool` line per call (connector, tool, kind, outcome `ran`, `approved`, `denied`, `failed` or `refused`, and the same id as the approval line). The existing approval line is unchanged, so a gated call has two linked lines and old lines still parse. Neither holds any content.
+
 ## Left to the builder
 
 The tool-use message shapes, schema validation approach (no new heavy dependency unless clearly worth it), the exact helper commands and JSON, the framework file layout, how tool results are shown in the audit, error messages, and the order of tasks.
