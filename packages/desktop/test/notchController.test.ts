@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { NotchSource } from '../src/notch/controller'
-import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
+import { buildNotchView, createNotchController, HOVER_SAMPLE_MS, PEEK_DWELL_MS, OPEN_DWELL_MS, PEEK_GRACE_MS, POINTER_SAMPLE_MS, type NotchWindowPort } from '../src/notch/controller'
 import type { DisplayGeometry } from '../src/notch/layout'
 import type { NotchView } from '../src/notch/view'
 
@@ -390,7 +390,20 @@ describe('the peek', () => {
     expect(window.sent.at(-1)?.shoulders).toEqual({ left: true, right: true })
   })
 
-  test('hovering never takes focus', () => {
+  test('staying on him once he has woken opens the panel, and leaving closes it', () => {
+    const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
+    controller.update()
+    moveCursor(pillAt.x, pillAt.y)
+    advance(PEEK_DWELL_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('peek')
+    advance(OPEN_DWELL_MS + POINTER_SAMPLE_MS * 4)
+    expect(window.sent.at(-1)?.surface).toBe('open')
+    moveCursor(100, 700)
+    advance(PEEK_GRACE_MS + POINTER_SAMPLE_MS * 2)
+    expect(window.sent.at(-1)?.surface).toBe('rest')
+  })
+
+  test('hovering only wakes him: it does not take focus before the panel opens', () => {
     const { controller, window, moveCursor, advance } = setup({ count: 1, title: 'x' })
     controller.update()
     moveCursor(pillAt.x, pillAt.y)

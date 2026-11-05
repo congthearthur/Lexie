@@ -9,6 +9,8 @@ export const POINTER_SAMPLE_MS = 50
 export const HOVER_SAMPLE_MS = 100
 /** The pointer must rest on the shape this long before it peeks. */
 export const PEEK_DWELL_MS = 300
+/** Once he has woken (the peek), the pointer must stay this much longer before the panel opens. */
+export const OPEN_DWELL_MS = 500
 /** The pointer may leave the peek this long before it folds back. */
 export const PEEK_GRACE_MS = 150
 /** A new suggestion makes Ultron look happy for this long. */
@@ -202,6 +204,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
       outsideSince = undefined
       insideSince ??= now
       if (surface === 'rest' && now - insideSince >= PEEK_DWELL_MS) surfaceEvent({ type: 'hoverStart' })
+      else if (surface === 'peek' && now - insideSince >= OPEN_DWELL_MS) surfaceEvent({ type: 'hoverOpen' })
       return
     }
     insideSince = undefined
@@ -353,7 +356,7 @@ export function createNotchController(deps: NotchControllerDeps): NotchControlle
     if ((event.type === 'blur' || event.type === 'pointerLeft') && deps.source.approval()?.editing === true) return
     const next = reduceSurface(surfaceState, event, { visible: isVisible() })
     if (next === surfaceState) return
-    if (event.type === 'hotkey' && next.surface === 'open') focusInput += 1
+    if ((event.type === 'hotkey' || event.type === 'hoverOpen') && next.surface === 'open') focusInput += 1
     surfaceState = next
     insideSince = outsideSince = undefined
     enteredPanel = false

@@ -29,6 +29,12 @@ describe('reduceSurface', () => {
     expect(reduceSurface(rest, { type: 'pointerLeft' }, shown)).toBe(rest)
   })
 
+  test('hoverOpen opens only from a peek', () => {
+    expect(reduceSurface(peek, { type: 'hoverOpen' }, shown)).toEqual(open)
+    expect(reduceSurface(rest, { type: 'hoverOpen' }, shown)).toBe(rest)
+    expect(reduceSurface(pinned, { type: 'hoverOpen' }, shown)).toBe(pinned)
+  })
+
   test('click opens from rest and from peek', () => {
     expect(reduceSurface(rest, { type: 'click' }, shown)).toEqual(open)
     expect(reduceSurface(peek, { type: 'click' }, shown)).toEqual(open)
