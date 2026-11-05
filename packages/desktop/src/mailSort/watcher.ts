@@ -39,6 +39,8 @@ export interface MailWatcher {
   readNow(): Promise<void>
   /** Sorted today and not shown to the owner as a suggestion: what the next summary covers. Newest first. */
   pendingSummary(): readonly SortedItem[]
+  /** Hands over what the next summary covers (newest first) and forgets it. */
+  takeSummary(): readonly SortedItem[]
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -131,6 +133,8 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     admit()
   }
 
+  const pendingSummary = (): readonly SortedItem[] => [...items.values()].filter((entry) => !entry.tapped).map((entry) => entry.item).reverse()
+
   async function readNow(): Promise<void> {
     if (reading) return
     reading = true
@@ -154,6 +158,11 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
       timer = undefined
     },
     readNow,
-    pendingSummary: () => [...items.values()].filter((entry) => !entry.tapped).map((entry) => entry.item).reverse(),
+    pendingSummary,
+    takeSummary() {
+      const taken = pendingSummary()
+      for (const entry of taken) items.delete(entry.id)
+      return taken
+    },
   }
 }

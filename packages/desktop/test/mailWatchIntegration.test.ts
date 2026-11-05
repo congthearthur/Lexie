@@ -22,6 +22,7 @@ function wire() {
   const chat = createMailChat({
     thread, store, ledger, now: () => NOW, newId: (() => { let i = 0; return () => `m${++i}` })(),
     readToMe: async () => 'summary', reminder: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
+    junk: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
     note: (id, note) => notes.push([id, note]), request: async () => 'denied',
   })
   const watcher = createMailWatcher({

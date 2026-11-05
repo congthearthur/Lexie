@@ -32,6 +32,11 @@ export interface MailChatDeps {
     propose(title: string): Promise<ProposalDraft>
     commit(approved: Readonly<Record<string, string>>): Promise<ToolResult>
   }
+  /** The Reminders-style path for Move to Junk: the card's content, and the move of exactly the listed emails. */
+  readonly junk: {
+    propose(ids: readonly string[]): Promise<ProposalDraft>
+    commit(ids: readonly string[]): Promise<ToolResult>
+  }
   /** Gives the next typed turn the facts it needs about an email (in memory, today only). */
   readonly note: (messageId: string, note: string) => void
   readonly request: (
@@ -43,6 +48,8 @@ export interface MailChatDeps {
 export interface MailChat {
   /** Brings the chat in line with the store: the waiting email appears, vanished ones retire. */
   sync(): void
+  /** Posts a summary message (with Move to Junk when spam was counted). Returns its chat message id. */
+  postSummary(text: string, spamIds: readonly string[]): string
   /** Handles a chip on one of this chat's messages. False when the message is not one of its own. */
   chip(messageId: string, chip: ChipId): Promise<boolean>
 }
@@ -53,6 +60,15 @@ interface Offer {
   busy: boolean
   /** Answered: its chips are used up and it is no longer "expired" when it leaves the store. */
   settled: boolean
+}
+
+const JUNK_CHIP: Chip = { id: 'junk', label: 'Move to Junk', primary: false }
+/** The most emails one Move to Junk card can carry (the same limit as the mail tool). */
+export const MAX_JUNK_PER_CARD = 20
+
+interface SummaryOffer {
+  readonly spamIds: readonly string[]
+  busy: boolean
 }
 
 const who = (item: SortedItem): string => (item.fromName.trim() === '' ? item.fromAddress : item.fromName.trim())
@@ -67,6 +83,8 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     deps.thread.apply((thread) => addMessage(thread, { id, from, text, at, chips, streaming: false }, at))
     return id
   }
+  /** chat message id -> the spam a summary counted. Memory only. */
+  const summaries = new Map<string, SummaryOffer>()
   const alreadyOffered = (suggestionId: string): boolean => [...offers.values()].some((offer) => offer.suggestionId === suggestionId)
   const messageOf = (id: string) => deps.thread.get().messages.find((item) => item.id === id)
 
@@ -141,7 +159,47 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     settle(messageId, offer, 'Replying…')
   }
 
+  function postSummary(text: string, spamIds: readonly string[]): string {
+    const id = say('ultron', text, spamIds.length > 0 ? [JUNK_CHIP] : [])
+    if (spamIds.length > 0) summaries.set(id, { spamIds: spamIds.slice(0, MAX_JUNK_PER_CARD), busy: false })
+    return id
+  }
+
+  async function junkThem(messageId: string, summary: SummaryOffer): Promise<void> {
+    const before = messageOf(messageId)?.chips ?? [JUNK_CHIP]
+    say('me', 'Move to Junk')
+    try {
+      const draft = await deps.junk.propose(summary.spamIds)
+      const proposal: ActionProposal = { ...draft, id: deps.newId(), version: 1, kind: 'write', dataClass: 'personal' }
+      const verdict = await deps.request(proposal, async () => {
+        const result = await deps.junk.commit(summary.spamIds)
+        if (!result.ok) throw new Error('move failed')
+      })
+      if (verdict === 'failed') return retry(messageId, before)
+      deps.thread.apply((thread) => retireChips(thread, messageId, verdict === 'done' ? 'Moved to Junk' : LEFT_ALONE))
+    } catch (error) {
+      console.error('[ultron] Mail junk failed', error instanceof Error ? error.name : 'unknown')
+      retry(messageId, before)
+    }
+  }
+
+  async function summaryChip(messageId: string, summary: SummaryOffer, which: ChipId): Promise<void> {
+    const message = messageOf(messageId)
+    if (summary.busy || which !== 'junk' || !message || message.chips.length === 0) return
+    summary.busy = true
+    try {
+      await junkThem(messageId, summary)
+    } finally {
+      summary.busy = false
+    }
+  }
+
   async function chip(messageId: string, which: ChipId): Promise<boolean> {
+    const summary = summaries.get(messageId)
+    if (summary) {
+      await summaryChip(messageId, summary, which)
+      return true
+    }
     const offer = offers.get(messageId)
     if (!offer) return false
     if (offer.busy) return true
@@ -168,5 +226,5 @@ export function createMailChat(deps: MailChatDeps): MailChat {
     return true
   }
 
-  return { sync, chip }
+  return { sync, chip, postSummary }
 }

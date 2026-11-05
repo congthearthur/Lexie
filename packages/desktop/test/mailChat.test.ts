@@ -29,6 +29,7 @@ function setup(options: { verdict?: 'done' | 'failed' | 'denied'; commitOk?: boo
       propose: async (title) => { proposed.push(title); return { question: 'Add this reminder?', primaryLabel: 'Add it', doneMessage: 'Reminder added', external: false, fields: [{ key: 'title', label: 'Reminder', value: title, editable: 'text' }] } },
       commit: async (values): Promise<ToolResult> => { commits.push({ ...values }); return options.commitOk === false ? { ok: false, text: 'no' } : { ok: true, text: 'ok' } },
     },
+    junk: { propose: async () => { throw new Error('unused') }, commit: async () => ({ ok: true, text: '' }) },
     note: (id, note) => notes.push([id, note]),
     request: async (proposal, execute) => {
       cards.push(proposal)

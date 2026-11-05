@@ -1,6 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { NotchSource } from '../src/notch/controller'
-import { MAIL_PEEK, withMailSuggestions } from '../src/mailSort/source'
+import { createSummaryTap } from '../src/mailSort/summaryTap'
+import { MAIL_PEEK, MAIL_SUMMARY_PEEK, withMailSuggestions } from '../src/mailSort/source'
 import { createMailSuggestionStore } from '../src/mailSort/store'
 import type { SortedItem } from '../src/mailSort/types'
 
@@ -28,6 +29,23 @@ describe('withMailSuggestions', () => {
     expect(withMailSuggestions(base({ peekTitle: () => 'Other' }), store, () => true).peekTitle()).toBe('Other')
     expect(withMailSuggestions(base(), store, () => false).on()).toBe(false)
     expect(withMailSuggestions(base({ paused: () => true }), store, () => true).count()).toBe(0)
+  })
+
+  test('a posted summary shows the notch with its own peek line until it is cleared', () => {
+    const store = createMailSuggestionStore()
+    const tap = createSummaryTap()
+    const listener = vi.fn()
+    const source = withMailSuggestions(base(), store, () => true, tap)
+    source.subscribe(listener)
+    expect(source.on()).toBe(false)
+    tap.raise()
+    expect(source.on()).toBe(true)
+    expect(source.count()).toBe(1)
+    expect(source.peekTitle()).toBe(MAIL_SUMMARY_PEEK)
+    expect(listener).toHaveBeenCalled()
+    tap.clear()
+    expect(source.count()).toBe(0)
+    expect(withMailSuggestions(base(), store, () => false, tap).on()).toBe(false)
   })
 
   test('store changes reach the listener and stop after unsubscribing', () => {

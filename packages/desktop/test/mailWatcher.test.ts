@@ -138,6 +138,14 @@ describe('the mail watcher', () => {
     expect(t.store.list()).toHaveLength(1) // already sorted: the one that was waiting in the queue comes now
   })
 
+  test('takeSummary hands over what was not shown as a suggestion, newest first, and forgets it', async () => {
+    const t = setup({ messages: [header(1, { date: '2026-11-05T10:00' }), header(2, { date: '2026-11-05T11:00' })] })
+    await t.watcher.readNow()
+    expect(t.watcher.takeSummary().map((i) => i.id)).toEqual(['acc1|2', 'acc1|1'])
+    expect(t.watcher.takeSummary()).toEqual([])
+    expect(t.watcher.pendingSummary()).toEqual([])
+  })
+
   test('one audit line per batch with counts and the cost, and nothing from the mail', async () => {
     const t = setup({ messages: [header(1), header(2, { junk: true })], levels: { 'acc1|1': 'priority' } })
     await t.watcher.readNow()
