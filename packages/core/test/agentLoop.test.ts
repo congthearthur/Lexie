@@ -376,4 +376,56 @@ describe('runAgentTurn', () => {
     await runAgentTurn(t.deps)
     expect(seen).toBe(t.controller.signal)
   })
+
+  describe('notes for the next turn', () => {
+    const NOTE = 'NOTE-evt-42 Lunch Tue 12:00'
+
+    test('a note on a tool result is passed to remember', async () => {
+      const f = fakeTools()
+      const withNote: ImmediateTool = { ...f.read, run: async () => ({ ok: true, text: 'listed', remember: NOTE }) }
+      const notes: string[] = []
+      const t = setup([toolRound(call('u1', 'things_look', {})), finalRound('k')], [withNote], { remember: (n) => notes.push(n) })
+      await runAgentTurn(t.deps)
+      expect(notes).toEqual([NOTE])
+    })
+
+    test('a gated tool that commits successfully can leave a note too', async () => {
+      const f = fakeTools()
+      const withNote: GatedTool = { ...f.write, commit: async () => ({ ok: true, text: 'made', remember: NOTE }) }
+      const notes: string[] = []
+      const t = setup([toolRound(call('u1', 'things_make', { title: 'x' })), finalRound('k')], [withNote], { remember: (n) => notes.push(n) })
+      await runAgentTurn(t.deps)
+      expect(notes).toEqual([NOTE])
+    })
+
+    test('no note, no call', async () => {
+      const f = fakeTools()
+      const notes: string[] = []
+      const t = setup([toolRound(call('u1', 'things_look', {})), finalRound('k')], [f.read], { remember: (n) => notes.push(n) })
+      await runAgentTurn(t.deps)
+      expect(notes).toEqual([])
+    })
+
+    test('a failed, denied or refused call leaves no note', async () => {
+      const f = fakeTools()
+      const failing: ImmediateTool = { ...f.read, run: async () => ({ ok: false, text: 'nope', remember: NOTE }) }
+      const denied: GatedTool = { ...f.write, name: 'maybe', commit: async () => ({ ok: true, text: 'made', remember: NOTE }) }
+      const notes: string[] = []
+      const t = setup(
+        [toolRound(call('1', 'things_look', {}), call('2', 'things_maybe', { title: 'x' }), call('3', 'things_look', { sneaky: 1 })), finalRound('k')],
+        [failing, denied],
+        { remember: (n) => notes.push(n), requestApproval: async () => 'denied' },
+      )
+      await runAgentTurn(t.deps)
+      expect(notes).toEqual([])
+    })
+
+    test('the note appears in no emitted event and no audit entry', async () => {
+      const f = fakeTools()
+      const withNote: ImmediateTool = { ...f.read, run: async () => ({ ok: true, text: 'listed', remember: NOTE }) }
+      const t = setup([toolRound(call('u1', 'things_look', {})), finalRound('k')], [withNote], { remember: () => {} })
+      await runAgentTurn(t.deps)
+      expect(JSON.stringify([t.events.filter((e) => e.type !== 'text'), t.audits])).not.toContain('NOTE-evt-42')
+    })
+  })
 })

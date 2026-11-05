@@ -14,6 +14,8 @@ export interface ToolResult {
   readonly ok: boolean
   /** Plain text handed back to the model. Lives in memory for the turn only. */
   readonly text: string
+  /** A short plain note about what this result referred to (ids, titles, times), for the next turn. In memory only; never audited. */
+  readonly remember?: string
 }
 
 /**

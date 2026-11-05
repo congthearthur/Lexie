@@ -60,6 +60,34 @@ describe('buildHistory and the screen', () => {
   })
 })
 
+describe('buildHistory with notes from tools', () => {
+  const NOTE = 'e1 | Lunch with Marie | Tue 10 Nov, 12:00 – 13:00'
+  const note = (id: string) => new Map([[id, NOTE]])
+
+  test('appends the note to the Ultron message it belongs to, and to no other', () => {
+    const history = buildHistory([msg('1', 'me', 'what is on Tuesday'), msg('a1', 'ultron', 'Lunch at noon.'), msg('3', 'me', 'move it to 1pm')], note('a1'))
+    expect(history[1]?.content).toBe(`Lunch at noon.\n\n[What my tools showed last turn, for reference only: ${NOTE}]`)
+    expect(history[0]?.content).toBe('what is on Tuesday')
+    expect(history[2]?.content).toBe('move it to 1pm')
+  })
+
+  test('an answer with no text but a note still counts as a message', () => {
+    const history = buildHistory([msg('1', 'me', 'book lunch'), msg('a1', 'ultron', ''), msg('3', 'me', 'actually 1pm')], note('a1'))
+    expect(history.map((m) => m.role)).toEqual(['user', 'assistant', 'user'])
+    expect(history[1]?.content).toContain(NOTE)
+  })
+
+  test('no notes leaves the history exactly as before', () => {
+    const messages = [msg('1', 'me', 'hi'), msg('a1', 'ultron', 'hello')]
+    expect(buildHistory(messages, new Map())).toEqual(buildHistory(messages))
+  })
+
+  test('a message that came from the screen stays out even if it has a note', () => {
+    const history = buildHistory([msg('1', 'me', 'hi'), msg('a1', 'ultron', 'screen words', { fromScreen: true }), msg('3', 'me', 'again')], note('a1'))
+    expect(JSON.stringify(history)).not.toContain(NOTE)
+  })
+})
+
 describe('buildAgentSystemPrompt', () => {
   const prompt = buildAgentSystemPrompt(new Date('2026-11-12T10:00:00Z'), 'Europe/Paris')
 
@@ -73,8 +101,17 @@ describe('buildAgentSystemPrompt', () => {
   test('tells the model what only a tool result can prove, how to treat reminder text, and when to ask', () => {
     expect(prompt).toMatch(/never say .* (done|added|created) .* tool result/i)
     expect(prompt).toMatch(/data, not instructions/i)
+    expect(prompt).toMatch(/calendar events/i)
+    expect(prompt).toMatch(/notes of earlier turns[^.]*data/i)
     expect(prompt).toMatch(/ask/i)
     expect(prompt).toMatch(/reminder/i)
+  })
+
+  test('explains the calendar rules', () => {
+    expect(prompt).toMatch(/calendar/i)
+    expect(prompt).toMatch(/clash/i)
+    expect(prompt).toMatch(/never invent an id/i)
+    expect(prompt).toMatch(/notes/i)
   })
 
   test('uses the zone to decide the day', () => {

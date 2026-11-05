@@ -1,5 +1,6 @@
 import { isValidDatetimeValue } from '@ultron/core'
 import type { RunHelper } from '../../screen/readerProcess'
+import { callHelper, isRecord, optionalArgs, parseAll } from '../helperCall'
 import type { PermissionStatus } from '../../permissions'
 
 export const MAX_REMINDERS = 50
@@ -58,9 +59,6 @@ const FAILED = { ok: false, reason: 'failed' } as const
 const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
 const INVALID = { ok: false, reason: 'invalid' } as const
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
 function parseItem(raw: unknown): ReminderItem | undefined {
   if (!isRecord(raw)) return undefined
   const { id, title, notes, due, list, completed } = raw
@@ -75,38 +73,8 @@ function parseList(raw: unknown): ReminderList | undefined {
   return { id: raw.id, name: raw.name, source: typeof raw.source === 'string' ? raw.source : '', isDefault: raw.isDefault === true }
 }
 
-function parseAll<T>(raw: unknown, parse: (item: unknown) => T | undefined, max: number): T[] | undefined {
-  if (!Array.isArray(raw)) return undefined
-  const parsed = raw.slice(0, max).map(parse)
-  return parsed.every((item) => item !== undefined) ? (parsed as T[]) : undefined
-}
-
-const optionalArgs = (pairs: readonly (readonly [string, string | undefined])[]): string[] =>
-  pairs.flatMap(([flag, value]) => (value === undefined || value === '' ? [] : [flag, value]))
-
-/** Calls the helper and checks its output. The helper is a separate process: its output is untrusted. */
-async function call<T>(
-  run: RunHelper,
-  args: readonly string[],
-  parse: (parsed: Record<string, unknown>) => T | undefined,
-): Promise<RemindersResult<T>> {
-  try {
-    const { stdout, exitCode } = await run(args, undefined)
-    if (exitCode !== 0) return FAILED
-    const parsed: unknown = JSON.parse(stdout)
-    if (!isRecord(parsed)) return FAILED
-    if (parsed.ok === false) {
-      const reason = typeof parsed.reason === 'string' && FAILURES.has(parsed.reason) ? parsed.reason : 'failed'
-      return { ok: false, reason: reason as RemindersFailure }
-    }
-    if (parsed.ok !== true) return FAILED
-    const value = parse(parsed)
-    return value === undefined ? FAILED : { ok: true, ...value }
-  } catch (error) {
-    console.error('[ultron] Reminders helper failed', error instanceof Error ? error.name : 'unknown')
-    return FAILED
-  }
-}
+const call = <T>(run: RunHelper, args: readonly string[], parse: (parsed: Record<string, unknown>) => T | undefined) =>
+  callHelper<T, RemindersFailure>(run, args, parse, FAILURES, 'Reminders')
 
 export function createRemindersClient(run: RunHelper | undefined): RemindersClient {
   if (run === undefined) {

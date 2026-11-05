@@ -22,6 +22,8 @@ import { captureDisplay } from './capture/screen'
 import { runHelperBinary } from './screen/helperBinary'
 import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
+import { createCalendarClient } from './connectors/calendar/client'
+import { createCalendarConnector } from './connectors/calendar/connector'
 import { createAgentService, type AgentService } from './agent/service'
 import { createScreenReader } from './screen/readerProcess'
 import { appendLineTo, fsFileIo, readTailLines } from './fileIo'
@@ -50,6 +52,12 @@ const screenReader = createScreenReader(
 // The first Reminders call can wait on the macOS permission prompt, so it gets a longer limit than screen reads.
 const REMINDERS_TIMEOUT_MS = 60_000
 const remindersClient = createRemindersClient(
+  platform.id === 'macos'
+    ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: REMINDERS_TIMEOUT_MS })
+    : undefined,
+)
+
+const calendarClient = createCalendarClient(
   platform.id === 'macos'
     ? runHelperBinary(path.join(__dirname, 'helper', 'ultron-reader'), { timeoutMs: REMINDERS_TIMEOUT_MS })
     : undefined,
@@ -212,7 +220,7 @@ app.whenReady().then(async () => {
     getProvider: askService.provider,
   })
   approvalMain = approvals
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient)] : [])
+  const agentRegistry = createRegistry(platform.id === 'macos' ? [createRemindersConnector(remindersClient), createCalendarConnector(calendarClient)] : [])
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,
@@ -319,6 +327,10 @@ app.whenReady().then(async () => {
     getAwareness: awarenessMain.view,
     readRemindersStatus: async () => {
       const result = await remindersClient.status()
+      return result.ok ? result.status : 'unknown'
+    },
+    readCalendarStatus: async () => {
+      const result = await calendarClient.status()
       return result.ok ? result.status : 'unknown'
     },
   })

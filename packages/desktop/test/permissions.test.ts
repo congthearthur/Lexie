@@ -26,6 +26,7 @@ describe('permissionSettingsUrl', () => {
     expect(permissionSettingsUrl('microphone')).toContain('Privacy_Microphone')
     expect(permissionSettingsUrl('accessibility')).toContain('Privacy_Accessibility')
     expect(permissionSettingsUrl('reminders')).toContain('Privacy_Reminders')
+    expect(permissionSettingsUrl('calendar')).toContain('Privacy_Calendars')
   })
 })
 
@@ -35,6 +36,7 @@ describe('summarisePermissions', () => {
     microphone: status,
     accessibility: status,
     reminders: status,
+    calendar: status,
   })
 
   test('lists nothing to fix when everything is granted', () => {
@@ -47,6 +49,7 @@ describe('summarisePermissions', () => {
       'microphone',
       'accessibility',
       'reminders',
+      'calendar',
     ])
   })
 
