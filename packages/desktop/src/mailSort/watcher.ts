@@ -6,7 +6,7 @@ import type { MailLedger } from './ledger'
 import type { MailSuggestionStore } from './store'
 import type { SortedItem } from './types'
 
-export const MAIL_CHECK_MS = 10 * 60_000
+export const MAIL_CHECK_MS = 5 * 60_000
 export const FIRST_LOOK_BACK_HOURS = 24
 export const MAX_PRIORITY_PER_DAY = 5
 /** A read starts a little before the last one ended, so nothing that arrived during it is missed (the ledger removes repeats). */
@@ -98,7 +98,14 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
       return
     }
   }
-  deps.store.subscribe(admit) // an answered suggestion makes room for the next one at once
+  /** The offer on screen; once it leaves the store the owner has dealt with it. */
+  let shownId: string | undefined
+  deps.store.subscribe(() => {
+    const gone = shownId
+    if (gone !== undefined && !deps.store.list().some((s) => s.item.id === gone)) deps.ledger.answered(gone)
+    admit() // an answered suggestion makes room for the next one at once
+    shownId = deps.store.shown()?.item.id
+  })
 
   async function bodyStartOf(header: MailHeader): Promise<string> {
     if (header.lead !== undefined) return header.lead.slice(0, SORT_BODY_CHARS)
@@ -168,7 +175,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
         windows -= 1
         continue
       }
-      const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && !deps.ledger.has(header.id) && !items.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
+      const fresh = found.messages.filter((header) => (deps.isAccountOn?.(header.accountId) ?? true) && (!deps.ledger.has(header.id) || deps.ledger.unanswered(header.id)) && !items.has(header.id)).sort((a, b) => a.date.localeCompare(b.date))
       for (const header of fresh) {
         // stopped partway (paused, switched off, over the cap): what is left is read again next time
         if (!deps.isActive() || deps.isOverCap()) {

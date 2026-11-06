@@ -143,8 +143,36 @@ describe('the mail watcher', () => {
     expect(t.store.shown()!.item.id).toBe('acc1|1')
     const restarted = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority', 'acc1|2': 'priority' }, fileText: t.file() })
     await restarted.watcher.readNow()
-    expect(restarted.calls.sorted.map((s) => s.split(':')[0])).toEqual(['acc1|2'])
-    expect(restarted.store.shown()!.item.id).toBe('acc1|2')
+    expect(restarted.calls.sorted.map((s) => s.split(':')[0])).toEqual(['acc1|1', 'acc1|2'])
+    expect(restarted.store.shown()!.item.id).toBe('acc1|1')
+  })
+
+  test('an offer shown but not answered when Ultron quits comes back after the restart, without using a second tap of the day', async () => {
+    const t = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' } })
+    await t.watcher.readNow()
+    expect(t.store.shown()!.item.id).toBe('acc1|1')
+    const restarted = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' }, fileText: t.file() })
+    await restarted.watcher.readNow()
+    expect(restarted.store.shown()!.item.id).toBe('acc1|1')
+    restarted.store.remove(restarted.store.shown()!.id)
+    expect(JSON.parse(restarted.file()!)).toHaveLength(1)
+    const again = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' }, fileText: restarted.file() })
+    await again.watcher.readNow()
+    expect(again.store.list()).toHaveLength(0)
+  })
+
+  test('an offer the owner answered is not offered again after a restart, and "Not now" counts as an answer', async () => {
+    const t = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' } })
+    await t.watcher.readNow()
+    t.store.remove(t.store.shown()!.id)
+    const restarted = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' }, fileText: t.file() })
+    await restarted.watcher.readNow()
+    expect(restarted.store.list()).toHaveLength(0)
+    expect(restarted.calls.sorted).toEqual([])
+  })
+
+  test('the mail is looked at every 5 minutes', () => {
+    expect(MAIL_CHECK_MS).toBe(5 * 60_000)
   })
 
   test('the monthly cap stopping the sorter is said once, and again only after it has been lifted', async () => {

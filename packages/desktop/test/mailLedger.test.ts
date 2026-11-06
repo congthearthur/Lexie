@@ -96,4 +96,24 @@ describe('createMailLedger', () => {
     expect(ledger.has('a|1')).toBe(true)
     clock += 1
   })
+
+  test('a tapped message stays open until it is answered, also after a restart; Not now answers it', () => {
+    const { ledger, reload } = setup()
+    ledger.record('a|1', 'priority', true)
+    ledger.record('a|2', 'priority', true)
+    expect(reload().unanswered('a|1')).toBe(true)
+    ledger.answered('a|1')
+    ledger.notNow('a|2')
+    const again = reload()
+    expect(again.unanswered('a|1')).toBe(false)
+    expect(again.unanswered('a|2')).toBe(false)
+    expect(again.tappedToday()).toBe(2)
+  })
+
+  test('sorting a message again without a tap closes its open offer', () => {
+    const { ledger } = setup()
+    ledger.record('a|1', 'priority', true)
+    ledger.record('a|1', 'important', false)
+    expect(ledger.unanswered('a|1')).toBe(false)
+  })
 })
