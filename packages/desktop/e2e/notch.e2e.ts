@@ -1362,3 +1362,17 @@ test('mail summary: a posted summary keeps its lines and offers Move to Junk', a
   await page.locator('[data-id="sum"] .chip', { hasText: 'Move to Junk' }).click()
   expect((await calls(page)).chips).toEqual([['sum', 'junk']])
 })
+
+test('thinking: an empty streaming answer shows three dots that wave, and a normal answer shows none', async ({ page }) => {
+  await openNotch(page, OPEN)
+  await emit(page, 'pill', { cutout: OPEN.cutout, surface: 'open', shoulders: BOTH })
+  await thread(page, [msg('me1', 'me', 'hello'), msg('a1', 'ultron', '', { streaming: true })])
+  const dots = page.locator('[data-id="a1"] .bubble .thinking i')
+  await expect(dots).toHaveCount(3)
+  const delays = await dots.evaluateAll((els) => els.map((el) => getComputedStyle(el).animationDelay))
+  expect(new Set(delays).size).toBe(3)
+  await expect(page.locator('[data-id="a1"] .bubble')).toHaveAttribute('aria-label', 'Ultron is thinking')
+  await thread(page, [msg('me1', 'me', 'hello'), msg('a1', 'ultron', 'Hi there')])
+  await expect(page.locator('[data-id="a1"] .thinking')).toHaveCount(0)
+  await expect(page.locator('[data-id="a1"] .bubble')).toContainText('Hi there')
+})

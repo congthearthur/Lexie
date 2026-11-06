@@ -19,15 +19,31 @@ function node<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string,
   return made
 }
 
+const THINKING_DOTS = 3
+
 const formatStamp = (at: number): string =>
   `Today ${new Date(at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+
+/** Three dots that rise and fall in turn while he thinks (an answer that has begun is shown as text). */
+function thinkingDots(): HTMLElement {
+  const bubble = node('div', 'bubble')
+  bubble.setAttribute('aria-label', 'Ultron is thinking')
+  const dots = node('span', 'thinking')
+  dots.setAttribute('aria-hidden', 'true')
+  for (let i = 0; i < THINKING_DOTS; i++) dots.append(node('i'))
+  bubble.append(dots)
+  return bubble
+}
+
+const bubbleOf = (message: ThreadMessage): HTMLElement =>
+  message.text === '' && message.streaming ? thinkingDots() : node('div', 'bubble', message.text)
 
 function messageItem(message: ThreadMessage, bridge: NotchBridge, canAct: () => boolean): HTMLLIElement {
   if (message.approval) return mountApprovalCard(message, bridge, canAct)
   const item = node('li', `msg from-${message.from}`)
   item.dataset.id = message.id
   if (message.context) item.append(node('span', 'context', message.context))
-  item.append(node('div', 'bubble', message.text === '' && message.streaming ? '…' : message.text))
+  item.append(bubbleOf(message))
   if (message.chips.length > 0) {
     const row = node('div', 'chips')
     for (const chip of message.chips) {
