@@ -14,6 +14,8 @@ interface Entry {
   readonly at: number
   readonly expiresAt: number
   readonly muteUntil?: number
+  /** Tapped and not answered yet: it is offered again if Ultron restarts first. */
+  readonly open?: boolean
 }
 
 export interface MailLedgerDeps {
@@ -29,6 +31,10 @@ export interface MailLedger {
   has(id: string): boolean
   levelOf(id: string): Level | undefined
   record(id: string, level: Level, tapped: boolean): void
+  /** Was it offered and left unanswered (so a restart offers it again)? */
+  unanswered(id: string): boolean
+  /** The owner dealt with the offer (a chip, Not now, or dismissing it). */
+  answered(id: string): void
   muted(id: string): boolean
   notNow(id: string): void
   /** How many messages tapped the owner on the current local day. */
@@ -42,7 +48,8 @@ const isEntry = (item: unknown): item is Entry =>
   typeof item === 'object' && item !== null && typeof (item as Entry).key === 'string' &&
   (LEVELS as readonly string[]).includes((item as Entry).level) && typeof (item as Entry).tapped === 'boolean' &&
   Number.isFinite((item as Entry).at) && Number.isFinite((item as Entry).expiresAt) &&
-  ((item as Entry).muteUntil === undefined || Number.isFinite((item as Entry).muteUntil))
+  ((item as Entry).muteUntil === undefined || Number.isFinite((item as Entry).muteUntil)) &&
+  ((item as Entry).open === undefined || typeof (item as Entry).open === 'boolean')
 
 function parse(text: string | undefined): Entry[] {
   if (text === undefined || text === '') return []
@@ -84,13 +91,21 @@ export function createMailLedger(deps: MailLedgerDeps): MailLedger {
     record(id, level, tapped) {
       const now = deps.now()
       const before = find(id)
-      store({ key: keyOf(id), level, tapped: tapped || before?.tapped === true, at: tapped && before?.tapped !== true ? now : (before?.at ?? now), expiresAt: now + MAIL_LEDGER_TTL_MS, ...(before?.muteUntil === undefined ? {} : { muteUntil: before.muteUntil }) })
+      store({ key: keyOf(id), level, tapped: tapped || before?.tapped === true, at: tapped && before?.tapped !== true ? now : (before?.at ?? now), expiresAt: now + MAIL_LEDGER_TTL_MS, ...(tapped ? { open: true } : {}), ...(before?.muteUntil === undefined ? {} : { muteUntil: before.muteUntil }) })
+    },
+    unanswered: (id) => find(id)?.open === true,
+    answered(id) {
+      const before = find(id)
+      if (before?.open !== true) return
+      const { open: _open, ...rest } = before
+      store(rest)
     },
     muted: (id) => (find(id)?.muteUntil ?? 0) > deps.now(),
     notNow(id) {
       const now = deps.now()
       const before = find(id) ?? { key: keyOf(id), level: 'priority' as const, tapped: true, at: now, expiresAt: now + MAIL_LEDGER_TTL_MS }
-      store({ ...before, muteUntil: now + MAIL_NOT_NOW_MS })
+      const { open: _open, ...rest } = before as Entry
+      store({ ...rest, muteUntil: now + MAIL_NOT_NOW_MS })
     },
     hold() {
       held += 1
