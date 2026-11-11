@@ -129,14 +129,10 @@ export function createAutomationEngine(deps: AutomationEngineDeps): AutomationEn
 
   async function check(): Promise<void> {
     if (!deps.isActive()) return
-    deps.ledger.hold()
-    try {
-      for (const rule of deps.rules.active()) {
-        if (!deps.isActive()) break
-        await runRule(rule)
-      }
-    } finally {
-      deps.ledger.release()
+    for (const rule of deps.rules.active()) {
+      if (!deps.isActive()) break
+      // written as each item is handled, so quitting in the middle of a slow check never forgets what was already noticed
+      await runRule(rule)
     }
   }
 

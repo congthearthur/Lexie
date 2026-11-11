@@ -10,6 +10,8 @@ const MAX_LIST_LINES = 40
 const REPORT_LINES = 10
 /** The most files one card carries. It also keeps the card's value inside the approval edit limit. */
 export const MAX_CARD_FILES = 100
+/** Stay well inside the 10,000-character limit on an edited value, so unticking a box always works. */
+const MAX_CARD_CHARS = 9_000
 const MEGABYTE = 1024 * 1024
 const DAY_MS = 86_400_000
 const KINDS: readonly FileKind[] = ['screenshot', 'installer', 'document', 'image', 'archive', 'other']
@@ -93,10 +95,22 @@ function checklist(rows: readonly { from: string; toFolder?: string; text: strin
   return rows.map((row, i) => ({ line: lines[i]!, from: row.from, ...(row.toFolder === undefined ? {} : { toFolder: row.toFolder }) }))
 }
 
+/** The first rows whose joined lines fit on one card. */
+function fitCard<T extends { text: string }>(items: readonly T[]): readonly T[] {
+  const kept: T[] = []
+  let chars = 0
+  for (const item of items.slice(0, MAX_CARD_FILES)) {
+    chars += item.text.length + 24 // a " [n]" tail and the line break
+    if (chars > MAX_CARD_CHARS) break
+    kept.push(item)
+  }
+  return kept
+}
+
 function tidyRows(entries: readonly FileEntry[], root: string): { rows: readonly Row[]; total: number } {
   const moves: readonly TidyMove[] = planTidy(entries, root)
-  const shown = moves.slice(0, MAX_CARD_FILES)
-  return { rows: checklist(shown.map((m) => ({ from: m.from, toFolder: m.toFolder, text: `${displayName(path.basename(m.from))} → ${path.basename(m.toFolder)}` }))), total: moves.length }
+  const shown = fitCard(moves.map((m) => ({ from: m.from, toFolder: m.toFolder, text: `${displayName(path.basename(m.from))} → ${path.basename(m.toFolder)}` })))
+  return { rows: checklist(shown), total: moves.length }
 }
 
 interface TrashFilters {
@@ -109,7 +123,7 @@ function trashRows(entries: readonly FileEntry[], filters: TrashFilters, now: nu
   const matches = entries
     .filter((e) => (filters.kind === 'any' || e.kind === filters.kind) && e.bytes >= filters.megabytes * MEGABYTE && now - e.modifiedAt >= filters.olderDays * DAY_MS)
     .sort((a, b) => b.bytes - a.bytes || (a.name < b.name ? -1 : 1))
-  return { rows: checklist(matches.slice(0, MAX_CARD_FILES).map((e) => ({ from: e.path, text: `${displayName(e.name)} (${formatBytes(e.bytes)})` }))), total: matches.length }
+  return { rows: checklist(fitCard(matches.map((e) => ({ from: e.path, text: `${displayName(e.name)} (${formatBytes(e.bytes)})` })))), total: matches.length }
 }
 
 const filtersOf = (input: Readonly<Record<string, unknown>>): TrashFilters => ({

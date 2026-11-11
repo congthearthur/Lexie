@@ -151,6 +151,15 @@ describe('files_move', () => {
     expect(t.moved).toEqual([[`${ROOT}/${hostile}`, `${ROOT}/Screenshots`]])
   })
 
+  test('a card with long names stays under the edit limit so unticking still works', async () => {
+    const long = 'x'.repeat(100)
+    const t = setup(Array.from({ length: 100 }, (_, i) => file(`Screenshot ${long} ${String(i).padStart(3, '0')}.png`, 'screenshot')))
+    const draft = await t.tool<GatedTool>('move').propose({ root: 'Downloads' }, ctx)
+    expect(fieldOf(draft).value.length).toBeLessThanOrEqual(9_000)
+    expect(fieldOf(draft).options!.length).toBeLessThan(100)
+    expect(draft.question).toContain('100')
+  })
+
   test('at most 100 files go on one card, and the question says how many there are in all', async () => {
     const t = setup(Array.from({ length: 130 }, (_, i) => file(`Screenshot ${String(i).padStart(3, '0')}.png`, 'screenshot')))
     const draft = await t.tool<GatedTool>('move').propose({ root: 'Downloads' }, ctx)

@@ -207,6 +207,20 @@ describe('the automation engine', () => {
     expect(t.timers.filter((x) => x.ms === AUTOMATION_CHECK_MS)).toHaveLength(0)
   })
 
+  test('what a check recorded is on disk as soon as each item is handled, so a quit mid-check does not forget it', async () => {
+    let release: () => void = () => {}
+    const checks = { first: async () => hits(1, 'a'), slow: () => new Promise<readonly TriggerHit[]>((resolve) => { release = () => resolve([]) }) }
+    const t = setup({ checks })
+    t.addRule('r1', 'first')
+    t.addRule('r2', 'slow')
+    const run = t.engine.checkNow()
+    await new Promise((r) => setImmediate(r))
+    const restarted = t.rebuild() // as if the app quit now, while the slow trigger is still running
+    expect(restarted.ledger.handled('r1', 'a0')).toBe(true)
+    release()
+    await run
+  })
+
   test('a failing surface callback never stops the check', async () => {
     const t = setup({ checks: { big: async () => hits(2) } })
     t.addRule('r1', 'big')

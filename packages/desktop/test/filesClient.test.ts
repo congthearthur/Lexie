@@ -101,6 +101,35 @@ describe('scanSize', () => {
   })
 })
 
+describe('review fixes', () => {
+  test('scanSize skips a sub-folder it cannot read and keeps counting', async () => {
+    write(path.join(root, 'a.txt'), 100)
+    write(path.join(root, 'locked', 'b.txt'), 100)
+    fs.chmodSync(path.join(root, 'locked'), 0o000)
+    try {
+      const scanned = await make().scanSize(root)
+      expect(scanned.bytes).toBeGreaterThanOrEqual(100)
+      expect(scanned.files).toBeGreaterThanOrEqual(1)
+    } finally {
+      fs.chmodSync(path.join(root, 'locked'), 0o755)
+    }
+  })
+
+  test('scanSize does not descend into hidden folders or app bundles', async () => {
+    write(path.join(root, 'a.txt'), 100)
+    write(path.join(root, '.git', 'obj'), 5000)
+    write(path.join(root, 'X.app', 'Contents', 'bin'), 5000)
+    const scanned = await make().scanSize(root)
+    expect(scanned.bytes).toBe(100)
+  })
+
+  test('a folder that contains the home folder or a system place is not a root (for example /Users), and targets inside system places are refused', async () => {
+    expect(make({ roots: () => [path.dirname(home)] }).roots()).toEqual([])
+    expect(make({ roots: () => ['/System/Library'] }).roots()).toEqual([])
+    expect(make().roots()).toEqual([root])
+  })
+})
+
 describe('diskUsage', () => {
   test('reports the used fraction from the system, or from an injected reader', async () => {
     const real = await make().diskUsage()

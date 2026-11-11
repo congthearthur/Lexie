@@ -80,7 +80,8 @@ export function createFilesClient(deps: FilesClientDeps): FilesClient {
   const budgetMs = deps.budgetMs ?? SCAN_BUDGET_MS
   const now = deps.now ?? Date.now
   const link = deps.link ?? ((from: string, to: string) => fsp.link(from, to))
-  const isSystem = (p: string): boolean => p === path.parse(p).root || p === deps.home || p === path.join(deps.home, 'Library') || inside(p, path.join(deps.home, 'Library')) || SYSTEM_PREFIXES.some((prefix) => inside(p, prefix))
+  const isSystem = (p: string): boolean =>
+    p === path.parse(p).root || inside(deps.home, p) || inside(p, path.join(deps.home, 'Library')) || SYSTEM_PREFIXES.some((prefix) => inside(p, prefix) || inside(prefix, p))
   const safeRoots = (): string[] => deps.roots().filter((root) => path.isAbsolute(root)).map((root) => path.resolve(root)).filter((root) => !isSystem(root))
 
   async function realRoots(): Promise<string[]> {
@@ -101,17 +102,23 @@ export function createFilesClient(deps: FilesClientDeps): FilesClient {
       if (!inside(target, root) || (!opts.dir && target === root)) continue
       const relative = path.relative(root, target)
       if (relative !== '' && relative.split(path.sep).some(isHiddenOrBundle)) return { kind: 'outside' }
+      if (isSystem(target)) return { kind: 'outside' }
       return { kind: 'ok', target }
     }
     return { kind: 'outside' }
   }
 
   async function* walk(folder: string): AsyncGenerator<fs.Dirent> {
-    const dir = await fsp.opendir(folder)
+    let dir: fs.Dir
+    try {
+      dir = await fsp.opendir(folder)
+    } catch {
+      return // an unreadable folder is skipped, never an error
+    }
     try {
       for await (const entry of dir) yield entry
     } catch {
-      // an unreadable folder just ends its listing
+      // a folder that fails halfway just ends its listing
     }
   }
 
@@ -148,6 +155,7 @@ export function createFilesClient(deps: FilesClientDeps): FilesClient {
         seen += 1
         if (seen > maxEntries || now() - started > budgetMs) return { bytes, files, truncated: true }
         const full = path.join(current, entry.name)
+        if (isHiddenOrBundle(entry.name)) continue
         if (entry.isDirectory()) stack.push(full)
         else if (entry.isFile()) {
           const stat = await fsp.lstat(full).catch(() => undefined)
