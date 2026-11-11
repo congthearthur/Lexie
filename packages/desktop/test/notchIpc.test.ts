@@ -4,7 +4,7 @@ import { parseChipPayload, parsePausePayload } from '../src/notchIpc'
 describe('parseChipPayload', () => {
   test('accepts a message id and a known chip', () => {
     expect(parseChipPayload({ messageId: 'm1', chip: 'why' })).toEqual({ ok: true, messageId: 'm1', chip: 'why' })
-    for (const chip of ['action', 'notNow', 'why', 'copy', 'turnOff']) {
+    for (const chip of ['action', 'notNow', 'why', 'copy', 'turnOff', 'open']) {
       expect(parseChipPayload({ messageId: 'm1', chip })).toMatchObject({ ok: true, chip })
     }
   })
