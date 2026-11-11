@@ -1,4 +1,6 @@
 import type { ApprovalEvent } from '@ultron/core'
+import type { NoticedStatus } from './automations/noticed'
+import type { NoticedDetail, WatchersState } from './automations/service'
 import type { AwarenessView } from './awareness/view'
 import type { PauseOption } from './awareness/pause'
 import type { DaySummary } from './chat/daySummary'
@@ -17,6 +19,22 @@ export const CHANNELS = {
   keyRemove: 'app:key:remove',
   permissionOpen: 'app:permission:open',
   awarenessState: 'app:awareness:state',
+  watchersState: 'watchers:state',
+  watchersAddTemplate: 'watchers:add-template',
+  watchersSaveRule: 'watchers:save-rule',
+  watchersSetEnabled: 'watchers:set-enabled',
+  watchersRemoveRule: 'watchers:remove-rule',
+  watchersNoticed: 'watchers:noticed',
+  watchersSetStatus: 'watchers:set-status',
+  watchersClear: 'watchers:clear',
+  watchersRun: 'watchers:run',
+  watchersUndoList: 'watchers:undo-list',
+  watchersUndo: 'watchers:undo',
+  watchersSettings: 'watchers:settings',
+  watchersAddFolder: 'watchers:add-folder',
+  watchersRemoveFolder: 'watchers:remove-folder',
+  watchersSentence: 'watchers:sentence',
+  watchersOpened: 'watchers:opened',
   notchView: 'notch:view',
   notchPointer: 'notch:pointer',
   notchClick: 'notch:click',
@@ -58,6 +76,38 @@ export type ActionResult =
   | { readonly ok: true; readonly state: AppState }
   | { readonly ok: false; readonly reason: string }
 
+/** The answer to a change on the Watchers page: the page's new state, or why it was refused. */
+export type WatchersReply =
+  | { readonly ok: true; readonly state: WatchersState }
+  | { readonly ok: false; readonly reason: string }
+
+/** A rule drafted from a sentence: the rule to review and the same in plain words. Nothing is saved until the owner saves it. */
+export type SentenceReply =
+  | { readonly ok: true; readonly rule: Record<string, unknown>; readonly plain: string }
+  | { readonly ok: false; readonly reason: string }
+
+/** The Watchers page's side of `window.ultronApp`. */
+export interface WatchersBridge {
+  readonly state: () => Promise<WatchersState>
+  readonly addTemplate: (id: string) => Promise<WatchersReply>
+  readonly saveRule: (rule: Record<string, unknown>) => Promise<WatchersReply>
+  readonly setEnabled: (id: string, enabled: boolean) => Promise<WatchersReply>
+  readonly removeRule: (id: string) => Promise<WatchersReply>
+  readonly noticedDetail: (id: string) => Promise<NoticedDetail | undefined>
+  readonly setNoticedStatus: (id: string, status: NoticedStatus) => Promise<WatchersReply>
+  readonly clearNoticed: () => Promise<WatchersReply>
+  readonly runProposal: (id: string) => Promise<'done' | 'failed' | 'denied' | 'gone'>
+  readonly undoList: () => Promise<readonly { readonly id: string; readonly label: string; readonly at: number; readonly count: number }[]>
+  readonly undo: (id: string) => Promise<{ readonly restored: number; readonly skipped: number }>
+  readonly saveSettings: (patch: { dailyTaps?: number; quietHours?: { start: string; end: string } | null }) => Promise<WatchersReply>
+  /** Opens the folder picker (in the main process) and adds the chosen folder. */
+  readonly addFolder: () => Promise<WatchersReply>
+  readonly removeFolder: (path: string) => Promise<WatchersReply>
+  readonly draftFromSentence: (sentence: string) => Promise<SentenceReply>
+  /** The notch's Open chip: show this noticed item. */
+  readonly onOpenNoticed: (listener: (noticedId: string) => void) => () => void
+}
+
 /** What the preload script exposes to the main-window renderer as `window.ultronApp`. */
 export interface AppBridge {
   readonly getState: () => Promise<AppState>
@@ -66,6 +116,7 @@ export interface AppBridge {
   readonly removeApiKey: () => Promise<ActionResult>
   readonly openPermission: (kind: PermissionKind) => Promise<void>
   readonly getAwareness: () => Promise<AwarenessView>
+  readonly watchers: WatchersBridge
 }
 
 /** Pointer position relative to the head in the notch, each axis in -1..1; null when lost. */
