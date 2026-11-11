@@ -61,10 +61,30 @@ export interface GatedTool extends ToolBase {
 
 export type Tool = ImmediateTool | GatedTool
 
+/** One thing a trigger noticed. `key` stays the same for the same item across checks, so it is handled once. */
+export interface TriggerHit {
+  readonly key: string
+  readonly title: string
+  readonly detail: string
+  /** Plain strings a rule's steps can use as `{{data.<name>}}`. */
+  readonly data: Readonly<Record<string, string>>
+}
+
+/** Something a connector can notice. Checks are local and read-only: they never change anything. */
+export interface Trigger {
+  /** Letters, digits, underscore, hyphen. */
+  readonly name: string
+  readonly description: string
+  /** The parameters a rule gives it (only string, number and boolean fields). */
+  readonly input: InputSchema
+  check(params: Record<string, unknown>, context: ToolContext): Promise<readonly TriggerHit[]>
+}
+
 export interface Connector {
   readonly id: string
   readonly name: string
   readonly tools: readonly Tool[]
+  readonly triggers?: readonly Trigger[]
 }
 
 export const ACTION_KINDS: readonly ActionKind[] = ['read', 'draft', 'write', 'send', 'delete', 'pay']
