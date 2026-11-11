@@ -5,7 +5,7 @@ import type { ReadResult } from './reader'
 import type { ScreenReader } from './readerProcess'
 
 export const SCREEN_PERMISSION_MESSAGE =
-  'Screen Recording permission is needed. Open Ultron Settings > Permissions to grant it.'
+  'Screen Recording permission is needed. Open Lexie Settings > Permissions to grant it.'
 export const SCREEN_UNAVAILABLE_MESSAGE = 'Could not capture the screen. Try again without it.'
 
 export type ScreenInput =

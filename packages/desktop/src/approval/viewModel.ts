@@ -23,9 +23,9 @@ const SYMBOL_BY_MOOD = {
 } as const satisfies Record<ReturnType<typeof approvalMood>, MoodSymbol>
 
 const EYEBROW_BY_MOOD = {
-  asking: 'Ultron asks',
+  asking: 'Lexie asks',
   careful: 'Needs your care',
-  working: 'Ultron is working',
+  working: 'Lexie is working',
   done: 'All done',
 } as const
 
@@ -59,7 +59,7 @@ export function buildApprovalView(state: ApprovalState): ApprovalView {
         announcement: '',
       }
     case 'working':
-      return { ...moodView, title: proposal.question, mode: 'status', ...STATUS_VIEW, announcement: 'Ultron is working' }
+      return { ...moodView, title: proposal.question, mode: 'status', ...STATUS_VIEW, announcement: 'Lexie is working' }
     case 'done':
       return {
         ...moodView,

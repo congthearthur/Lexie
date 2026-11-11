@@ -240,7 +240,7 @@ faceSvg.addEventListener('click', (event) => {
   event.stopPropagation() // a click on his head is never "close the panel"
   if (pokes.poke(Date.now())) bridge.poke()
 })
-// A sleeping Ultron: one click opens the chat (after a beat), three quick clicks wake him for good.
+// A sleeping Lexie: one click opens the chat (after a beat), three quick clicks wake him for good.
 let wakeClicks = 0
 let wakeTimer: ReturnType<typeof setTimeout> | undefined
 function cancelWakeClicks(): void {

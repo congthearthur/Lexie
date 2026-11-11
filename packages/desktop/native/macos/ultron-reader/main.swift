@@ -100,7 +100,7 @@ func walk(_ element: AXUIElement, depth: Int, into collector: inout Collector) {
 
 // MARK: - windows
 
-/// On-screen windows (front to back) that count: not Ultron's own, not tiny, not invisible.
+/// On-screen windows (front to back) that count: not Lexie's own, not tiny, not invisible.
 /// `read` and `front` both use this, so they always look at the same window.
 func eligibleWindows(ignorePid: pid_t) -> [[String: Any]]? {
     let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]
@@ -413,7 +413,7 @@ func runReminders(_ args: [String]) -> Never {
 /// Created on first use, so the other commands (read, ocr, displays) never pay for it.
 enum CalendarStore { static let shared = EKEventStore() }
 let maxEvents = 30
-/// Ultron-created events get this alert, in seconds before the start (negative = before).
+/// Lexie-created events get this alert, in seconds before the start (negative = before).
 let eventAlertOffset: TimeInterval = -15 * 60
 
 func calendarStatus() -> String {
@@ -463,7 +463,7 @@ func describeEvent(_ e: EKEvent, includeNotes: Bool) -> [String: Any] {
     return out
 }
 
-/// The event to act on, or the reason Ultron must not touch it.
+/// The event to act on, or the reason Lexie must not touch it.
 func editableEvent(_ id: String, allowAllDay: Bool) -> EKEvent {
     guard let event = CalendarStore.shared.event(withIdentifier: id) else { fail("not_found") }
     if event.calendar?.allowsContentModifications != true { fail("read_only") }

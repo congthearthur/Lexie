@@ -7,12 +7,12 @@
       content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:"
     />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Ultron</title>
+    <title>Lexie</title>
     <link rel="stylesheet" href="ultron.css" />
   </head>
   <body class="app">
     <nav class="app-nav" aria-label="Main navigation">
-      <h1 class="app-wordmark">Ultron</h1>
+      <h1 class="app-wordmark">Lexie</h1>
       <p class="app-tag">Your work, handled — with the receipts.</p>
       <p class="app-nav-item" aria-current="page">Settings</p>
     </nav>
@@ -53,17 +53,17 @@
           <input id="cap-input" type="number" min="0" max="10000" step="0.5" inputmode="decimal" />
           <button type="submit" class="button">Save cap</button>
         </form>
-        <p class="panel-hint">Ultron stops sending questions to the model once this month's cost reaches the cap.</p>
+        <p class="panel-hint">Lexie stops sending questions to the model once this month's cost reaches the cap.</p>
       </section>
 
       <section class="panel" aria-labelledby="awareness-title">
         <h3 id="awareness-title">Look at my screen to suggest help (beta)</h3>
         <label class="switch-row" for="awareness-toggle">
           <input id="awareness-toggle" type="checkbox" role="switch" />
-          <span>Let Ultron notice what I'm working on and suggest help</span>
+          <span>Let Lexie notice what I'm working on and suggest help</span>
         </label>
         <p id="awareness-status" class="panel-note" aria-live="polite"></p>
-        <p class="panel-hint">Ultron says hello first and tells you what he reads. After that he is on, unless you turn him off here or in that first message. He reads the text of your window on this Mac only, and sends it to the model only when he might have a suggestion. Password managers, private windows, Confidential windows and your never-read list are skipped. He never suggests anything without asking you first.</p>
+        <p class="panel-hint">Lexie says hello first and tells you what she reads. After that she is on, unless you turn her off here or in that first message. She reads the text of your window on this Mac only, and sends it to the model only when he might have a suggestion. Password managers, private windows, Confidential windows and your never-read list are skipped. He never suggests anything without asking you first.</p>
         <div id="awareness-debug" class="debug-panel" hidden>
           <h4>Awareness (debug)</h4>
           <p id="awareness-debug-stats" class="panel-hint"></p>
@@ -75,18 +75,18 @@
         <h3 id="calendar-suggestions-title">Suggest reminders from my calendar</h3>
         <label class="switch-row" for="calendar-suggestions-toggle">
           <input id="calendar-suggestions-toggle" type="checkbox" role="switch" />
-          <span>Let Ultron look ahead in my calendar and suggest reminders</span>
+          <span>Let Lexie look ahead in my calendar and suggest reminders</span>
         </label>
-        <p id="calendar-suggestions-hint" class="panel-hint">Ultron reads your calendar on this Mac every few minutes to suggest reminders: halfway to something far off, the evening before an exam or appointment, a thank-you after an interview. There is no model involved and nothing leaves your Mac. He only suggests; a reminder exists once you approve it. It needs Calendar access (see Permissions above).</p>
+        <p id="calendar-suggestions-hint" class="panel-hint">Lexie reads your calendar on this Mac every few minutes to suggest reminders: halfway to something far off, the evening before an exam or appointment, a thank-you after an interview. There is no model involved and nothing leaves your Mac. He only suggests; a reminder exists once you approve it. It needs Calendar access (see Permissions above).</p>
       </section>
 
       <section class="panel" aria-labelledby="mail-sorting-title">
         <h3 id="mail-sorting-title">Sort my email</h3>
         <label class="switch-row" for="mail-sorting-toggle">
           <input id="mail-sorting-toggle" type="checkbox" role="switch" />
-          <span>Let Ultron read my inbox, sort it, and tell me what matters</span>
+          <span>Let Lexie read my inbox, sort it, and tell me what matters</span>
         </label>
-        <p id="mail-sorting-hint" class="panel-hint">Ultron reads new email in the Mail app every few minutes and sorts each one as Priority, Important, Not urgent or Spam. The sender, the subject and the first lines of each email are sent to the model to do that, and every call counts toward your monthly cap. A Priority email taps you in the notch; the rest comes in two short summaries a day. He only reads and suggests: a reply is sent, or an email moved to Junk, only after you approve a card. It needs permission to control Mail (see Permissions above), and Mail has to be open.</p>
+        <p id="mail-sorting-hint" class="panel-hint">Lexie reads new email in the Mail app every few minutes and sorts each one as Priority, Important, Not urgent or Spam. The sender, the subject and the first lines of each email are sent to the model to do that, and every call counts toward your monthly cap. A Priority email taps you in the notch; the rest comes in two short summaries a day. He only reads and suggests: a reply is sent, or an email moved to Junk, only after you approve a card. It needs permission to control Mail (see Permissions above), and Mail has to be open.</p>
         <div id="mail-options" hidden>
           <div class="field-row">
             <label for="summary-time-1">First summary</label>
@@ -102,7 +102,7 @@
       <section class="panel" aria-labelledby="exclusions-title">
         <h3 id="exclusions-title">Never read these apps or sites</h3>
         <form id="exclusions-form">
-          <label class="sr-only" for="exclusions-input">Apps and sites Ultron must never read, one per line</label>
+          <label class="sr-only" for="exclusions-input">Apps and sites Lexie must never read, one per line</label>
           <textarea id="exclusions-input" rows="4" spellcheck="false" placeholder="1Password&#10;bank.example.com"></textarea>
           <button type="submit" class="button">Save list</button>
         </form>

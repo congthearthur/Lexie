@@ -27,7 +27,7 @@ describe('buildApprovalView', () => {
   test('asks calmly about an internal action', () => {
     expect(buildApprovalView(stateOf('proposed'))).toEqual({
       moodSymbol: 'm-ask',
-      eyebrow: 'Ultron asks',
+      eyebrow: 'Lexie asks',
       title: 'May I save this file?',
       mode: 'review',
       primaryLabel: 'Save it',
@@ -63,12 +63,12 @@ describe('buildApprovalView', () => {
   test('shows the working mood, hides every control, and announces it', () => {
     expect(buildApprovalView(stateOf('working'))).toMatchObject({
       moodSymbol: 'm-work',
-      eyebrow: 'Ultron is working',
+      eyebrow: 'Lexie is working',
       mode: 'status',
       primaryLabel: null,
       canEdit: false,
       canDeny: false,
-      announcement: 'Ultron is working',
+      announcement: 'Lexie is working',
     })
   })
 

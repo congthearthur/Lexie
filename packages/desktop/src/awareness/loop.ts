@@ -38,7 +38,7 @@ export interface AwarenessLoopDeps {
   readonly record: (entry: AwarenessAuditEntry) => void
   readonly store: SuggestionStore
   readonly limiter: CallLimiter
-  /** Ultron's own process id, so his windows are never read as "the screen". */
+  /** Lexie's own process id, so his windows are never read as "the screen". */
   readonly ignorePid: number
   readonly newId: () => string
 }

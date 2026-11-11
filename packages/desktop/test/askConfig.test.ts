@@ -18,8 +18,8 @@ describe('quick-ask config', () => {
     expect(QUICK_ASK_EFFORT).toBe('low')
   })
 
-  test('introduces itself as Ultron', () => {
-    expect(QUICK_ASK_SYSTEM_PROMPT.startsWith('You are Ultron')).toBe(true)
+  test('introduces itself as Lexie', () => {
+    expect(QUICK_ASK_SYSTEM_PROMPT.startsWith('You are Lexie')).toBe(true)
   })
 
   test('tells the model not to guess hidden screen content', () => {

@@ -32,7 +32,7 @@ export interface MailWatcherDeps {
   readonly onCapped?: () => void
   /** False for a mail account the owner switched off: its mail is not read or sorted. */
   readonly isAccountOn?: (accountId: string) => boolean
-  /** The switch is on and Ultron is not paused or asleep. Nothing is read otherwise. */
+  /** The switch is on and Lexie is not paused or asleep. Nothing is read otherwise. */
   readonly isActive: () => boolean
   readonly audit: (entry: AuditEntry) => void
   readonly now: () => number
@@ -123,7 +123,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     const { level, kind, reason } = outcome.sorted
     const item: SortedItem = { id: header.id, level, kind, reason, fromName: header.fromName, fromAddress: header.fromAddress, subject: header.subject, account: header.account, failed: outcome.failed, date: header.date }
     // a priority mail that will get its tap is remembered when it is tapped (or turned into summary), not before:
-    // if Ultron quits while it waits, it is sorted again and shown after the restart instead of being lost
+    // if Lexie quits while it waits, it is sorted again and shown after the restart instead of being lost
     if (!(level === 'priority' && !outcome.failed)) deps.ledger.record(header.id, level, false)
     items.set(header.id, { item, tapped: false })
     for (const oldest of [...items.keys()].slice(0, Math.max(0, items.size - MAX_REMEMBERED_ITEMS))) items.delete(oldest)

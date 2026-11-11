@@ -41,7 +41,7 @@ export interface AgentService {
   start(input: AskInput, emit: (message: AskMessage) => void, options?: { readonly answerId?: string }): Promise<void>
   cancel(): void
   isBusy(): boolean
-  /** Gives the next turn a note about one of Ultron's chat messages (such as which email a chip was about). */
+  /** Gives the next turn a note about one of Lexie's chat messages (such as which email a chip was about). */
   addNote(messageId: string, note: string): void
 }
 

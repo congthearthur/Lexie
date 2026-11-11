@@ -1,5 +1,5 @@
 /**
- * Builds Ultron's head from the mascot symbol sheet and draws one frame of it.
+ * Builds Lexie's head from the mascot symbol sheet and draws one frame of it.
  * Geometry and constants come from the approved mockup (face-expressions.html).
  */
 const NS = 'http://www.w3.org/2000/svg'

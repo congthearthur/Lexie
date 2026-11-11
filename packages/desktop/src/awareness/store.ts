@@ -1,7 +1,7 @@
 import type { Suggestion } from './types'
 
 export const MAX_SUGGESTIONS = 50
-/** Ultron forgets what he noticed after this long. */
+/** Lexie forgets what he noticed after this long. */
 export const SUGGESTION_TTL_MS = 30 * 60_000
 
 export interface SuggestionStore {

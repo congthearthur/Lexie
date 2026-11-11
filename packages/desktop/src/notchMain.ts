@@ -54,7 +54,7 @@ export interface NotchMain {
 
 const IS_MAC = process.platform === 'darwin'
 
-/** A non-activating panel at the top of the screen: it never takes focus or activates Ultron. */
+/** A non-activating panel at the top of the screen: it never takes focus or activates Lexie. */
 function createNotchWindow(): BrowserWindow {
   const window = new BrowserWindow({
     // a non-activating panel is a macOS thing; elsewhere it is a plain frameless, non-focusable window

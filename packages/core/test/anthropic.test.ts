@@ -61,7 +61,7 @@ const finalMessage = (overrides: Record<string, unknown> = {}) => ({
 
 const request: ModelRequest = {
   modelId: 'claude-opus-5-5',
-  system: 'You are Ultron.',
+  system: 'You are Lexie.',
   messages: [{ role: 'user', content: 'Hi' }],
   maxTokens: 1024,
 }
@@ -110,7 +110,7 @@ describe('createClaudeProvider', () => {
       max_tokens: 1024,
       messages: [{ role: 'user', content: 'Hi' }],
       system: [
-        { type: 'text', text: 'You are Ultron.', cache_control: { type: 'ephemeral' } },
+        { type: 'text', text: 'You are Lexie.', cache_control: { type: 'ephemeral' } },
       ],
     })
   })

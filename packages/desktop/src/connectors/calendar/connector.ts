@@ -39,7 +39,7 @@ const whenOf = (event: CalendarEvent): string => describeRange(event.start, even
 const isWritable = (calendars: readonly CalendarInfo[], event: CalendarEvent): boolean =>
   calendars.find((c) => c.id === event.calendarId)?.writable ?? true
 
-/** Why Ultron must not touch this event, if it must not. All-day events can be deleted but not changed. */
+/** Why Lexie must not touch this event, if it must not. All-day events can be deleted but not changed. */
 function blockedBy(event: CalendarEvent, calendars: readonly CalendarInfo[], allowAllDay: boolean): CalendarFailure | undefined {
   if (event.recurring) return 'recurring'
   if (event.hasGuests || event.organizedByOthers) return 'guests'
@@ -84,7 +84,7 @@ async function load(client: CalendarClient, id: string): Promise<Loaded | Calend
   return { event: found.event, calendars: calendars.calendars }
 }
 
-/** The event for a card (ToolError on any problem), refusing what Ultron must not touch. */
+/** The event for a card (ToolError on any problem), refusing what Lexie must not touch. */
 async function loadForProposal(client: CalendarClient, id: unknown, allowAllDay: boolean): Promise<Loaded> {
   const loaded = await load(client, String(id))
   if (typeof loaded === 'string') throw new ToolError(FAILURE_TEXT[loaded])

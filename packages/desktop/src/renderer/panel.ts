@@ -27,7 +27,7 @@ const formatStamp = (at: number): string =>
 /** Three dots that rise and fall in turn while he thinks (an answer that has begun is shown as text). */
 function thinkingDots(): HTMLElement {
   const bubble = node('div', 'bubble')
-  bubble.setAttribute('aria-label', 'Ultron is thinking')
+  bubble.setAttribute('aria-label', 'Lexie is thinking')
   const dots = node('span', 'thinking')
   dots.setAttribute('aria-hidden', 'true')
   for (let i = 0; i < THINKING_DOTS; i++) dots.append(node('i'))

@@ -55,13 +55,16 @@ import { createServices, type Services } from './services'
 import { encodePng, renderRingIcon } from './tray/icon'
 import { buildMenuEntries, type MenuActions } from './tray/menu'
 
-const APP_NAME = 'Ultron'
+/** The name the product shows people. */
+const APP_NAME = 'Lexie'
+/** The name the app was first stored under. Electron ties the data folder and the keychain item that guards the API key to it, so it stays. */
+const STORAGE_NAME = 'Ultron'
 const AUDIT_FILE = 'audit.jsonl'
 /** Home reads only the end of the audit file: a day's lines fit well inside this. */
 const AUDIT_TAIL_BYTES = 512 * 1024
 const TRAY_ICON_SIZE = 22
 
-app.setName(APP_NAME)
+app.setName(STORAGE_NAME)
 
 const platform = getPlatform(process.platform)
 const rendererFile = (name: string) => path.join(__dirname, 'renderer', name)
@@ -118,7 +121,7 @@ function createMainWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1100,
     height: 720,
-    title: 'Ultron',
+    title: 'Lexie',
     show: false,
     webPreferences: {
       preload: path.join(__dirname, 'preloadMain.cjs'),
@@ -445,7 +448,7 @@ app.whenReady().then(async () => {
       now: () => Date.now(),
       newId: () => crypto.randomUUID(),
     })
-    // Ultron's first hello: until it has been shown, nothing is read (unless the user already chose)
+    // Lexie's first hello: until it has been shown, nothing is read (unless the user already chose)
     const notice = createNotice({
       thread,
       now: () => Date.now(),
@@ -485,7 +488,7 @@ app.whenReady().then(async () => {
       },
       onNoticeShown: notice.shown,
       onWake: () => {
-        // only a sleeping Ultron can be woken this way; the first hello is never skipped
+        // only a sleeping Lexie can be woken this way; the first hello is never skipped
         const patch = wakePatch(requireServices().getSettings())
         if (!patch) return
         saveAndApply(

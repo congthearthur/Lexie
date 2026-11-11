@@ -1,6 +1,6 @@
 export type SuggestionKind = 'reply' | 'summary' | 'explain'
 
-/** One piece of help Ultron could offer. Lives in memory only and expires. */
+/** One piece of help Lexie could offer. Lives in memory only and expires. */
 export interface Suggestion {
   readonly id: string
   /** Stable key for "this window and this kind of help", independent of the text on it. */

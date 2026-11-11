@@ -32,8 +32,8 @@ describe('buildHistory', () => {
     expect(history[0]?.content).toBe('a\n\nb')
   })
 
-  test('starts with a user message even when the window opens on an Ultron message', () => {
-    const history = buildHistory([msg('1', 'ultron', 'Hello, I am Ultron.'), msg('2', 'me', 'hi')])
+  test('starts with a user message even when the window opens on an Lexie message', () => {
+    const history = buildHistory([msg('1', 'ultron', 'Hello, I am Lexie.'), msg('2', 'me', 'hi')])
     expect(history).toEqual([{ role: 'user', content: 'hi' }])
   })
 
@@ -64,7 +64,7 @@ describe('buildHistory with notes from tools', () => {
   const NOTE = 'e1 | Lunch with Marie | Tue 10 Nov, 12:00 – 13:00'
   const note = (id: string) => new Map([[id, NOTE]])
 
-  test('appends the note to the Ultron message it belongs to, and to no other', () => {
+  test('appends the note to the Lexie message it belongs to, and to no other', () => {
     const history = buildHistory([msg('1', 'me', 'what is on Tuesday'), msg('a1', 'ultron', 'Lunch at noon.'), msg('3', 'me', 'move it to 1pm')], note('a1'))
     expect(history[1]?.content).toBe(`Lunch at noon.\n\n[What my tools showed last turn, for reference only: ${NOTE}]`)
     expect(history[0]?.content).toBe('what is on Tuesday')
