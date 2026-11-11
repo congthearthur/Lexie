@@ -27,7 +27,7 @@ export function buildAwarenessView(input: ViewInput): AwarenessView {
 const MINUTE_MS = 60_000
 const HOUR_MINUTES = 60
 
-/** One honest line so the user can always tell whether Ultron is looking. */
+/** One honest line so the user can always tell whether Lexie is looking. */
 export function describeAwarenessStatus(
   view: Pick<AwarenessView, 'on' | 'paused' | 'stats'>,
   now: number,

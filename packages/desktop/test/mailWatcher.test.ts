@@ -137,7 +137,7 @@ describe('the mail watcher', () => {
     expect(broken.pendingSummary().map((i) => i.id)).toEqual(['acc1|1'])
   })
 
-  test('a priority mail still waiting for its tap when Ultron quits is not lost: it is sorted and shown after the restart', async () => {
+  test('a priority mail still waiting for its tap when Lexie quits is not lost: it is sorted and shown after the restart', async () => {
     const t = setup({ messages: [header(1), header(2)], levels: { 'acc1|1': 'priority', 'acc1|2': 'priority' } })
     await t.watcher.readNow()
     expect(t.store.shown()!.item.id).toBe('acc1|1')
@@ -147,7 +147,7 @@ describe('the mail watcher', () => {
     expect(restarted.store.shown()!.item.id).toBe('acc1|1')
   })
 
-  test('an offer shown but not answered when Ultron quits comes back after the restart, without using a second tap of the day', async () => {
+  test('an offer shown but not answered when Lexie quits comes back after the restart, without using a second tap of the day', async () => {
     const t = setup({ messages: [header(1)], levels: { 'acc1|1': 'priority' } })
     await t.watcher.readNow()
     expect(t.store.shown()!.item.id).toBe('acc1|1')

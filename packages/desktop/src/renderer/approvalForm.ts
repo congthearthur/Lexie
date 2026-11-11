@@ -126,8 +126,8 @@ export function buildEditForm(proposal: { readonly fields: readonly ProposalFiel
     row.className = 'ac-revise'
     instruction = document.createElement('input')
     instruction.type = 'text'
-    instruction.placeholder = 'Tell Ultron what to change…'
-    instruction.setAttribute('aria-label', 'Tell Ultron what to change')
+    instruction.placeholder = 'Tell Lexie what to change…'
+    instruction.setAttribute('aria-label', 'Tell Lexie what to change')
     reviseButton = document.createElement('button')
     reviseButton.type = 'button'
     reviseButton.className = 'ac-revise-button'

@@ -46,7 +46,7 @@ export function buildSummary(items: readonly SortedItem[], label: string): Summa
 }
 
 export interface SummaryDeliveryDeps {
-  /** The switch is on and Ultron is not paused or asleep. */
+  /** The switch is on and Lexie is not paused or asleep. */
   readonly isActive: () => boolean
   /** Hands over the sorted mail not yet summarised and forgets it. */
   readonly take: () => readonly SortedItem[]

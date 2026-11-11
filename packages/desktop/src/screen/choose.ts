@@ -27,9 +27,9 @@ export const SCREEN_TEXT_PROMPT_ADDENDUM =
 
 const MESSAGES = {
   accessibility:
-    'Ultron needs Accessibility permission to read your screen. Open Ultron Settings > Permissions to grant it.',
-  screen: 'Screen Recording permission is needed. Open Ultron Settings > Permissions to grant it.',
-  unchecked: "Ultron couldn't check what is on your screen, so he sent nothing. Try again.",
+    'Lexie needs Accessibility permission to read your screen. Open Lexie Settings > Permissions to grant it.',
+  screen: 'Screen Recording permission is needed. Open Lexie Settings > Permissions to grant it.',
+  unchecked: "Lexie couldn't check what is on your screen, so she sent nothing. Try again.",
 } as const
 
 const blocked = (message: string): ScreenChoice => ({ kind: 'blocked', message })

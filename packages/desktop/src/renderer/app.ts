@@ -7,7 +7,7 @@ import { isAwarenessOn } from '../store/settings'
 const bridge = (window as unknown as { ultronApp: AppBridge }).ultronApp
 
 const PERMISSIONS: readonly { readonly kind: PermissionKind; readonly label: string; readonly why: string }[] = [
-  { kind: 'screen', label: 'Screen recording', why: 'Lets Ultron see your screen when you ask about it.' },
+  { kind: 'screen', label: 'Screen recording', why: 'Lets Lexie see your screen when you ask about it.' },
   { kind: 'microphone', label: 'Microphone', why: 'For voice and dictation.' },
   { kind: 'accessibility', label: 'Accessibility', why: 'For app control and global dictation.' },
   { kind: 'reminders', label: 'Reminders', why: 'To add and read reminders when you ask.' },
@@ -68,7 +68,7 @@ function describeKey(state: AppState): string {
     case 'env':
       return 'Using the ANTHROPIC_API_KEY from the environment. Save a key here to store it securely.'
     case 'none':
-      return 'No key yet. Ultron needs one to answer questions.'
+      return 'No key yet. Lexie needs one to answer questions.'
   }
 }
 
@@ -113,7 +113,7 @@ function renderMail(state: AppState): void {
       box.checked = !state.settings.mailAccountsOff.includes(account.id)
       box.addEventListener('change', () => {
         const off = box.checked ? state.settings.mailAccountsOff.filter((id) => id !== account.id) : [...state.settings.mailAccountsOff, account.id]
-        void perform(() => bridge.saveSettings({ mailAccountsOff: off }), box.checked ? `Ultron will sort ${account.name}.` : `Ultron will leave ${account.name} alone.`).then(() => bridge.getState().then(render))
+        void perform(() => bridge.saveSettings({ mailAccountsOff: off }), box.checked ? `Lexie will sort ${account.name}.` : `Lexie will leave ${account.name} alone.`).then(() => bridge.getState().then(render))
       })
       label.append(box, ` ${account.name} (${account.address})`) // textContent only: names come from the Mail app
       item.append(label)
@@ -226,7 +226,7 @@ awarenessToggle.addEventListener('change', () => {
   const choice = awarenessToggle.checked ? 'on' : 'off'
   void perform(
     () => bridge.saveSettings({ awarenessChoice: choice }),
-    choice === 'on' ? 'Ultron will look at your screen to suggest help.' : 'Ultron has stopped looking at your screen.',
+    choice === 'on' ? 'Lexie will look at your screen to suggest help.' : 'Lexie has stopped looking at your screen.',
   ).then(() => bridge.getState().then(render)) // a failed save must not leave the switch showing the wrong state
 })
 
@@ -234,7 +234,7 @@ calendarToggle.addEventListener('change', () => {
   const on = calendarToggle.checked
   void perform(
     () => bridge.saveSettings({ calendarSuggestions: on }),
-    on ? 'Ultron will look ahead in your calendar to suggest reminders.' : 'Ultron has stopped reading your calendar.',
+    on ? 'Lexie will look ahead in your calendar to suggest reminders.' : 'Lexie has stopped reading your calendar.',
   ).then(() => bridge.getState().then(render))
 })
 
@@ -242,7 +242,7 @@ mailToggle.addEventListener('change', () => {
   const on = mailToggle.checked
   void perform(
     () => bridge.saveSettings({ mailSorting: on }),
-    on ? 'Ultron will sort your email.' : 'Ultron has stopped reading your email.',
+    on ? 'Lexie will sort your email.' : 'Lexie has stopped reading your email.',
   ).then(() => bridge.getState().then(render))
 })
 

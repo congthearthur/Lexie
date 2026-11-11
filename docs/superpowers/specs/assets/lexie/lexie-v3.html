@@ -1,0 +1,57 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie v3</title>
+<style>body{margin:0;padding:28px 20px;background:#eef0f4;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:960px;margin:0 auto}
+.row{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start}.card{background:#fff;border-radius:22px;padding:18px;box-shadow:0 10px 30px -18px #0006}svg{width:100%;display:block}
+.badge{width:320px}.full{width:300px}.small{display:flex;gap:14px;margin-top:10px}.small svg{width:64px;height:64px}</style></head><body><main>
+<h1>Lexie v3</h1><p>A smart, polished young paralegal: sleek black bob, cat-eye glasses, black blazer and tie.</p>
+<div class="row"><div class="card badge"><div id="badge"></div><div class="small" id="sizes"></div></div><div class="card full" id="full"></div></div>
+<script>
+const K='#0b0c10',HAIR='#15171f',SHEEN='#3a4260',SKIN='#f0c4a4',SKINSH='#dca98a',SUIT='#23273a';
+const lens=(m)=>{const f=m?(x)=>200-x:(x)=>x;return `M${f(56)} 100 q1 -11 16 -11 h${m?-16:16} q9 0 9 11 q0 13 -13 15 h${m?10:-10} q-16 0 -${m?-0:0}`};
+// simple hand-made cat-eye lens paths (left, right)
+const L='M54 96 q0 -9 12 -9 h16 q9 0 9 11 q0 14 -14 16 h-8 q-15 0 -15 -18z';
+const R='M146 96 q0 -9 -12 -9 h-16 q-9 0 -9 11 q0 14 14 16 h8 q15 0 15 -18z';
+const eyes=(px,py)=>[78,122].map(x=>`<ellipse cx="${x}" cy="103" rx="9.5" ry="8" fill="#fff"/><circle cx="${x+px}" cy="${103+py}" r="5.6" fill="#2b2a33"/><circle cx="${x+px+2}" cy="${101+py}" r="1.8" fill="#fff"/>`).join('');
+const face=(px=0,py=0)=>`
+<path d="M38 104 q-4 -70 62 -70 q66 0 62 70 q4 44 -4 70 h-116 q-8 -26 -4 -70z" fill="${HAIR}" stroke="${K}" stroke-width="4" stroke-linejoin="round"/>
+<rect x="88" y="140" width="24" height="34" rx="8" fill="${SKINSH}"/>
+<ellipse cx="100" cy="98" rx="47" ry="55" fill="${SKIN}" stroke="${K}" stroke-width="4"/>
+<circle cx="54" cy="112" r="5.5" fill="none" stroke="#d9a441" stroke-width="2.6"/><circle cx="146" cy="112" r="5.5" fill="none" stroke="#d9a441" stroke-width="2.6"/>
+${eyes(px,py)}
+<path d="M62 82 q15 -10 30 -2 M108 80 q15 -8 30 2" stroke="${K}" stroke-width="4.2" fill="none" stroke-linecap="round"/>
+<path d="M100 113 q-4 7 1 9" stroke="${SKINSH}" stroke-width="3" fill="none" stroke-linecap="round"/>
+<path d="M85 131 q15 14 30 0 q-15 3 -30 0z" fill="#fff" stroke="#8b2f3a" stroke-width="3" stroke-linejoin="round"/>
+<path d="${L}" fill="#cfe6ff" fill-opacity=".25" stroke="${K}" stroke-width="6" stroke-linejoin="round"/><path d="${R}" fill="#cfe6ff" fill-opacity=".25" stroke="${K}" stroke-width="6" stroke-linejoin="round"/><path d="M99 99 h2" stroke="${K}" stroke-width="6" stroke-linecap="round"/>
+<path d="M50 98 Q44 34 100 33 Q156 34 150 98 Q146 66 122 56 Q96 70 50 98z" fill="${HAIR}" stroke="${K}" stroke-width="4" stroke-linejoin="round"/>
+<path d="M70 52 q22 -14 50 -8" stroke="${SHEEN}" stroke-width="3.5" fill="none" stroke-linecap="round"/>`;
+// badge
+badge.innerHTML=`<svg viewBox="0 0 300 300"><defs><radialGradient id="bg" cx=".5" cy=".4" r=".75"><stop offset="0" stop-color="#2d4a86"/><stop offset="1" stop-color="#0e1730"/></radialGradient><clipPath id="c"><circle cx="150" cy="150" r="136"/></clipPath></defs>
+<circle cx="150" cy="150" r="140" fill="#0b0c10"/><circle cx="150" cy="150" r="136" fill="url(#bg)"/><g clip-path="url(#c)">
+<path d="M30 300 q0 -88 120 -92 q120 4 120 92z" fill="${SUIT}" stroke="${K}" stroke-width="5"/>
+<path d="M122 206 l28 52 28 -52z" fill="#fff" stroke="${K}" stroke-width="4" stroke-linejoin="round"/><path d="M142 212 h16 l5 12 -13 48 -13 -48z" fill="${K}"/>
+<path d="M120 206 l-30 60 M180 206 l30 60" stroke="${K}" stroke-width="4" stroke-linecap="round"/>
+<g transform="translate(50 34) scale(1)">${face()}</g></g>
+<text x="150" y="280" text-anchor="middle" font-family="ui-rounded,system-ui" font-weight="800" font-size="26" letter-spacing="4" fill="#fff">LEXIE</text></svg>`;
+sizes.innerHTML=[1,2,3].map(()=>'').join('');
+const mini=`<svg viewBox="0 0 300 300"><circle cx="150" cy="150" r="140" fill="#142347"/><path d="M30 300 q0 -88 120 -92 q120 4 120 92z" fill="${SUIT}"/><path d="M122 206 l28 52 28 -52z" fill="#fff"/><path d="M142 212 h16 l5 12 -13 48 -13 -48z" fill="${K}"/><g transform="translate(50 34)">${face()}</g></svg>`;
+sizes.innerHTML=mini+mini+mini;
+sizes.children[1].style.width='40px';sizes.children[1].style.height='40px';sizes.children[2].style.width='24px';sizes.children[2].style.height='24px';
+// full body
+const arm=(d)=>`<path d="${d}" stroke="${K}" stroke-width="20" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="${SUIT}" stroke-width="13" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+full.innerHTML=`<svg viewBox="0 0 240 440">
+<ellipse cx="120" cy="421" rx="62" ry="7" fill="#1b1f2a" opacity=".12"/>
+<path d="M101 228 h19 l-2 170 h-14z" fill="#2f4670" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/><path d="M121 228 h19 l-3 170 h-14z" fill="#2f4670" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M96 397 h25 q3 13 -7 18 h-24 q-3 -11 6 -18z" fill="${K}"/><path d="M92 412 h30" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+<path d="M119 397 h25 q8 7 5 18 h-24 q-10 -5 -6 -18z" fill="${K}"/><path d="M118 412 h30" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+<rect x="112" y="98" width="16" height="30" rx="6" fill="${SKINSH}"/>
+<path d="M88 130 q32 -14 64 0 l-3 102 h-58z" fill="${SUIT}" stroke="${K}" stroke-width="5" stroke-linejoin="round"/>
+<path d="M107 126 l13 40 13 -40z" fill="#fff" stroke="${K}" stroke-width="3.5" stroke-linejoin="round"/><path d="M116 130 h8 l3 9 -7 38 -7 -38z" fill="${K}"/>
+<path d="M107 126 l-6 42 M133 126 l6 42" stroke="${K}" stroke-width="3" stroke-linecap="round"/>
+${arm('M92 140 Q74 172 82 206 L104 216')}
+<g transform="rotate(-6 92 216)"><rect x="66" y="198" width="50" height="38" rx="4" fill="#d9a441" stroke="${K}" stroke-width="4"/><path d="M66 206 h50" stroke="${K}" stroke-width="3"/><rect x="72" y="190" width="38" height="10" rx="2" fill="#fff" stroke="${K}" stroke-width="3"/><path d="M78 195 h24" stroke="#8a93a6" stroke-width="2.5"/></g>
+<circle cx="100" cy="216" r="8.5" fill="${SKIN}" stroke="${K}" stroke-width="3.5"/>
+${arm('M148 140 Q172 170 164 200 L166 170')}
+<g transform="rotate(8 170 152)"><rect x="160" y="130" width="24" height="42" rx="6" fill="${K}"/><rect x="163" y="135" width="18" height="32" rx="3" fill="#8fd0ff"/><circle cx="172" cy="143" r="3" fill="#fff"/><path d="M166 152 h12 M166 158 h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
+<circle cx="165" cy="170" r="8.5" fill="${SKIN}" stroke="${K}" stroke-width="3.5"/>
+<g transform="translate(58 6) scale(.62)">${face(4,2)}</g>
+<path d="M196 118 q6 -4 12 0 M198 130 q8 -3 14 1" stroke="#8a93a6" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
+</script></main></body></html>

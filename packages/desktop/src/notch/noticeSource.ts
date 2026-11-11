@@ -1,11 +1,11 @@
 import type { NotchSource } from './controller'
 
-export const NOTICE_PEEK = 'Ultron has a quick hello'
+export const NOTICE_PEEK = 'Lexie has a quick hello'
 
 type AwarenessSource = Omit<NotchSource, 'approval' | 'approvalDoneAt'>
 
 /**
- * While Ultron's first hello is due, the notch shows even though awareness is still off: a count of one
+ * While Lexie's first hello is due, the notch shows even though awareness is still off: a count of one
  * and a peek line. The panel does not open by itself; the person opens it when they are ready.
  */
 export function withNotice(

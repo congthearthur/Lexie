@@ -5,14 +5,14 @@
   <key>CFBundleIdentifier</key>
   <string>dev.ultron.reader</string>
   <key>NSRemindersFullAccessUsageDescription</key>
-  <string>Ultron adds and reads reminders only when you ask.</string>
+  <string>Lexie adds and reads reminders only when you ask.</string>
   <key>NSRemindersUsageDescription</key>
-  <string>Ultron adds and reads reminders only when you ask.</string>
+  <string>Lexie adds and reads reminders only when you ask.</string>
   <key>NSCalendarsFullAccessUsageDescription</key>
-  <string>Ultron reads and adds calendar events only when you ask.</string>
+  <string>Lexie reads and adds calendar events only when you ask.</string>
   <key>NSCalendarsUsageDescription</key>
-  <string>Ultron reads and adds calendar events only when you ask.</string>
+  <string>Lexie reads and adds calendar events only when you ask.</string>
   <key>NSAppleEventsUsageDescription</key>
-  <string>Ultron reads your inbox and sends the replies you approve, only when you set it up and ask.</string>
+  <string>Lexie reads your inbox and sends the replies you approve, only when you set it up and ask.</string>
 </dict>
 </plist>

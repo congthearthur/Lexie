@@ -30,7 +30,7 @@ export interface AppIpcDeps {
   readonly readRemindersStatus: () => Promise<PermissionStatus>
   /** Asks the native helper whether Calendar access was granted. */
   readonly readCalendarStatus: () => Promise<PermissionStatus>
-  /** Asks the native helper whether Ultron may control Mail (unknown while Mail is not running). */
+  /** Asks the native helper whether Lexie may control Mail (unknown while Mail is not running). */
   readonly readMailStatus: () => Promise<PermissionStatus>
   /** The accounts in the Mail app; empty when Mail access is not granted. */
   readonly readMailAccounts: () => Promise<AppState['mailAccounts']>

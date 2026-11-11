@@ -11,7 +11,7 @@ export interface ProposalField {
   readonly options?: readonly string[]
 }
 
-/** One thing Ultron wants to do, shown to the user before it happens. */
+/** One thing Lexie wants to do, shown to the user before it happens. */
 export interface ActionProposal {
   readonly id: string
   readonly version: number

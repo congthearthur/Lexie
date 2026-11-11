@@ -17,7 +17,7 @@ export interface WatcherDeps {
   readonly client: Pick<CalendarClient, 'status' | 'calendars' | 'events'>
   readonly ledger: Ledger
   readonly store: CalendarSuggestionStore
-  /** The switch is on, Ultron is not paused or asleep. Nothing is read otherwise. */
+  /** The switch is on, Lexie is not paused or asleep. Nothing is read otherwise. */
   readonly isActive: () => boolean
   readonly now: () => number
   readonly newId: () => string
@@ -93,7 +93,7 @@ export function createWatcher(deps: WatcherDeps): Watcher {
 
   const isFresh = (candidate: Candidate): boolean => !deps.ledger.wasOffered(candidate) && deps.ledger.mutedUntil(candidate) === undefined
 
-  /** Puts the next suggestion in the store if none is waiting, Ultron is active and today's allowance is not used up. */
+  /** Puts the next suggestion in the store if none is waiting, Lexie is active and today's allowance is not used up. */
   function admit(): void {
     if (deps.store.shown() !== undefined || !deps.isActive()) return
     while (queue.length > 0 && deps.ledger.shownToday() < MAX_PER_DAY) {
