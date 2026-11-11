@@ -190,3 +190,20 @@ test('a rule made through the automations tool starts the engine and is the owne
   expect(t.timers.filter((x) => x.ms === 5 * 60_000)).toHaveLength(1)
   expect(t.automations.service.state().rules[0]).toMatchObject({ name: 'Tiny', origin: 'user', enabled: true })
 })
+
+test('adding a folder offers to keep it tidy; Yes shows the owner a card, and approving it saves a rule that is the owner\'s and starts the engine', async () => {
+  fs.mkdirSync(path.join(home, 'Desktop'), { recursive: true })
+  const t = build()
+  t.automations.apply()
+  expect(t.automations.service.addFolder(path.join(home, 'Desktop')).ok).toBe(true)
+  const offer = t.thread.get().messages.find((m) => m.chips.some((c) => c.id === 'yes'))!
+  expect(offer.text).toContain('keep Desktop tidy')
+  expect(await t.automations.chat.chip(offer.id, 'yes')).toBe(true)
+  expect(t.requests).toHaveLength(1)
+  expect(t.requests[0]).toMatchObject({ question: 'Set this up?', primaryLabel: 'Set it up' })
+  expect(t.requests[0]!.fields.find((f) => f.key === 'rule')!.value).toBe("When Desktop has more than 30 screenshots, I'll tell you and offer to tidy them into a Screenshots folder. At most once a day.")
+  expect(t.automations.service.state().rules[0]).toMatchObject({ name: 'Keep Desktop tidy', origin: 'user', enabled: true })
+  expect(t.timers.filter((x) => x.ms === 5 * 60_000)).toHaveLength(1)
+  t.automations.service.addFolder(path.join(home, 'Desktop'))
+  expect(t.thread.get().messages.filter((m) => m.chips.some((c) => c.id === 'yes'))).toHaveLength(0) // not offered again (and already answered)
+})

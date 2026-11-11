@@ -14,6 +14,7 @@ import { describeRule } from './describe'
 import { createAutomationEngine, type AutomationEngine } from './engine'
 import { createAutomationLedger } from './ledger'
 import { createNoticedStore } from './noticed'
+import { createFolderOffers } from './offers'
 import { isGatedKind, type ProposalRequest } from './proposal'
 import { createSentenceDrafter, type SentenceModel } from './ruleFromSentence'
 import { createRuleStore } from './ruleStore'
@@ -112,7 +113,9 @@ export function createAutomations(deps: AutomationsDeps): Automations {
     return verdict
   }
 
+  let offers: ReturnType<typeof createFolderOffers> | undefined
   const service = createAutomationService({
+    onFolderAdded: (folder) => offers?.folderAdded(folder),
     rules, noticed, registry: deps.registry, undo, now: deps.now, newId: deps.newId,
     getSettings: deps.settings.get, updateSettings: deps.settings.update, runProposal, isDirectory: deps.isDirectory,
   })
@@ -133,6 +136,12 @@ export function createAutomations(deps: AutomationsDeps): Automations {
       return `Your rule “${stored.rule.name}” noticed this. ${stored.problem === undefined ? describeRule(stored.rule, words) : ''}`.trim()
     },
   })
+  offers = createFolderOffers({
+    thread: deps.thread, now: deps.now, newId: deps.newId,
+    isWatched: (name) => rules.list().some(({ rule }) => rule.trigger.params.folder === name),
+    propose: runProposal,
+  })
+  const folderOffers = offers
   suggestions.subscribe(chat.sync)
   const drafter = createSentenceDrafter({ model: deps.sentenceModel, registry: deps.registry, newId: deps.newId, isOverCap: deps.isOverCap, audit: deps.audit })
 
@@ -143,7 +152,7 @@ export function createAutomations(deps: AutomationsDeps): Automations {
   const stopFollowing = rules.subscribe(apply)
 
   return {
-    connectors, service, chat, suggestions, engine, drafter, apply,
+    connectors, service, chat: { sync: chat.sync, chip: async (messageId, which) => (await chat.chip(messageId, which)) || folderOffers.chip(messageId, which) }, suggestions, engine, drafter, apply,
     dispose() {
       stopFollowing()
       engine.stop()

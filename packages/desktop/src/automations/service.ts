@@ -60,6 +60,8 @@ export interface AutomationServiceDeps {
   /** Shows the approval card for one tool call and carries it out if approved. */
   readonly runProposal: (request: ProposalRequest) => Promise<GateResult | 'gone'>
   readonly isDirectory: (path: string) => boolean
+  /** A folder was added for the first time. */
+  readonly onFolderAdded?: (path: string) => void
   readonly now: () => number
   readonly newId: () => string
 }
@@ -153,7 +155,9 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
       const current = deps.getSettings().fileFolders
       if (current.includes(path)) return { ok: true, value: undefined }
       if (path !== '/' && !deps.isDirectory(path)) return { ok: false, reason: 'That is not a folder on this Mac.' }
-      return okVoid(deps.updateSettings({ fileFolders: [...current, path] }))
+      const added = okVoid(deps.updateSettings({ fileFolders: [...current, path] }))
+      if (added.ok) deps.onFolderAdded?.(path)
+      return added
     },
     removeFolder(path) {
       deps.updateSettings({ fileFolders: deps.getSettings().fileFolders.filter((folder) => folder !== path) })
