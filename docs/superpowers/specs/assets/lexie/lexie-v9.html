@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie v9</title>
+<style>body{margin:0;padding:28px 20px;background:#f4f5f8;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:900px;margin:0 auto}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}.card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 18px 40px -24px #0007}svg{width:100%;display:block}.full{width:330px}.bust{width:260px}
+.dark{background:#10131c;border-radius:16px;padding:10px;margin-top:14px}.dark svg{width:120px;margin:auto}</style></head><body><main>
+<h1>Lexie v9</h1><p>Same two views, sharper glasses.</p>
+<div class="row"><div class="card bust"><div id="bust"></div><div class="dark" id="notch"></div></div></div>
+<script>
+const defs=`<defs>
+<linearGradient id="gr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5a6275"/><stop offset=".55" stop-color="#363d4e"/><stop offset="1" stop-color="#1d2231"/></linearGradient>
+<linearGradient id="grs" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a3041"/><stop offset=".4" stop-color="#4a5266"/><stop offset="1" stop-color="#232838"/></linearGradient>
+<radialGradient id="scr" cx=".5" cy=".35" r=".8"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#f1f3f8"/><stop offset="1" stop-color="#d6dbe7"/></radialGradient>
+<linearGradient id="dn" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5d7db0"/><stop offset=".5" stop-color="#436291"/><stop offset="1" stop-color="#2d4670"/></linearGradient>
+<linearGradient id="sh" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2f3a"/><stop offset="1" stop-color="#05060a"/></linearGradient>
+<linearGradient id="tan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7b85a"/><stop offset="1" stop-color="#b9852b"/></linearGradient></defs>`;
+const K='#0a0b10';
+const gloss=(x,y,rx,ry,o=.35,r=0)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity="${o}" transform="rotate(${r} ${x} ${y})"/>`;
+const head=(px=0,py=0)=>`
+<rect x="52" y="22" width="136" height="128" rx="50" fill="url(#gr)"/>${gloss(92,40,34,9,.35,-14)}
+<rect x="63" y="36" width="114" height="96" rx="38" fill="url(#scr)"/><rect x="63" y="36" width="114" height="96" rx="38" fill="none" stroke="#9aa3b8" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="${96+px}" cy="${86+py}" rx="7" ry="10" fill="${K}"/><ellipse cx="${144+px}" cy="${86+py}" rx="7" ry="10" fill="${K}"/>${gloss(98+px,82+py,2,3,.9)}${gloss(146+px,82+py,2,3,.9)}
+<path d="M111 111 q9 7 18 0" stroke="${K}" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g fill="#dfeaff" fill-opacity=".14" stroke="${K}" stroke-width="3.6" stroke-linejoin="miter" stroke-miterlimit="10"><path d="M66 69 L113 73 L109 99 L79 101z"/><path d="M174 69 L127 73 L131 99 L161 101z"/></g>
+<path d="M113 77 L127 77" stroke="${K}" stroke-width="3.6" stroke-linecap="square"/><path d="M66 69 L57 65 M174 69 L183 65" stroke="${K}" stroke-width="3.6" stroke-linecap="square"/>
+<path d="M74 80 L88 78 M166 80 L152 78" stroke="#fff" stroke-width="2.2" stroke-linecap="round" opacity=".85"/>`;
+const torso=`
+<rect x="82" y="142" width="76" height="92" rx="30" fill="url(#grs)"/>${gloss(100,160,10,22,.18,10)}
+<path d="M106 146 L120 186 L134 146z" fill="#fff"/><path d="M112 150 h16 l5 12 -13 46 -13 -46z" fill="${K}"/>${gloss(118,166,1.8,9,.35)}`;
+const arm=(d)=>`<path d="${d}" stroke="url(#gr)" stroke-width="17" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="#fff" stroke-opacity=".16" stroke-width="4" fill="none" stroke-linecap="round" transform="translate(-3 -2)"/>`;
+const bustSvg=`<svg viewBox="30 10 180 200">${defs}<ellipse cx="120" cy="206" rx="60" ry="6" fill="#1b1f2a" opacity=".12"/>${torso}${head()}</svg>`;
+bust.innerHTML=bustSvg;
+notch.innerHTML=`<svg viewBox="40 14 160 150">${defs}${torso.replace('y="142"','y="142"')}${head()}</svg>`;
+</script></main></body></html>
