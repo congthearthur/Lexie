@@ -1202,3 +1202,9 @@ body.notch .ac-error[hidden] {
 .shape.surface-open .notch-face {
   z-index: 3;
 }
+
+/* checklist fields on approval cards: one ticked box per item */
+.ac-lines { white-space: pre-line; }
+.draft-checklist { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; min-inline-size: 0; }
+.draft-checklist legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.draft-check { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }

@@ -1,13 +1,13 @@
 import type { ActionKind, DataClass } from './index'
 
-export type EditableKind = 'text' | 'multiline' | 'addresses' | 'datetime' | 'list'
+export type EditableKind = 'text' | 'multiline' | 'addresses' | 'datetime' | 'list' | 'checklist'
 
 export interface ProposalField {
   readonly key: string
   readonly label: string
   readonly value: string
   readonly editable?: EditableKind
-  /** The allowed values of a `list` field. */
+  /** The allowed values of a `list` field, or every item of a `checklist` (whose value is the ticked ones, one per line). */
   readonly options?: readonly string[]
 }
 
@@ -85,10 +85,20 @@ export function isValidDatetimeValue(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
-function isAcceptedEdit(field: ProposalField, next: string): boolean {
-  if (field.editable === 'datetime') return isValidDatetimeValue(next)
-  if (field.editable === 'list') return field.options?.includes(next) ?? false
-  return true
+/** The ticked items of a checklist, in the order of its options; undefined when the edit is not acceptable (nothing ticked, or an item that is not an option). */
+function checklistValue(field: ProposalField, next: string): string | undefined {
+  const options = field.options ?? []
+  const ticked = new Set(next.split('\n'))
+  if (next === '' || [...ticked].some((line) => !options.includes(line))) return undefined
+  return options.filter((option) => ticked.has(option)).join('\n')
+}
+
+/** The value an edit would store, or undefined when the edit is not acceptable. */
+function acceptedValue(field: ProposalField, next: string): string | undefined {
+  if (field.editable === 'datetime') return isValidDatetimeValue(next) ? next : undefined
+  if (field.editable === 'list') return field.options?.includes(next) ? next : undefined
+  if (field.editable === 'checklist') return checklistValue(field, next)
+  return next
 }
 
 function applyEdits(
@@ -98,10 +108,11 @@ function applyEdits(
   let changed = false
   const fields = state.proposal.fields.map((field) => {
     const next = values[field.key]
-    if (field.editable === undefined || next === undefined || next === field.value) return field
-    if (!isAcceptedEdit(field, next)) return field
+    if (field.editable === undefined || next === undefined) return field
+    const value = acceptedValue(field, next)
+    if (value === undefined || value === field.value) return field
     changed = true
-    return { ...field, value: next }
+    return { ...field, value }
   })
   if (!changed) return { ...state, phase: 'proposed' }
   return {

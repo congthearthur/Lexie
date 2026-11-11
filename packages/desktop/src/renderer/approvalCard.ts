@@ -49,7 +49,7 @@ export function mountApprovalCard(message: ThreadMessage, bridge: NotchBridge, c
     for (const field of card.fields) {
       // a date reads as words with its weekday; a past time carries a note beside it
       const isDate = field.editable === 'datetime'
-      const value = node('dd', '', isDate ? describeLocalValue(field.value) : field.value)
+      const value = node('dd', field.editable === 'checklist' ? 'ac-lines' : '', isDate ? describeLocalValue(field.value) : field.value)
       if (isDate && isPastLocalValue(field.value, new Date())) value.append(' ', node('span', 'ac-past', PAST_NOTE))
       draft.append(node('dt', '', field.label), value)
     }
@@ -94,6 +94,8 @@ export function mountApprovalCard(message: ThreadMessage, bridge: NotchBridge, c
   const actions = node('div', 'ac-actions')
   if (card.primaryLabel !== null) {
     const primary = button('ac-primary', card.primaryLabel)
+    // nothing ticked in a checklist means nothing to approve
+    form?.onChange(() => (primary.disabled = !form?.isComplete()))
     primary.addEventListener('click', () => {
       if (card.mode === 'edit' && form) act({ type: 'applyEdits', values: form.values() })
       else act({ type: 'approve', version: card.version })

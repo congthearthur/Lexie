@@ -1289,6 +1289,37 @@ test('reminder card: edit has a date-time picker and a list choice, and Review r
   await item.screenshot({ path: path.join(shotDir, 'reminder-edit.png') })
 })
 
+const TIDY_FIELDS = [{ key: 'files', label: 'Move these', value: 'a.png → Screenshots\nb.png → Screenshots\nc.dmg → Installers', editable: 'checklist', options: ['a.png → Screenshots', 'b.png → Screenshots', 'c.dmg → Installers'] }]
+const TIDY = { title: 'Tidy your Desktop?', primaryLabel: 'Move them', mood: 'asking', eyebrow: 'Lexie asks', fields: TIDY_FIELDS }
+const TIDY_EDIT = { ...TIDY, phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false }
+
+test('checklist card: review shows every line, and edit has one ticked box per item', async ({ page }) => {
+  await openWithApproval(page, TIDY)
+  const review = page.locator('[data-id="ap1"]')
+  await expect(review.locator('.ac-draft dd')).toHaveText('a.png → Screenshots\nb.png → Screenshots\nc.dmg → Installers')
+  await openWithApproval(page, TIDY_EDIT)
+  const item = page.locator('[data-id="ap1"]')
+  const boxes = item.locator('fieldset[data-key="files"] input[type="checkbox"]')
+  await expect(boxes).toHaveCount(3)
+  for (const box of await boxes.all()) await expect(box).toBeChecked()
+  await expect(item.locator('fieldset[data-key="files"] legend')).toHaveText('Move these')
+})
+
+test('checklist card: unticking a box sends only the ticked lines, and nothing ticked disables Review', async ({ page }) => {
+  await openWithApproval(page, TIDY_EDIT)
+  const item = page.locator('[data-id="ap1"]')
+  const boxes = item.locator('fieldset[data-key="files"] input[type="checkbox"]')
+  await boxes.nth(1).uncheck()
+  await item.locator('.ac-primary').click()
+  expect((await approvals(page)).at(-1)).toEqual(['p1', { type: 'applyEdits', values: { files: 'a.png → Screenshots\nc.dmg → Installers' } }])
+  await openWithApproval(page, TIDY_EDIT)
+  const again = page.locator('[data-id="ap1"]')
+  for (const box of await again.locator('input[type="checkbox"]').all()) await box.uncheck()
+  await expect(again.locator('.ac-primary')).toBeDisabled()
+  await again.locator('input[type="checkbox"]').first().check()
+  await expect(again.locator('.ac-primary')).toBeEnabled()
+})
+
 test('reminder card: the live words follow the picker and flag a past time', async ({ page }) => {
   await openWithApproval(page, REMINDER_EDIT)
   const item = page.locator('[data-id="ap1"]')
