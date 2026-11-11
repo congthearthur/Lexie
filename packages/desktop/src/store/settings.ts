@@ -20,11 +20,27 @@ export interface Settings {
   readonly summaryTimes: readonly string[]
   /** Mail accounts (by id) that are switched off for sorting. */
   readonly mailAccountsOff: readonly string[]
+  /** How many times a day automations may tap the owner on the shoulder (the rest wait in the Noticed list). */
+  readonly automationDailyTaps: number
+  /** No automation taps between these local times (`HH:mm`); null means never quiet. */
+  readonly automationQuietHours: QuietHoursSetting | null
+  /** The folders Lexie may look at and tidy, as absolute paths chosen by the owner. */
+  readonly fileFolders: readonly string[]
+}
+
+export interface QuietHoursSetting {
+  readonly start: string
+  readonly end: string
 }
 
 export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '18:00']
 export const MAX_SUMMARY_TIMES = 4
 export const MAX_MAIL_ACCOUNTS_OFF = 50
+export const MIN_DAILY_TAPS = 1
+export const MAX_DAILY_TAPS = 20
+export const DEFAULT_DAILY_TAPS = 5
+export const MAX_FILE_FOLDERS = 20
+export const MAX_FOLDER_LENGTH = 500
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
 
 export type Result<T> =
@@ -134,6 +150,40 @@ function checkAccountsOff(raw: unknown): Result<readonly string[]> {
   return { ok: true, value: [...raw] }
 }
 
+function checkDailyTaps(raw: unknown): Result<number> {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < MIN_DAILY_TAPS || raw > MAX_DAILY_TAPS) {
+    return { ok: false, reason: `Taps a day must be a whole number from ${MIN_DAILY_TAPS} to ${MAX_DAILY_TAPS}.` }
+  }
+  return { ok: true, value: raw }
+}
+
+function checkQuietHours(raw: unknown): Result<QuietHoursSetting | null> {
+  if (raw === null) return { ok: true, value: null }
+  const { start, end } = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  if (typeof start !== 'string' || typeof end !== 'string' || !TIME_PATTERN.test(start) || !TIME_PATTERN.test(end) || start === end) {
+    return { ok: false, reason: 'Quiet hours need two different times, like 22:00 and 07:00.' }
+  }
+  return { ok: true, value: { start, end } }
+}
+
+const ABSOLUTE_PATH = /^(\/|[A-Za-z]:[\\/])/
+
+function tidyFolder(raw: string): string {
+  const trimmed = raw.trim()
+  return trimmed.length > 1 ? trimmed.replace(/[\\/]+$/, '') : trimmed
+}
+
+function checkFileFolders(raw: unknown): Result<readonly string[]> {
+  const bad = { ok: false, reason: 'Choose folders by their full path, up to 20 of them.' } as const
+  if (!isStringList(raw) || raw.length > MAX_FILE_FOLDERS) return bad
+  const folders = raw.map(tidyFolder)
+  for (const folder of folders) {
+    const parts = folder.split(/[\\/]/)
+    if (!ABSOLUTE_PATH.test(folder) || folder === '/' || folder.length > MAX_FOLDER_LENGTH || folder.includes('\u0000') || parts.includes('..')) return bad
+  }
+  return { ok: true, value: [...new Set(folders)] }
+}
+
 function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
   const rules = normaliseExclusions(raw)
   if (rules.length > MAX_SCREEN_EXCLUSIONS) {
@@ -148,7 +198,10 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = raw as Record<string, unknown>
+  const taps = checkDailyTaps(automationDailyTaps)
+  const quiet = checkQuietHours(automationQuietHours ?? null)
+  const folders = checkFileFolders(fileFolders ?? [])
   const exclusions = isStringList(screenExclusions) ? checkExclusions(screenExclusions) : undefined
   return {
     hotkey:
@@ -161,6 +214,9 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     mailSorting: typeof mailSorting === 'boolean' ? mailSorting : defaults.mailSorting,
     summaryTimes: checkSummaryTimes(summaryTimes).ok ? [...(summaryTimes as string[])].sort() : defaults.summaryTimes,
     mailAccountsOff: checkAccountsOff(mailAccountsOff).ok ? (mailAccountsOff as string[]) : defaults.mailAccountsOff,
+    automationDailyTaps: taps.ok ? taps.value : defaults.automationDailyTaps,
+    automationQuietHours: quiet.ok ? quiet.value : defaults.automationQuietHours,
+    fileFolders: folders.ok ? folders.value : defaults.fileFolders,
   }
 }
 
@@ -190,8 +246,14 @@ export function applySettingsPatch(
   if (!summaryTimes.ok) return summaryTimes
   const mailAccountsOff = checkAccountsOff(patch.mailAccountsOff ?? current.mailAccountsOff)
   if (!mailAccountsOff.ok) return mailAccountsOff
+  const taps = checkDailyTaps(patch.automationDailyTaps ?? current.automationDailyTaps)
+  if (!taps.ok) return taps
+  const quiet = checkQuietHours(patch.automationQuietHours === undefined ? current.automationQuietHours : patch.automationQuietHours)
+  if (!quiet.ok) return quiet
+  const folders = checkFileFolders(patch.fileFolders ?? current.fileFolders)
+  if (!folders.ok) return folders
   return {
     ok: true,
-    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, mailAccountsOff: mailAccountsOff.value },
+    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, mailAccountsOff: mailAccountsOff.value, automationDailyTaps: taps.value, automationQuietHours: quiet.value, fileFolders: folders.value },
   }
 }

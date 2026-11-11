@@ -38,6 +38,8 @@ export interface AutomationEngineDeps {
   readonly noticed: NoticedStore
   /** Hands one item to the notch queue (which shows one at a time). */
   readonly surface: (item: Surfaced) => void
+  /** Told about every noticed item, tapped or not, so the app can offer its plan from the Noticed list. */
+  readonly onNoticed?: (item: Surfaced) => void
   readonly settings: () => { readonly dailyTaps: number; readonly quietHours: QuietHours | null }
   /** The engine is on and Lexie is not paused or asleep. Nothing is checked otherwise. */
   readonly isActive: () => boolean
@@ -98,9 +100,10 @@ export function createAutomationEngine(deps: AutomationEngineDeps): AutomationEn
     const mayTap = deps.ledger.tappedToday() < dailyTaps && !inQuietHours(deps.now(), quietHours)
     deps.ledger.record(rule.id, hit.key, mayTap)
     auditRun(rule, 'noticed')
-    if (!mayTap) return
+    const surfaced: Surfaced = { noticedId: item.id, ruleId: rule.id, itemKey: hit.key, ...words }
     try {
-      deps.surface({ noticedId: item.id, ruleId: rule.id, itemKey: hit.key, ...words })
+      deps.onNoticed?.(surfaced)
+      if (mayTap) deps.surface(surfaced)
     } catch (error) {
       console.error('[ultron] Automation surface failed', error instanceof Error ? error.name : 'unknown')
     }

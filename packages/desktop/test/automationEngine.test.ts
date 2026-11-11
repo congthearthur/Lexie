@@ -25,6 +25,7 @@ function setup(opts: { checks?: Record<string, () => Promise<readonly TriggerHit
   let clock = NOW
   let n = 0
   const surfaced: Surfaced[] = []
+  const everything: Surfaced[] = []
   const audit: AuditEntry[] = []
   const timers: { fn: () => void; ms: number; id: number }[] = []
   let timerId = 0
@@ -36,6 +37,7 @@ function setup(opts: { checks?: Record<string, () => Promise<readonly TriggerHit
     const engine = createAutomationEngine({
       rules, registry: () => registry, ledger, noticed,
       surface: (item) => { surfaced.push(item) },
+      onNoticed: (item) => { everything.push(item) },
       settings: () => ({ dailyTaps: state.dailyTaps, quietHours: state.quiet }),
       isActive: () => state.active, audit: (e) => audit.push(e), now: () => clock, newId: () => `a${++n}`,
       setTimer: (fn, ms) => { const id = ++timerId; timers.push({ fn, ms, id }); return id },
@@ -53,7 +55,7 @@ function setup(opts: { checks?: Record<string, () => Promise<readonly TriggerHit
     })
     if (!saved.ok) throw new Error(saved.reason)
   }
-  return { ...made, registry, rebuild: build, rules, addRule, surfaced, audit, timers, state, advance: (ms: number) => { clock += ms }, setClock: (ms: number) => { clock = ms } }
+  return { ...made, everything, registry, rebuild: build, rules, addRule, surfaced, audit, timers, state, advance: (ms: number) => { clock += ms }, setClock: (ms: number) => { clock = ms } }
 }
 
 describe('the automation engine', () => {
@@ -78,6 +80,15 @@ describe('the automation engine', () => {
     expect(t.surfaced).toHaveLength(5)
     expect(t.noticed.list()).toHaveLength(10)
     expect(t.ledger.tappedToday()).toBe(5)
+  })
+
+  test('every noticed item is reported to onNoticed, also the ones that were too many to tap about', async () => {
+    const t = setup({ dailyTaps: 1, checks: { big: async () => hits(3) } })
+    t.addRule('r1', 'big')
+    await t.engine.checkNow()
+    expect(t.surfaced).toHaveLength(1)
+    expect(t.everything.map((i) => i.noticedId).sort()).toEqual(t.noticed.list().map((i) => i.id).sort())
+    expect(t.everything).toHaveLength(3)
   })
 
   test('quiet hours keep the notch silent (also across midnight) but the item is still noticed', async () => {

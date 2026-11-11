@@ -60,7 +60,7 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
@@ -74,6 +74,9 @@ function pickSettingsPatch(payload: unknown): Partial<Settings> {
     ...(typeof mailSorting === 'boolean' ? { mailSorting } : {}),
     ...(Array.isArray(summaryTimes) && summaryTimes.every((time) => typeof time === 'string') ? { summaryTimes: summaryTimes as string[] } : {}),
     ...(Array.isArray(mailAccountsOff) && mailAccountsOff.every((id) => typeof id === 'string') ? { mailAccountsOff: mailAccountsOff as string[] } : {}),
+    ...(automationDailyTaps !== undefined ? { automationDailyTaps: automationDailyTaps as number } : {}),
+    ...(automationQuietHours !== undefined ? { automationQuietHours: automationQuietHours as Settings['automationQuietHours'] } : {}),
+    ...(Array.isArray(fileFolders) && fileFolders.every((folder) => typeof folder === 'string') ? { fileFolders: fileFolders as string[] } : {}),
   }
 }
 

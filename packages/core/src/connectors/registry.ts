@@ -16,6 +16,8 @@ export interface TriggerRef {
 export interface ConnectorRegistry {
   definitions(): readonly ToolDefinition[]
   find(modelName: string): FoundTool | undefined
+  /** Every tool of every connector, in connector order (for pickers; the model uses `definitions`). */
+  tools(): readonly FoundTool[]
   /** Every trigger every connector declares, in connector order. */
   triggers(): readonly TriggerRef[]
   findTrigger(connectorId: string, name: string): TriggerRef | undefined
@@ -67,6 +69,7 @@ export function createRegistry(connectors: readonly Connector[]): ConnectorRegis
   return {
     definitions: () => list,
     find: (modelName) => found.get(modelName),
+    tools: () => [...found.values()],
     triggers: () => [...triggers.values()],
     findTrigger: (connectorId, name) => triggers.get(`${connectorId}.${name}`),
   }

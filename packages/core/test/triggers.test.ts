@@ -35,4 +35,9 @@ describe('connector triggers', () => {
   test('two triggers with the same name in one connector are refused', () => {
     expect(() => createRegistry([connector('files', [trigger('a'), trigger('a')])])).toThrow(/Duplicate trigger/)
   })
+
+  test('tools() lists every tool with its connector id, in connector order', () => {
+    const registry = createRegistry([connector('files'), connector('mail')])
+    expect(registry.tools().map((t) => `${t.connector.id}.${t.tool.name}`)).toEqual(['files.list', 'mail.list'])
+  })
 })
