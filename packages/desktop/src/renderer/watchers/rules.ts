@@ -2,6 +2,8 @@ import type { WatchersState } from '../../automations/service'
 import { ago, button, node, switchRow } from './dom'
 
 export interface RulesActions {
+  readonly newRule: () => void
+  readonly edit: (id: string) => void
   readonly addTemplate: (id: string) => void
   readonly setEnabled: (id: string, enabled: boolean) => void
   readonly askDelete: (id: string) => void
@@ -20,6 +22,7 @@ function ruleItem(rule: WatchersState['rules'][number], actions: RulesActions): 
   if (rule.lastRun !== undefined) item.append(node('p', 'rule-last', `Last noticed something ${ago(rule.lastRun)}.`))
   const actionsRow = node('div', 'rule-actions')
   actionsRow.append(switchRow(rule.enabled ? 'On' : 'Off', rule.enabled, (checked) => actions.setEnabled(rule.id, checked), `rule-switch-${rule.id}`))
+  if (rule.problem === undefined) actionsRow.append(button('button button-quiet', 'Edit', () => actions.edit(rule.id), `rule-edit-${rule.id}`))
   if (actions.confirming === rule.id) {
     actionsRow.append(node('span', 'rule-confirm', `Delete "${rule.name}"?`), button('button', 'Delete', () => actions.confirmDelete(rule.id), `rule-confirm-${rule.id}`), button('button button-quiet', 'Keep', actions.keepRule, `rule-keep-${rule.id}`))
   } else {
@@ -32,7 +35,7 @@ function ruleItem(rule: WatchersState['rules'][number], actions: RulesActions): 
 /** The Rules tab: the owner's rules, the ready-made ones to add, and the two things that already run on their own. */
 export function renderRules(panel: HTMLElement, state: WatchersState, actions: RulesActions): void {
   const mine = node('section', 'panel')
-  mine.append(node('h3', '', 'Your rules'))
+  mine.append(node('h3', '', 'Your rules'), button('button', 'New rule', actions.newRule, 'new-rule'))
   if (state.rules.length === 0) mine.append(node('p', 'panel-note', 'No rules yet. Add a ready-made one below.'))
   else {
     const list = node('ul', 'rule-list')

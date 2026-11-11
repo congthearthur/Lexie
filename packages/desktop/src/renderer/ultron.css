@@ -1263,3 +1263,19 @@ button.app-nav-item:focus-visible { outline: 2px solid var(--color-accent); outl
 .noticed-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .noticed-title { margin: 0; overflow-wrap: anywhere; }
 .noticed-text { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+
+/* ---------- The rule editor ---------- */
+.editor { display: grid; gap: 14px; }
+.editor-body, .editor-fields { display: grid; gap: 12px; }
+.editor-field { display: grid; gap: 4px; }
+.editor-field label { font-size: 13px; font-weight: 600; }
+.editor-field input[type='text'], .editor-field input[type='number'], .editor select, .editor textarea {
+  width: 100%; padding: 8px 10px; font: inherit; color: var(--color-ink); background: transparent; border-radius: 8px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 22%, transparent);
+}
+.editor-field input:focus-visible, .editor select:focus-visible, .editor textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.editor-step { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent); }
+.editor-insert { width: auto; justify-self: start; font-size: 12px; }
+.editor-review { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.editor-name-review { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }

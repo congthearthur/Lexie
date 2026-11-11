@@ -11,12 +11,12 @@ import { builtIns, ruleFromTemplate, TEMPLATES, type BuiltIn } from './templates
 import type { UndoLog } from './undo'
 
 export interface WatchersState {
-  readonly rules: readonly { readonly id: string; readonly name: string; readonly summary: string; readonly enabled: boolean; readonly origin: 'template' | 'user'; readonly problem?: string; readonly lastRun?: number }[]
+  readonly rules: readonly { readonly id: string; readonly name: string; readonly summary: string; readonly enabled: boolean; readonly origin: 'template' | 'user'; readonly problem?: string; readonly lastRun?: number; /** The rule itself, for the editor. */ readonly rule: Rule }[]
   readonly templates: readonly { readonly id: string; readonly name: string; readonly summary: string }[]
   readonly builtIns: readonly BuiltIn[]
   readonly noticed: readonly { readonly id: string; readonly ruleId: string; readonly title: string; readonly status: NoticedStatus; readonly at: number; readonly hasDetail: boolean; readonly hasProposal: boolean }[]
   readonly triggers: readonly { readonly connector: string; readonly name: string; readonly description: string; readonly fields: readonly { readonly key: string; readonly type: 'string' | 'number' | 'boolean' }[] }[]
-  readonly tools: readonly { readonly connector: string; readonly tool: string; readonly description: string; readonly gated: boolean }[]
+  readonly tools: readonly { readonly connector: string; readonly tool: string; readonly description: string; readonly gated: boolean; readonly fields: readonly { readonly key: string; readonly type: 'string' | 'number' | 'boolean' }[] }[]
   readonly folders: readonly string[]
   readonly dailyTaps: number
   readonly quietHours: { readonly start: string; readonly end: string } | null
@@ -80,7 +80,7 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
         const last = noticed.filter((item) => item.ruleId === rule.id).reduce((latest, item) => Math.max(latest, item.at), 0)
         return {
           id: rule.id, name: rule.name, summary: problem === undefined ? describeRule(rule, triggerWords) : problem, enabled: rule.enabled, origin: rule.origin,
-          ...(problem === undefined ? {} : { problem }), ...(last > 0 ? { lastRun: last } : {}),
+          ...(problem === undefined ? {} : { problem }), ...(last > 0 ? { lastRun: last } : {}), rule,
         }
       }),
       templates: TEMPLATES.map(({ id, name, summary }) => ({ id, name, summary })),
@@ -90,7 +90,7 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
         connector, name: trigger.name, description: trigger.description,
         fields: Object.entries(trigger.input.properties).map(([key, field]) => ({ key, type: field.type })),
       })),
-      tools: deps.registry().tools().map(({ connector, tool }) => ({ connector: connector.id, tool: tool.name, description: tool.description, gated: isGatedKind(tool.kind) })),
+      tools: deps.registry().tools().map(({ connector, tool }) => ({ connector: connector.id, tool: tool.name, description: tool.description, gated: isGatedKind(tool.kind), fields: Object.entries(tool.input.properties).map(([key, field]) => ({ key, type: field.type })) })),
       folders: settings.fileFolders,
       dailyTaps: settings.automationDailyTaps,
       quietHours: settings.automationQuietHours,

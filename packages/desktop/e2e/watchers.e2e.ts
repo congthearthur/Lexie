@@ -19,11 +19,20 @@ const appState = {
 const watchersState = {
   rules: [], templates: TEMPLATES,
   builtIns: [{ id: 'calendar-suggestions', name: 'Reminder ideas from my calendar', summary: 'Suggests reminders.', on: true }, { id: 'mail-sorting', name: 'Sort my email', summary: 'Sorts new mail.', on: false }],
-  noticed: [], triggers: [], tools: [], folders: [], dailyTaps: 5, quietHours: null,
+  noticed: [],
+  triggers: [
+    { connector: 'files', name: 'folder_size_over', description: 'One of the chosen folders holds more than a number of gigabytes.', fields: [{ key: 'folder', type: 'string' }, { key: 'gigabytes', type: 'number' }] },
+    { connector: 'files', name: 'disk_nearly_full', description: 'The disk is fuller than a percentage.', fields: [{ key: 'percent', type: 'number' }] },
+  ],
+  tools: [
+    { connector: 'files', tool: 'list', description: 'List files', gated: false, fields: [{ key: 'root', type: 'string' }] },
+    { connector: 'files', tool: 'move', description: 'Tidy', gated: true, fields: [{ key: 'root', type: 'string' }] },
+  ],
+  folders: [], dailyTaps: 5, quietHours: null,
 }
 
 /** The page with a fake bridge: it keeps the Watchers state like the real service would and records every call. */
-async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string } = {}): Promise<void> {
+async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string; saveFail?: string } = {}): Promise<void> {
   await page.addInitScript(({ app, base, extra }) => {
     const w = window as unknown as Record<string, unknown>
     const calls: unknown[][] = []
@@ -41,6 +50,14 @@ async function open(page: Page, patch: Record<string, unknown> = {}, extra: { de
           log('addTemplate', id)
           const t = state.templates.find((x: any) => x.id === id)
           state.rules.push({ id: `r-${id}`, name: t.name, summary: `When: ${t.summary}`, enabled: true, origin: 'template' })
+          return reply()
+        },
+        saveRule: async (rule: any) => {
+          log('saveRule', rule)
+          if (extra.saveFail) return { ok: false, reason: extra.saveFail }
+          const id = rule.id ?? 'r-new'
+          const stored = { ...rule, id, origin: 'user', createdAt: 1 }
+          state.rules = [...state.rules.filter((r: any) => r.id !== id), { id, name: rule.name, summary: `saved ${rule.name}`, enabled: rule.enabled, origin: 'user', rule: stored }]
           return reply()
         },
         setEnabled: async (id: string, enabled: boolean) => { log('setEnabled', id, enabled); state.rules.find((r: any) => r.id === id).enabled = enabled; return reply() },
@@ -330,4 +347,133 @@ test('noticed: it can all be done with the keyboard', async ({ page }) => {
   await page.locator('[data-focus="noticed-dismiss"]').focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.noticed-title + .badge')).toHaveText('Dismissed')
+})
+
+// ---------- the rule editor ----------
+
+const BIG_RULE = {
+  id: 'r1', name: 'Big Downloads', enabled: true, origin: 'user', perDay: 3, createdAt: 1,
+  trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 2 } },
+  steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }],
+}
+const withRule = { rules: [{ id: 'r1', name: 'Big Downloads', summary: 'When: ...', enabled: true, origin: 'user', rule: BIG_RULE }] }
+
+async function fillWhen(page: Page): Promise<void> {
+  await page.locator('#editor-param-folder').fill('Downloads')
+  await page.locator('#editor-param-gigabytes').fill('3')
+}
+
+test('editor: a rule built step by step is saved as asked and shows up in Your rules', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 1 of 4, When')
+  await expect(page.locator('#editor-trigger option')).toHaveText(['One of the chosen folders holds more than a number of gigabytes.', 'The disk is fuller than a percentage.'])
+  await fillWhen(page)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 2 of 4, Then')
+  await expect(page.locator('#editor-title-0')).toHaveValue('{{title}}')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('#editor-name').fill('Big Downloads')
+  await page.locator('#editor-per-day').fill('2')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 4 of 4, Review')
+  await expect(page.locator('#editor-review')).toHaveText('When: One of the chosen folders holds more than a number of gigabytes (folder Downloads, gigabytes 3). Then: tell you.')
+  await page.getByRole('button', { name: 'Save rule' }).click()
+  await expect(page.locator('.editor')).toHaveCount(0)
+  await expect(page.locator('.rule[data-rule-id="r-new"] .rule-name')).toHaveText('Big Downloads')
+  await expect(page.locator('#watchers-notice')).toHaveText('Rule saved.')
+  expect((await calls(page)).filter((c) => c[0] === 'saveRule')).toEqual([['saveRule', {
+    name: 'Big Downloads', enabled: true, perDay: 2,
+    trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } },
+    steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }],
+  }]])
+})
+
+test('editor: editing starts from the rule as it is, and saving sends its id', async ({ page }) => {
+  await open(page, withRule)
+  await goWatchers(page)
+  await page.locator('[data-focus="rule-edit-r1"]').click()
+  await expect(page.locator('.editor h3')).toHaveText('Edit rule: step 1 of 4, When')
+  await expect(page.locator('#editor-param-folder')).toHaveValue('Downloads')
+  await expect(page.locator('#editor-param-gigabytes')).toHaveValue('2')
+  await page.locator('#editor-param-gigabytes').fill('5')
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Save rule' }).click()
+  const [[, saved]] = (await calls(page)).filter((c) => c[0] === 'saveRule') as [[string, any]]
+  expect(saved).toMatchObject({ id: 'r1', name: 'Big Downloads', perDay: 3, trigger: { params: { folder: 'Downloads', gigabytes: 5 } } })
+})
+
+test('editor: a refusal from the service shows its reason and keeps the form open', async ({ page }) => {
+  await open(page, {}, { saveFail: 'The name must be 1 to 80 characters.' })
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await fillWhen(page)
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Save rule' }).click()
+  await expect(page.locator('#editor-error')).toHaveText('The name must be 1 to 80 characters.')
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 4 of 4, Review')
+  await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.locator('#editor-error')).toBeHidden()
+})
+
+test('editor: one do step at most and it comes last; gated actions say they ask first', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await fillWhen(page)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Add: Do something' }).click()
+  await expect(page.getByRole('button', { name: 'Add: Do something' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Add: Tell me' })).toBeDisabled()
+  await expect(page.locator('#editor-tool-1 option')).toHaveText(['Choose what to do…', 'files · list', 'files · move (asks you first)'])
+  await page.locator('#editor-tool-1').selectOption('files.move')
+  await expect(page.locator('#editor-input-1-root')).toBeVisible()
+  await page.locator('#editor-input-1-root').fill('Desktop')
+  await page.getByRole('button', { name: 'Remove' }).last().click()
+  await expect(page.getByRole('button', { name: 'Add: Do something' })).toBeEnabled()
+})
+
+test('editor: the Insert menu puts a placeholder at the cursor of its own field', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await fillWhen(page)
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.locator('#editor-title-0').fill('Big: ')
+  await page.locator('#editor-title-0').press('End')
+  await page.getByLabel('Insert into the title').selectOption('{{detail}}')
+  await expect(page.locator('#editor-title-0')).toHaveValue('Big: {{detail}}')
+  await expect(page.locator('#editor-detail-0')).toHaveValue('{{detail}}')
+})
+
+test('editor: Enter in a field does not save or move on, and Cancel closes without saving', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).click()
+  await page.locator('#editor-param-folder').press('Enter')
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 1 of 4, When')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.locator('.editor')).toHaveCount(0)
+  expect((await calls(page)).filter((c) => c[0] === 'saveRule')).toEqual([])
+})
+
+test('editor: it can be completed with the keyboard alone', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await page.getByRole('button', { name: 'New rule' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('#editor-trigger')).toBeFocused()
+  await page.locator('#editor-param-folder').fill('Downloads')
+  await page.locator('#editor-param-gigabytes').fill('3')
+  for (let i = 0; i < 2; i++) {
+    await page.locator('[data-focus="editor-next"]').focus()
+    await page.keyboard.press('Enter')
+  }
+  await page.locator('#editor-name').fill('K')
+  await page.locator('[data-focus="editor-next"]').focus()
+  await page.keyboard.press('Enter')
+  await page.locator('[data-focus="editor-save"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.rule[data-rule-id="r-new"]')).toBeVisible()
 })

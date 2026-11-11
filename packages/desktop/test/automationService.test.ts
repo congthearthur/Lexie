@@ -52,7 +52,8 @@ describe('the automation service: state', () => {
     expect(state.builtIns.map((b) => [b.id, b.on])).toEqual([['calendar-suggestions', true], ['mail-sorting', false]])
     expect(state.noticed[0]).toMatchObject({ id: entry.id, title: 'Big folder', status: 'open', hasDetail: true })
     expect(state.triggers.find((x) => x.name === 'folder_size_over')).toMatchObject({ connector: 'files', fields: [{ key: 'folder', type: 'string' }, { key: 'gigabytes', type: 'number' }] })
-    expect(state.tools).toEqual([{ connector: 'files', tool: 'list', description: 'List files', gated: false }, { connector: 'files', tool: 'move', description: 'Tidy', gated: true }])
+    expect(state.tools).toEqual([{ connector: 'files', tool: 'list', description: 'List files', gated: false, fields: [] }, { connector: 'files', tool: 'move', description: 'Tidy', gated: true, fields: [{ key: 'root', type: 'string' }] }])
+    expect(state.rules[0]!.rule).toMatchObject({ name: 'Big Downloads', perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }] })
     expect(state).toMatchObject({ folders: [], dailyTaps: 5, quietHours: null })
   })
 

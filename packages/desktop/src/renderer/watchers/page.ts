@@ -1,5 +1,7 @@
 import type { WatchersState } from '../../automations/service'
 import type { WatchersBridge, WatchersReply } from '../../ipc'
+import type { Rule } from '../../automations/rule'
+import { renderEditor } from './editor'
 import { renderNoticed, type UndoBatch } from './noticed'
 import { renderRules } from './rules'
 import { renderWatcherSettings } from './watcherSettings'
@@ -33,6 +35,9 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   let detail: Awaited<ReturnType<WatchersBridge['noticedDetail']>> | null | undefined
   let undoBatches: readonly UndoBatch[] = []
   let confirmingClear = false
+  /** The rule form is open: for a new rule (`initial` absent) or an edit. `token` makes each opening a fresh draw. */
+  let editing: { readonly initial?: Rule; readonly token: number } | undefined
+  let editorToken = 0
   let message: string | undefined
   /** What each tab was last drawn from: a tab is drawn again only when its own data changed, so typing is never wiped by an unrelated change. */
   const drawnFrom: Partial<Record<Tab, string>> = {}
@@ -67,8 +72,25 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   function draw(): void {
     if (!state) return
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.focus : undefined
-    redraw('rules', { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming }, () =>
-      renderRules(panels.rules, state!, {
+    redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming } : { editing: editing.token }, () =>
+      editing !== undefined ? renderEditor(panels.rules, { state: state!, ...(editing.initial === undefined ? {} : { initial: editing.initial }), save: (rule) => bridge.saveRule(rule), close: (saved) => {
+        editing = undefined
+        if (saved) {
+          state = saved.state
+          say('Rule saved.', false)
+        }
+        draw()
+      } }) : renderRules(panels.rules, state!, {
+        newRule: () => {
+          editing = { token: ++editorToken }
+          draw()
+        },
+        edit: (id) => {
+          const stored = state?.rules.find((item) => item.id === id)
+          if (stored === undefined) return
+          editing = { initial: stored.rule, token: ++editorToken }
+          draw()
+        },
         addTemplate: (id) => void apply(bridge.addTemplate(id), 'Added.'),
         setEnabled: (id, enabled) => void apply(bridge.setEnabled(id, enabled)),
         askDelete: (id) => {
