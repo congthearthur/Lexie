@@ -613,6 +613,7 @@ app.whenReady().then(async () => {
     service: automationsMain.service,
     isFromMainWindow: (senderId) => mainWindow !== null && mainWindow.webContents.id === senderId,
     getWindow: () => mainWindow ?? undefined,
+    tell: (text) => notch?.say(text),
     draftFromSentence: (sentence) => automationsMain.drafter.draft(sentence),
   })
 

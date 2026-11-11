@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseEnabled, parseFolderPath, parseId, parseRulePayload, parseSettingsPatch, parseStatus } from '../src/automations/ipcInput'
+import { parseTell, parseEnabled, parseFolderPath, parseId, parseRulePayload, parseSettingsPatch, parseStatus } from '../src/automations/ipcInput'
 
 describe('parseId', () => {
   test('a short non-empty string passes; anything else does not', () => {
@@ -43,5 +43,13 @@ describe('parseRulePayload', () => {
   test('an object of reasonable size is passed on for the service to validate; anything else is refused', () => {
     expect(parseRulePayload({ name: 'x' }).ok).toBe(true)
     for (const bad of ['text', 5, null, [], { name: 'x'.repeat(30_000) }]) expect(parseRulePayload(bad).ok).toBe(false)
+  })
+})
+
+describe('parseTell', () => {
+  test('one to 400 characters of text, trimmed; anything else is refused', () => {
+    expect(parseTell('  keep my Desktop tidy ')).toEqual({ ok: true, value: 'keep my Desktop tidy' })
+    for (const bad of ['', '   ', 'x'.repeat(401), 5, null, {}]) expect(parseTell(bad).ok).toBe(false)
+    expect(parseTell('x'.repeat(400)).ok).toBe(true)
   })
 })

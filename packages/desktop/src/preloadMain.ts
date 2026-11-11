@@ -25,6 +25,7 @@ const bridge: AppBridge = {
     addFolder: () => ipcRenderer.invoke(CHANNELS.watchersAddFolder),
     removeFolder: (path) => ipcRenderer.invoke(CHANNELS.watchersRemoveFolder, path),
     draftFromSentence: (sentence) => ipcRenderer.invoke(CHANNELS.watchersSentence, sentence),
+    tell: (text) => ipcRenderer.invoke(CHANNELS.watchersTell, text),
     onOpenNoticed(listener) {
       const handler = (_event: Electron.IpcRendererEvent, id: unknown): void => {
         if (typeof id === 'string') listener(id)

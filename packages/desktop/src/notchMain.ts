@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { BrowserWindow, ipcMain, screen, systemPreferences } from 'electron'
-import { parseAskInput } from './ask/input'
+import { parseAskInput, type AskInput } from './ask/input'
 import { routeAsk } from './agent/route'
 import type { AgentService } from './agent/service'
 import type { AskService } from './ask/service'
@@ -49,6 +49,8 @@ export interface NotchMainDeps {
 export interface NotchMain {
   /** The quick-ask hotkey: opens the panel with the cursor in the Message box, or closes it. */
   readonly onHotkey: () => void
+  /** Sends a message as if it was typed in the panel (same path), and opens the panel so the answer can be seen. */
+  readonly say: (text: string) => void
   readonly dispose: () => void
 }
 
@@ -185,15 +187,13 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     if (!parsed.ok) return
     deps.chat.chip(parsed.messageId, parsed.chip).catch((error: unknown) => console.error('[ultron] Chip failed', error instanceof Error ? error.name : 'unknown'))
   }
-  const onAsk = (event: Electron.IpcMainEvent, payload: unknown): void => {
-    if (!fromNotch(event)) return
-    const parsed = parseAskInput(payload)
-    if (!parsed.ok) return
-    const { text } = parsed.value
+  /** One typed message: the same path for the panel's Message box and for text sent from the app. */
+  const send = (input: AskInput): void => {
+    const { text } = input
     const answerId = deps.newId()
     const at = Date.now()
     // a question about the screen, and its answer, never go back to a turn that has tools
-    const screenMark = parsed.value.includeScreen ? { fromScreen: true } : {}
+    const screenMark = input.includeScreen ? { fromScreen: true } : {}
     deps.thread.apply((t) => addMessage(t, { id: deps.newId(), from: 'me', text, at, chips: [], streaming: false, ...screenMark }, at))
     deps.thread.apply((t) => addMessage(t, { id: answerId, from: 'ultron', text: '', at, chips: [], streaming: true, ...screenMark }, at))
     // one request at a time: a new message ends the one before it (and "Not now"s its open card)
@@ -201,11 +201,16 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
     deps.ask.cancel()
     const emit = streamIntoMessage(deps.thread, answerId)
     const started =
-      routeAsk(parsed.value, deps.agent !== undefined) === 'agent' && deps.agent
-        ? deps.agent.start(parsed.value, emit, { answerId })
-        : deps.ask.start(parsed.value, emit)
+      routeAsk(input, deps.agent !== undefined) === 'agent' && deps.agent
+        ? deps.agent.start(input, emit, { answerId })
+        : deps.ask.start(input, emit)
     started
       .catch((error: unknown) => console.error('[ultron] Ask failed', error instanceof Error ? error.name : 'unknown'))
+  }
+  const onAsk = (event: Electron.IpcMainEvent, payload: unknown): void => {
+    if (!fromNotch(event)) return
+    const parsed = parseAskInput(payload)
+    if (parsed.ok) send(parsed.value)
   }
   const onApproval = (event: Electron.IpcMainEvent, payload: unknown): void => {
     if (fromNotch(event)) deps.approvals.handleEvent(payload)
@@ -275,6 +280,10 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
 
   return {
     onHotkey: () => controller.surfaceEvent({ type: 'hotkey' }),
+    say(text) {
+      controller.surfaceEvent({ type: 'open' })
+      send({ id: deps.newId(), text, includeScreen: false, forcePicture: false })
+    },
     dispose() {
       disposed = true
       clearTimeout(retry)

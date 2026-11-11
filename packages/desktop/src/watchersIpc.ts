@@ -1,5 +1,5 @@
 import { dialog, ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
-import { parseEnabled, parseFolderPath, parseId, parseRulePayload, parseSettingsPatch, parseStatus, type Parsed } from './automations/ipcInput'
+import { parseTell, parseEnabled, parseFolderPath, parseId, parseRulePayload, parseSettingsPatch, parseStatus, type Parsed } from './automations/ipcInput'
 import type { AutomationService } from './automations/service'
 import { CHANNELS, type SentenceReply, type WatchersReply } from './ipc'
 
@@ -8,6 +8,8 @@ export interface WatchersIpcDeps {
   readonly isFromMainWindow: (senderId: number) => boolean
   readonly getWindow: () => BrowserWindow | undefined
   /** Turns a sentence into a draft rule (Task 18). Absent: the box is off. */
+  /** Sends text to the notch chat as if typed there. */
+  readonly tell?: (text: string) => void
   readonly draftFromSentence?: (sentence: string) => Promise<SentenceReply>
 }
 
@@ -95,6 +97,13 @@ export function registerWatchersIpc(deps: WatchersIpcDeps): void {
     if (!parsed.ok) return refuse(parsed)
     service.removeFolder(parsed.value)
     return reply()
+  }))
+  ipcMain.handle(CHANNELS.watchersTell, guarded((text: unknown): { ok: true } | { ok: false; reason: string } => {
+    const parsed = parseTell(text)
+    if (!parsed.ok) return { ok: false, reason: parsed.reason }
+    if (!deps.tell) return { ok: false, reason: 'Lexie is not ready to chat yet.' }
+    deps.tell(parsed.value)
+    return { ok: true }
   }))
   ipcMain.handle(CHANNELS.watchersSentence, guarded(async (sentence: unknown): Promise<SentenceReply> => {
     if (typeof sentence !== 'string' || sentence.trim() === '' || sentence.length > MAX_SENTENCE) return { ok: false, reason: `Describe it in a sentence of up to ${MAX_SENTENCE} characters.` }

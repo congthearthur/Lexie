@@ -58,3 +58,11 @@ export function parseRulePayload(value: unknown): Parsed<Record<string, unknown>
   }
   return size <= MAX_RULE_JSON ? { ok: true, value } : fail('That rule is too long.')
 }
+
+const MAX_TELL = 400
+
+/** What the owner types into "Tell Lexie": plain text, trimmed, 1 to 400 characters. */
+export function parseTell(value: unknown): Parsed<string> {
+  const text = typeof value === 'string' ? value.trim() : ''
+  return text.length > 0 && text.length <= MAX_TELL ? { ok: true, value: text } : fail(`Say it in up to ${MAX_TELL} characters.`)
+}
