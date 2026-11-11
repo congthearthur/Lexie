@@ -11,6 +11,7 @@ import { addMinutesLocal, describeFixed, describeRange, minutesBetween, toLocalD
 import { labelByAccount, pickLabelled, type Labelled } from '../labelled'
 import { oneLine, optional } from '../text'
 import { MAX_EVENTS, MAX_NOTES_CHARS, MAX_TITLE_CHARS, MAX_WINDOW_DAYS, type CalendarClient, type CalendarEvent, type CalendarFailure, type CalendarInfo } from './client'
+import { createCalendarTriggers } from './triggers'
 
 const DEFAULT_MINUTES = 60
 const REMEMBER_CHARS = 1500
@@ -339,5 +340,5 @@ function deleteTool(client: CalendarClient): GatedTool {
 }
 
 export function createCalendarConnector(client: CalendarClient): Connector {
-  return { id: 'calendar', name: 'Apple Calendar', tools: [listTool(client), createTool(client), updateTool(client), deleteTool(client)] }
+  return { id: 'calendar', name: 'Apple Calendar', tools: [listTool(client), createTool(client), updateTool(client), deleteTool(client)], triggers: createCalendarTriggers(client) }
 }

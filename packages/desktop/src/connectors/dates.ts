@@ -23,6 +23,9 @@ function zonedValue(date: Date, timeZone: string): string {
   return `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}`
 }
 
+/** The wall-clock time in `timeZone` as local `YYYY-MM-DDTHH:mm`, the form the helpers take. */
+export const localNow = (now: Date, timeZone: string): string => zonedValue(now, timeZone)
+
 function hasSaneOffset(offset: string): boolean {
   if (offset === 'Z') return true
   const [hours, minutes] = offset.slice(1).split(':').map(Number) as [number, number]
