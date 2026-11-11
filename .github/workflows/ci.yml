@@ -23,6 +23,12 @@ jobs:
 
   e2e:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Microsoft's image already holds the browser and every system library it needs (same version as @playwright/test),
+    # so nothing is fetched from the Ubuntu package mirrors, which failed on 11 Nov.
+    container:
+      image: mcr.microsoft.com/playwright:v1.64.1-noble
+      options: --ipc=host
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,7 +36,6 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e -w @ultron/desktop
       - uses: actions/upload-artifact@v4
         if: always()
