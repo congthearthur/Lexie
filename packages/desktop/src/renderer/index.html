@@ -14,10 +14,12 @@
     <nav class="app-nav" aria-label="Main navigation">
       <h1 class="app-wordmark">Lexie</h1>
       <p class="app-tag">Your work, handled — with the receipts.</p>
-      <p class="app-nav-item" aria-current="page">Settings</p>
+      <button type="button" id="nav-settings" class="app-nav-item" aria-current="page">Settings</button>
+      <button type="button" id="nav-watchers" class="app-nav-item">Watchers</button>
     </nav>
 
     <main class="app-main">
+      <div id="page-settings">
       <h2 class="page-title">Settings</h2>
       <p id="notice" class="notice" role="status" hidden></p>
 
@@ -113,6 +115,20 @@
         <h3 id="perm-title">Permissions</h3>
         <ul id="permissions" class="permissions"></ul>
       </section>
+      </div>
+
+      <div id="page-watchers" hidden>
+        <h2 class="page-title">Watchers</h2>
+        <p id="watchers-notice" class="notice" role="status" hidden></p>
+        <div class="tabs" role="tablist" aria-label="Watchers">
+          <button type="button" role="tab" id="tab-rules" class="tab" aria-selected="true" aria-controls="tabpanel-rules">Rules</button>
+          <button type="button" role="tab" id="tab-noticed" class="tab" aria-selected="false" aria-controls="tabpanel-noticed" tabindex="-1">Noticed</button>
+          <button type="button" role="tab" id="tab-settings" class="tab" aria-selected="false" aria-controls="tabpanel-settings" tabindex="-1">Settings</button>
+        </div>
+        <div id="tabpanel-rules" role="tabpanel" aria-labelledby="tab-rules"></div>
+        <div id="tabpanel-noticed" role="tabpanel" aria-labelledby="tab-noticed" hidden></div>
+        <div id="tabpanel-settings" role="tabpanel" aria-labelledby="tab-settings" hidden></div>
+      </div>
     </main>
     <script src="app.js"></script>
   </body>
