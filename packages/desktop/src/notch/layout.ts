@@ -117,7 +117,7 @@ export function computeNotchLayout(_mode: Shown, display: DisplayGeometry, surfa
 const OFF_NOTCH_HEAD_LEFT = 8
 const HEAD_WIDTH = (25 * 144) / 82
 
-/** Where Ultron's head is on screen, so the pointer can be measured from it. */
+/** Where Lexie's head is on screen, so the pointer can be measured from it. */
 export function headCentre(layout: NotchLayout): { readonly x: number; readonly y: number } {
   const { rect, cutout, surface, shoulders } = layout
   if (surface === 'open') return { x: rect.x + rect.width / 2, y: rect.y + PANEL_HEAD_Y }

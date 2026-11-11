@@ -4,7 +4,7 @@ import type { NotchBridge } from '../ipc'
 import { buildEditForm, PAST_NOTE } from './approvalForm'
 import { describeLocalValue, isPastLocalValue } from './when'
 
-const PICK_SOMETHING = 'Pick a tone or tell Ultron what to change.'
+const PICK_SOMETHING = 'Pick a tone or tell Lexie what to change.'
 
 function node<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text?: string): HTMLElementTagNameMap[K] {
   const made = document.createElement(tag)

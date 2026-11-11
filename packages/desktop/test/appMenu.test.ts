@@ -12,18 +12,18 @@ const labels = (entries: ReturnType<typeof buildMenuEntries>) =>
 describe('buildMenuEntries', () => {
   test('the tray menu has quick ask, open, a separator and quit', () => {
     const { entries } = setup({ isDev: false, includeQuit: true })
-    expect(labels(entries)).toEqual(['Quick ask', 'Open Ultron', 'separator', 'Quit'])
+    expect(labels(entries)).toEqual(['Quick ask', 'Open Lexie', 'separator', 'Quit'])
   })
 
   test('the Dock menu leaves out quit and its separator, because the Dock already has Quit', () => {
     const { entries } = setup({ isDev: false, includeQuit: false })
-    expect(labels(entries)).toEqual(['Quick ask', 'Open Ultron'])
+    expect(labels(entries)).toEqual(['Quick ask', 'Open Lexie'])
   })
 
   test('development builds add the approval preview, packaged builds do not', () => {
     expect(labels(setup({ isDev: true, includeQuit: false }).entries)).toEqual([
       'Quick ask',
-      'Open Ultron',
+      'Open Lexie',
       PREVIEW_MENU_LABEL,
       PREVIEW_SUGGESTION_LABEL,
     ])
@@ -36,7 +36,7 @@ describe('buildMenuEntries', () => {
     const { entries, actions } = setup({ isDev: true, includeQuit: true })
     const byLabel = (label: string) => entries.find((entry) => entry.label === label)
     byLabel('Quick ask')?.click?.()
-    byLabel('Open Ultron')?.click?.()
+    byLabel('Open Lexie')?.click?.()
     byLabel(PREVIEW_MENU_LABEL)?.click?.()
     byLabel(PREVIEW_SUGGESTION_LABEL)?.click?.()
     expect(actions.previewSuggestion).toHaveBeenCalledTimes(1)

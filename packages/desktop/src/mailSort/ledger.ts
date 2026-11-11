@@ -14,7 +14,7 @@ interface Entry {
   readonly at: number
   readonly expiresAt: number
   readonly muteUntil?: number
-  /** Tapped and not answered yet: it is offered again if Ultron restarts first. */
+  /** Tapped and not answered yet: it is offered again if Lexie restarts first. */
   readonly open?: boolean
 }
 

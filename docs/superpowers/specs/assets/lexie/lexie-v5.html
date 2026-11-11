@@ -1,0 +1,40 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie v5</title>
+<style>body{margin:0;padding:28px 20px;background:#f4f5f8;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:900px;margin:0 auto}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}.card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 18px 40px -24px #0007}svg{width:100%;display:block}.full{width:340px}.bust{width:240px}
+.dark{background:#10131c;border-radius:16px;padding:10px;margin-top:14px}.dark svg{width:110px;margin:auto}</style></head><body><main>
+<h1>Lexie v5</h1><p>Cute and compact, all black, white screen face, small glasses, black tie.</p>
+<div class="row"><div class="card full" id="full"></div><div class="card bust"><div id="bust"></div><div class="dark" id="notch"></div></div></div>
+<script>
+const K='#050609';
+const defs=`<defs>
+<linearGradient id="bk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a4e5c"/><stop offset=".35" stop-color="#23262f"/><stop offset="1" stop-color="#08090d"/></linearGradient>
+<linearGradient id="bks" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0c11"/><stop offset=".35" stop-color="#34384a"/><stop offset="1" stop-color="#090a0e"/></linearGradient>
+<radialGradient id="scr" cx=".5" cy=".3" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#f1f3f8"/><stop offset="1" stop-color="#d3d9e6"/></radialGradient>
+<linearGradient id="tan" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e7b85a"/><stop offset="1" stop-color="#b9852b"/></linearGradient></defs>`;
+const gl=(x,y,rx,ry,o=.3,r=0)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity="${o}" transform="rotate(${r} ${x} ${y})"/>`;
+const rim='stroke="#5b6075" stroke-opacity=".55" stroke-width="2"';
+const head=(px=0,py=0)=>`
+<rect x="40" y="8" width="160" height="134" rx="56" fill="url(#bk)" ${rim}/>${gl(86,24,38,8,.3,-12)}
+<rect x="52" y="22" width="136" height="104" rx="44" fill="url(#scr)"/><rect x="52" y="22" width="136" height="104" rx="44" fill="none" stroke="#9aa3b8" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="${101+px}" cy="${78+py}" rx="7" ry="10" fill="${K}"/><ellipse cx="${139+px}" cy="${78+py}" rx="7" ry="10" fill="${K}"/>${gl(103+px,74+py,2,3,.9)}${gl(141+px,74+py,2,3,.9)}
+<path d="M110 102 q10 7 20 0" stroke="${K}" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g fill="#fff" fill-opacity=".15" stroke="${K}" stroke-width="4.5" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M86 62 L113 60 L110 90 L90 91z"/><path d="M154 62 L127 60 L130 90 L150 91z"/></g>
+<path d="M113 66 q7 -4 14 0" stroke="${K}" stroke-width="4" fill="none"/><path d="M86 63 L76 60 M154 63 L164 60" stroke="${K}" stroke-width="4" stroke-linecap="round"/>`;
+const torso=`<rect x="80" y="130" width="80" height="88" rx="32" fill="url(#bks)" ${rim}/>${gl(98,150,8,20,.14,10)}
+<path d="M108 134 L120 172 L132 134z" fill="#fff"/><path d="M114 138 h12 l5 11 -11 42 -11 -42z" fill="${K}"/>${gl(120,152,1.6,8,.3)}`;
+const arm=(d)=>`<path d="${d}" stroke="${K}" stroke-width="18" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="#2c3040" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="#fff" stroke-opacity=".14" stroke-width="3" fill="none" stroke-linecap="round" transform="translate(-3 -2)"/>`;
+full.innerHTML=`<svg viewBox="0 0 240 300">${defs}
+<ellipse cx="120" cy="286" rx="62" ry="8" fill="#1b1f2a" opacity=".18"/>
+<rect x="94" y="206" width="24" height="56" rx="12" fill="url(#bks)" ${rim}/><rect x="122" y="206" width="24" height="56" rx="12" fill="url(#bks)" ${rim}/>
+<path d="M86 262 h32 q4 16 -10 20 h-26 q-8 -10 4 -20z" fill="${K}" ${rim}/><path d="M122 262 h32 q12 10 4 20 h-26 q-14 -4 -10 -20z" fill="${K}" ${rim}/>${gl(98,268,8,2.4,.4)}${gl(142,268,8,2.4,.4)}
+${torso}
+${arm('M88 150 Q72 176 82 202 L98 208')}
+<g transform="rotate(-6 80 206)"><rect x="58" y="190" width="42" height="32" rx="4" fill="url(#tan)"/><rect x="64" y="183" width="30" height="10" rx="2" fill="#fff"/><path d="M69 188 h18" stroke="#8a93a6" stroke-width="2.5"/>${gl(68,197,11,2.5,.35)}</g>
+<circle cx="98" cy="208" r="8" fill="#23262f" stroke="#5b6075" stroke-opacity=".5" stroke-width="2"/>
+${arm('M152 150 Q172 172 166 194')}
+<g transform="rotate(8 170 160)"><rect x="160" y="140" width="22" height="38" rx="6" fill="${K}" stroke="#5b6075" stroke-opacity=".5" stroke-width="1.5"/><rect x="163" y="145" width="16" height="28" rx="3.5" fill="#8fd0ff"/><circle cx="171" cy="152" r="2.6" fill="#fff"/><path d="M165 160 h11 M165 165 h7" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
+<circle cx="166" cy="194" r="8" fill="#23262f" stroke="#5b6075" stroke-opacity=".5" stroke-width="2"/>
+${head()}</svg>`;
+bust.innerHTML=`<svg viewBox="30 0 180 200">${defs}${torso}${head()}</svg>`;
+notch.innerHTML=`<svg viewBox="34 2 172 150">${defs}${head()}</svg>`;
+</script></main></body></html>

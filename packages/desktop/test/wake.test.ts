@@ -9,7 +9,7 @@ describe('wakePatch', () => {
     expect(wakePatch(base)).toEqual({ awarenessChoice: 'on', awarenessNoticeSeen: true })
   })
 
-  test('is only for a sleeping Ultron: already on does nothing', () => {
+  test('is only for a sleeping Lexie: already on does nothing', () => {
     expect(wakePatch({ ...base, awarenessChoice: 'on' })).toBeUndefined()
     expect(wakePatch({ ...base, awarenessChoice: 'unset', awarenessNoticeSeen: true })).toBeUndefined() // on by default after the hello
   })

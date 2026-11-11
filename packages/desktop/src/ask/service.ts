@@ -17,9 +17,9 @@ import {
 import { runAsk, type AskMessage } from './controller'
 import type { AskInput } from './input'
 
-export const NO_KEY_MESSAGE = 'No API key yet. Open Ultron and add your Anthropic key in Settings.'
-export const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Ultron Settings to continue.'
-export const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Ultron Settings.'
+export const NO_KEY_MESSAGE = 'No API key yet. Open Lexie and add your Anthropic key in Settings.'
+export const OVER_CAP_MESSAGE = 'Monthly spending cap reached. Raise it in Lexie Settings to continue.'
+export const KEY_ERROR_MESSAGE = 'Could not read the stored API key. Re-enter it in Lexie Settings.'
 
 export type ReadyProvider =
   | { readonly ok: true; readonly provider: ModelProvider }

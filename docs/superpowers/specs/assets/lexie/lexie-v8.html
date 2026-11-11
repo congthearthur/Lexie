@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie v8</title>
+<style>body{margin:0;padding:28px 20px;background:#f4f5f8;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:900px;margin:0 auto}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}.card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 18px 40px -24px #0007}svg{width:100%;display:block}.full{width:340px}.bust{width:230px}
+.dark{background:#10131c;border-radius:16px;padding:10px;margin-top:14px}.dark svg{width:100px;margin:auto}</style></head><body><main>
+<h1>Lexie v8</h1><p>Measured from the blue one: small low arms, short slim legs, tapered block.</p>
+<div class="row"><div class="card full" id="full"></div><div class="card bust"><div id="bust"></div><div class="dark" id="notch"></div></div></div>
+<script>
+const K='#050609',RIM='stroke="#5b6075" stroke-opacity=".55" stroke-width="2"';
+const defs=`<defs>
+<linearGradient id="bk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d5160"/><stop offset=".3" stop-color="#262932"/><stop offset="1" stop-color="#08090d"/></linearGradient>
+<linearGradient id="bks" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0c11"/><stop offset=".4" stop-color="#30343f"/><stop offset="1" stop-color="#090a0e"/></linearGradient>
+<radialGradient id="scr" cx=".5" cy=".3" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#f1f3f8"/><stop offset="1" stop-color="#d3d9e6"/></radialGradient></defs>`;
+const gl=(x,y,rx,ry,o=.3,r=0)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity="${o}" transform="rotate(${r} ${x} ${y})"/>`;
+const block=`<path d="M81 8 H159 Q195 8 195 44 V134 Q195 180 149 180 H91 Q45 180 45 134 V44 Q45 8 81 8Z" fill="url(#bk)" ${RIM}/>${gl(90,15,30,5,.3,-6)}`;
+const face=`<rect x="62" y="20" width="116" height="107" rx="38" fill="url(#scr)"/><rect x="62" y="20" width="116" height="107" rx="38" fill="none" stroke="#9aa3b8" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="101" cy="80" rx="6" ry="10.5" fill="${K}"/><ellipse cx="139" cy="80" rx="6" ry="10.5" fill="${K}"/>${gl(103,76,2,3,.9)}${gl(141,76,2,3,.9)}
+<path d="M111 106 q9 6 18 0" stroke="${K}" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g fill="#fff" fill-opacity=".15" stroke="${K}" stroke-width="4.5" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M85 64 L113 62 L110 92 L89 93z"/><path d="M155 64 L127 62 L130 92 L151 93z"/></g>
+<path d="M113 68 q7 -4 14 0" stroke="${K}" stroke-width="4" fill="none"/><path d="M85 65 L75 62 M155 65 L165 62" stroke="${K}" stroke-width="4" stroke-linecap="round"/>`;
+const shirt=`<path d="M108 130 L120 152 L132 130z" fill="#fff"/><path d="M114 132 h12 l4 8 -10 32 -10 -32z" fill="${K}"/>${gl(120,146,1.5,8,.3)}`;
+const armL='M48 118 C34 120 22 138 23 160 C24 180 31 200 37 198 C44 196 47 178 50 160 C51 148 51 132 48 118z';
+const armR='M192 118 C206 120 218 138 217 160 C216 180 209 200 203 198 C196 196 193 178 190 160 C189 148 189 132 192 118z';
+const arms=`<path d="${armL}" fill="url(#bks)" ${RIM} stroke-linejoin="round"/><path d="${armR}" fill="url(#bks)" ${RIM} stroke-linejoin="round"/>${gl(31,152,2.2,16,.22,4)}${gl(209,152,2.2,16,.22,-4)}`;
+const legs=`<rect x="82" y="168" width="28" height="62" rx="12" fill="url(#bks)" ${RIM}/><rect x="130" y="168" width="28" height="62" rx="12" fill="url(#bks)" ${RIM}/>
+<path d="M80 226 h30 q6 0 6 7 q0 7 -6 7 h-30 q-5 0 -5 -7 q0 -7 5 -7z" fill="${K}" ${RIM}/><path d="M130 226 h30 q5 0 5 7 q0 7 -5 7 h-30 q-6 0 -6 -7 q0 -7 6 -7z" fill="${K}" ${RIM}/>${gl(92,230,8,2,.35)}${gl(138,230,8,2,.35)}`;
+const figure=`${legs}${block}${arms}${face}${shirt}`;
+full.innerHTML=`<svg viewBox="0 0 240 252">${defs}<ellipse cx="120" cy="240" rx="58" ry="8" fill="#1b1f2a" opacity=".16"/>${figure}</svg>`;
+bust.innerHTML=`<svg viewBox="8 0 224 210">${defs}${block}${arms}${face}${shirt}</svg>`;
+notch.innerHTML=`<svg viewBox="36 4 168 136">${defs}${block}${face}</svg>`;
+</script></main></body></html>

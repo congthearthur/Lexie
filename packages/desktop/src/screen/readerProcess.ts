@@ -9,7 +9,7 @@ export type RunHelper = (
 ) => Promise<{ readonly stdout: string; readonly exitCode: number }>
 
 export interface ScreenReader {
-  /** Reads the top window that does not belong to `ignorePid` (Ultron's own process). */
+  /** Reads the top window that does not belong to `ignorePid` (Lexie's own process). */
   read(options: { readonly ignorePid: number }): Promise<ReadResult>
   /** Which window is in front, without reading its text. Cheap enough to poll. */
   front(options: { readonly ignorePid: number }): Promise<FrontResult>

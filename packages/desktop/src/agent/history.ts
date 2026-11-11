@@ -9,7 +9,7 @@ const NOTE_PREFIX = 'What my tools showed last turn, for reference only:'
  * The chat so far as plain text for the model. Cards, empty messages and anything that came from reading the
  * screen are left out (screen text can carry someone else's instructions, so it never meets tools),
  * same-side neighbours are joined so the roles alternate, and the first message is always the user's.
- * `notes` maps an Ultron message id to what its tools showed, so "move it to 1pm" can refer to an event.
+ * `notes` maps an Lexie message id to what its tools showed, so "move it to 1pm" can refer to an event.
  */
 export function buildHistory(messages: readonly ThreadMessage[], notes: ReadonlyMap<string, string> = new Map()): readonly ChatMessage[] {
   const spoken = messages

@@ -7,7 +7,7 @@ export const QUICK_ASK_EFFORT: Effort = 'low'
 export const QUICK_ASK_MAX_TOKENS = 2048
 
 export const QUICK_ASK_SYSTEM_PROMPT = [
-  'You are Ultron, a desktop assistant that answers quickly and plainly.',
+  'You are Lexie, a desktop assistant that answers quickly and plainly.',
   'Keep answers short unless the user asks for depth.',
   'If you are unsure, say so instead of guessing.',
 ].join(' ')
@@ -30,7 +30,7 @@ export const SCREEN_PROMPT_ADDENDUM =
   'The user attached a screenshot of their screen. Answer about what is visible, ' +
   'and say so if something is too small or unclear to read. Do not guess hidden content.'
 
-/** What Ultron is asked when the user presses a suggestion's action. The screen text is attached by the ask service. */
+/** What Lexie is asked when the user presses a suggestion's action. The screen text is attached by the ask service. */
 export const ACTION_PROMPTS: Record<SuggestionKind, string> = {
   summary: 'Summarise what is on my screen in 3 to 5 short bullet points. Start each with "• ". No introduction.',
   reply:

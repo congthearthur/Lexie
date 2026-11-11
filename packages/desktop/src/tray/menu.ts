@@ -29,7 +29,7 @@ export interface MenuOptions {
 export function buildMenuEntries(actions: MenuActions, options: MenuOptions): readonly MenuEntry[] {
   return [
     { label: 'Quick ask', click: actions.quickAsk },
-    { label: 'Open Ultron', click: actions.openUltron },
+    { label: 'Open Lexie', click: actions.openUltron },
     ...(options.isDev
       ? [
           { label: PREVIEW_MENU_LABEL, click: actions.previewApproval },

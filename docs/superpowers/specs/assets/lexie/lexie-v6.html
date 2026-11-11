@@ -1,0 +1,30 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie v6</title>
+<style>body{margin:0;padding:28px 20px;background:#f4f5f8;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:900px;margin:0 auto}
+.row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}.card{background:#fff;border-radius:26px;padding:22px;box-shadow:0 18px 40px -24px #0007}svg{width:100%;display:block}.full{width:340px}.bust{width:230px}
+.dark{background:#10131c;border-radius:16px;padding:10px;margin-top:14px}.dark svg{width:100px;margin:auto}</style></head><body><main>
+<h1>Lexie v6</h1><p>Same face you liked, no props, simple cute body.</p>
+<div class="row"><div class="card full" id="full"></div><div class="card bust"><div id="bust"></div><div class="dark" id="notch"></div></div></div>
+<script>
+const K='#050609',RIM='stroke="#5b6075" stroke-opacity=".55" stroke-width="2"';
+const defs=`<defs>
+<linearGradient id="bk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4d5160"/><stop offset=".3" stop-color="#262932"/><stop offset="1" stop-color="#08090d"/></linearGradient>
+<linearGradient id="bks" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0b0c11"/><stop offset=".4" stop-color="#30343f"/><stop offset="1" stop-color="#090a0e"/></linearGradient>
+<radialGradient id="scr" cx=".5" cy=".3" r=".85"><stop offset="0" stop-color="#fff"/><stop offset=".7" stop-color="#f1f3f8"/><stop offset="1" stop-color="#d3d9e6"/></radialGradient></defs>`;
+const gl=(x,y,rx,ry,o=.3,r=0)=>`<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="#fff" opacity="${o}" transform="rotate(${r} ${x} ${y})"/>`;
+const block=`<rect x="54" y="14" width="132" height="160" rx="50" fill="url(#bk)" ${RIM}/>${gl(92,32,32,8,.3,-12)}`;
+const face=`<rect x="66" y="28" width="108" height="98" rx="40" fill="url(#scr)"/><rect x="66" y="28" width="108" height="98" rx="40" fill="none" stroke="#9aa3b8" stroke-opacity=".5" stroke-width="2"/>
+<ellipse cx="101" cy="80" rx="7" ry="10" fill="${K}"/><ellipse cx="139" cy="80" rx="7" ry="10" fill="${K}"/>${gl(103,76,2,3,.9)}${gl(141,76,2,3,.9)}
+<path d="M110 106 q10 7 20 0" stroke="${K}" stroke-width="4" fill="none" stroke-linecap="round"/>
+<g fill="#fff" fill-opacity=".15" stroke="${K}" stroke-width="4.5" stroke-linejoin="miter" stroke-miterlimit="6"><path d="M86 64 L113 62 L110 92 L90 93z"/><path d="M154 64 L127 62 L130 92 L150 93z"/></g>
+<path d="M113 68 q7 -4 14 0" stroke="${K}" stroke-width="4" fill="none"/><path d="M86 65 L76 62 M154 65 L164 62" stroke="${K}" stroke-width="4" stroke-linecap="round"/>`;
+const shirt=`<path d="M107 128 L120 160 L133 128z" fill="#fff"/><path d="M114 131 h12 l4 9 -10 28 -10 -28z" fill="${K}"/>${gl(120,144,1.6,7,.3)}`;
+const armL='M60 92 C42 100 34 124 36 148 C38 160 50 158 54 148 C58 138 62 122 64 108z';
+const armR='M180 92 C198 100 206 124 204 148 C202 160 190 158 186 148 C182 138 178 122 176 108z';
+const arms=`<path d="${armL}" fill="url(#bks)" ${RIM} stroke-linejoin="round"/><path d="${armR}" fill="url(#bks)" ${RIM} stroke-linejoin="round"/>${gl(45,122,3,14,.2,8)}${gl(195,122,3,14,.2,-8)}`;
+const legs=`<rect x="84" y="164" width="30" height="50" rx="15" fill="url(#bks)" ${RIM}/><rect x="126" y="164" width="30" height="50" rx="15" fill="url(#bks)" ${RIM}/>
+<rect x="78" y="204" width="42" height="20" rx="10" fill="${K}" ${RIM}/><rect x="120" y="204" width="42" height="20" rx="10" fill="${K}" ${RIM}/>${gl(92,210,9,2.4,.35)}${gl(134,210,9,2.4,.35)}`;
+const figure=`${legs}${block}${arms}${face}${shirt}`;
+full.innerHTML=`<svg viewBox="0 0 240 250">${defs}<ellipse cx="120" cy="228" rx="66" ry="8" fill="#1b1f2a" opacity=".16"/>${figure}</svg>`;
+bust.innerHTML=`<svg viewBox="30 4 180 190">${defs}${block}${arms}${face}${shirt}</svg>`;
+notch.innerHTML=`<svg viewBox="40 6 160 130">${defs}${block}${face}</svg>`;
+</script></main></body></html>

@@ -12,7 +12,7 @@ const REVISE_SYSTEM_PROMPT =
   'You rewrite a draft message exactly as the user asks. ' +
   'Return only the rewritten message text: no preface, no quotes, no explanation.'
 
-const GENERIC_FAILURE = 'Ultron could not revise the draft. Your text is unchanged.'
+const GENERIC_FAILURE = 'Lexie could not revise the draft. Your text is unchanged.'
 
 export const TONE_INSTRUCTIONS: Readonly<Record<Tone, string>> = {
   shorter: 'Make it shorter while keeping every fact and request.',
@@ -57,7 +57,7 @@ export function buildReviseRequest(input: ReviseInput): ModelRequest {
 
 export function cleanRevision(raw: string): CleanResult {
   const text = raw.trim()
-  if (text.length === 0) return { ok: false, reason: 'Ultron returned an empty draft. Your text is unchanged.' }
+  if (text.length === 0) return { ok: false, reason: 'Lexie returned an empty draft. Your text is unchanged.' }
   if (text.length > MAX_FIELD_VALUE_LENGTH) {
     return { ok: false, reason: 'The revised draft is too long. Your text is unchanged.' }
   }

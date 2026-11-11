@@ -15,7 +15,7 @@ export const OPEN_DWELL_MS = 500
 export const PANEL_LEAVE_GRACE_MS = 60
 /** The pointer may leave the peek this long before it folds back. */
 export const PEEK_GRACE_MS = 150
-/** A new suggestion makes Ultron look happy for this long. */
+/** A new suggestion makes Lexie look happy for this long. */
 export const JUST_SUGGESTED_MS = 3000
 /** The spending cap starting to block him makes him angry for this long. */
 export const CAPPED_ANGRY_MS = 2500

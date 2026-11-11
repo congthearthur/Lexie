@@ -26,9 +26,9 @@ describe('withNotice', () => {
     expect(source.paused()).toBe(false)
   })
 
-  test('the peek line says Ultron has a quick hello', () => {
+  test('the peek line says Lexie has a quick hello', () => {
     expect(withNotice(base({ title: 'Summarise this' }), notice(true)).peekTitle()).toBe(NOTICE_PEEK)
-    expect(NOTICE_PEEK).toBe('Ultron has a quick hello')
+    expect(NOTICE_PEEK).toBe('Lexie has a quick hello')
   })
 
   test('while the hello is pending he is calm: nothing is being read yet', () => {

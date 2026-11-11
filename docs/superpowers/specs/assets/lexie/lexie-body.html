@@ -1,0 +1,44 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lexie full body</title>
+<style>body{margin:0;padding:28px 20px;background:#eef0f4;font-family:ui-rounded,system-ui,sans-serif;color:#1b1f2a}main{max-width:900px;margin:0 auto;display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.card{background:#fff;border-radius:22px;padding:18px;width:340px;box-shadow:0 10px 30px -18px #0006}svg{width:100%;display:block}</style></head><body><main>
+<div class="card" id="a"></div><div><h1>Lexie, full body</h1><p>Slim, skinny jeans, black corporate shoes, a case file in one hand and her phone in the other: busy, glancing at the screen.</p></div>
+<script>
+const K='#15171d',HAIR='#262b38';
+const eye=(x,y,px,py)=>`<circle cx="${x}" cy="${y}" r="21" fill="#fff"/><ellipse cx="${x+px}" cy="${y+py}" rx="9" ry="11" fill="${K}"/><circle cx="${x+px+3}" cy="${y+py-4}" r="3" fill="#fff"/>`;
+const head=`<path d="M20 92 q-4 -76 80 -76 q84 0 80 76 q2 44 -8 64 q-12 6 -24 -4 v-34 h-96 v34 q-12 10 -24 4 q-10 -20 -8 -64z" fill="${HAIR}" stroke="${K}" stroke-width="5" stroke-linejoin="round"/>
+<rect x="26" y="20" width="148" height="132" rx="64" fill="url(#g)" stroke="${K}" stroke-width="5.5"/>
+<path d="M24 86 q-2 -66 76 -66 q78 0 76 66 q-12 -34 -50 -42 q-32 14 -64 6 q-28 8 -38 36z" fill="${HAIR}" stroke="${K}" stroke-width="5" stroke-linejoin="round"/>
+${eye(72,98,7,5)}${eye(128,98,7,5)}
+<g fill="none" stroke="${K}" stroke-width="7"><circle cx="72" cy="96" r="26"/><circle cx="128" cy="96" r="26"/><path d="M98 94 q2 -5 4 0"/></g>
+<path d="M92 132 q8 4 18 -2" stroke="${K}" stroke-width="5.5" fill="none" stroke-linecap="round"/>`;
+const arm=(d)=>`<path d="${d}" stroke="${K}" stroke-width="19" fill="none" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" stroke="#3a4153" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+a.innerHTML=`<svg viewBox="0 0 240 440"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9cfdb"/></linearGradient></defs>
+<ellipse cx="120" cy="420" rx="62" ry="7" fill="#1b1f2a" opacity=".12"/>
+<!-- legs: skinny jeans -->
+<path d="M101 226 h19 l-2 172 h-14z" fill="#3f5d8a" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M121 226 h19 l-3 172 h-14z" fill="#3f5d8a" stroke="${K}" stroke-width="4.5" stroke-linejoin="round"/>
+<path d="M120 232 v160" stroke="${K}" stroke-width="3" opacity=".5"/>
+<!-- shoes -->
+<path d="M96 396 h25 q3 13 -7 18 h-24 q-3 -11 6 -18z" fill="${K}"/><path d="M92 411 h30" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+<path d="M119 396 h25 q8 7 5 18 h-24 q-10 -5 -6 -18z" fill="${K}"/><path d="M118 411 h30" stroke="#6b7280" stroke-width="3" stroke-linecap="round"/>
+<!-- blazer -->
+<path d="M88 128 q32 -14 64 0 l-3 102 h-58z" fill="#3a4153" stroke="${K}" stroke-width="5" stroke-linejoin="round"/>
+<path d="M107 124 l13 40 13 -40z" fill="#fff" stroke="${K}" stroke-width="3.5" stroke-linejoin="round"/>
+<path d="M116 128 h8 l3 9 -7 38 -7 -38z" fill="${K}"/>
+<path d="M107 124 l-5 40 M133 124 l5 40" stroke="${K}" stroke-width="3" stroke-linecap="round"/>
+<path d="M100 226 h40" stroke="${K}" stroke-width="3" opacity=".6"/>
+<!-- left arm: holds the case file -->
+${arm('M92 138 Q74 170 82 204 L104 214')}
+<!-- case file -->
+<g transform="rotate(-6 92 214)"><rect x="66" y="196" width="50" height="38" rx="4" fill="#d9a441" stroke="${K}" stroke-width="4"/><path d="M66 204 h50" stroke="${K}" stroke-width="3"/><rect x="72" y="188" width="38" height="10" rx="2" fill="#fff" stroke="${K}" stroke-width="3"/><path d="M78 193 h24" stroke="#8a93a6" stroke-width="2.5"/><path d="M82 218 h22" stroke="${K}" stroke-width="3" opacity=".5"/></g>
+<circle cx="100" cy="214" r="8.5" fill="#e9ecf2" stroke="${K}" stroke-width="3.5"/>
+<!-- right arm: holds the phone near her face -->
+${arm('M148 138 Q172 168 164 198 L166 168')}
+<g transform="rotate(8 170 150)"><rect x="160" y="128" width="24" height="42" rx="6" fill="${K}"/><rect x="163" y="133" width="18" height="32" rx="3" fill="#8fd0ff"/><circle cx="172" cy="141" r="3" fill="#fff"/><path d="M166 150 h12 M166 156 h8" stroke="#fff" stroke-width="2" stroke-linecap="round"/></g>
+<circle cx="165" cy="168" r="8.5" fill="#e9ecf2" stroke="${K}" stroke-width="3.5"/>
+<!-- head -->
+<g transform="translate(50 0) scale(.7)">${head}</g>
+<!-- busy marks -->
+<path d="M196 118 q6 -4 12 0 M198 130 q8 -3 14 1" stroke="#8a93a6" stroke-width="3" fill="none" stroke-linecap="round"/>
+</svg>`;
+</script></main></body></html>

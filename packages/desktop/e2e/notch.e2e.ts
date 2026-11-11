@@ -417,7 +417,7 @@ test('open: header icons, the head under the camera, the thread and the Message 
   for (const id of ['#home', '#suggestions', '#voice', '#pin']) await expect(page.locator(id)).toBeVisible()
   await expect(page.locator('#voice')).toBeDisabled()
   await expect(page.locator('#tag')).toHaveCount(0) // no name label under the head
-  await expect(page.locator('#ask-input')).toHaveAttribute('placeholder', 'Message Ultron')
+  await expect(page.locator('#ask-input')).toHaveAttribute('placeholder', 'Message Lexie')
   const face = await box(page, '#face')
   expect(face.top).toBeGreaterThanOrEqual(OPEN.cutout.height)
   expect(Math.abs((face.left + face.right) / 2 - OPEN.width / 2)).toBeLessThan(3)
@@ -692,7 +692,7 @@ test('approval: Revise sends the draft with the chosen tone and fills in the rep
   await openWithApproval(page, { phase: 'editing', mode: 'edit', primaryLabel: 'Review', canEdit: false })
   const item = page.locator('[data-id="ap1"]')
   await item.locator('.ac-revise-button').click()
-  await expect(item.locator('.ac-error')).toHaveText('Pick a tone or tell Ultron what to change.')
+  await expect(item.locator('.ac-error')).toHaveText('Pick a tone or tell Lexie what to change.')
   expect((await calls(page)).revises).toEqual([])
   await item.locator('.draft-chip', { hasText: 'Shorter' }).click()
   await item.locator('.ac-revise-button').click()
@@ -744,7 +744,7 @@ test('approval: Command+E starts editing a card that can be edited', async ({ pa
 })
 
 test('approval: working, done and failed cards have no buttons', async ({ page }) => {
-  await openWithApproval(page, { phase: 'working', mode: 'status', eyebrow: 'Ultron is working', primaryLabel: null, canEdit: false, canDeny: false, mood: 'working' })
+  await openWithApproval(page, { phase: 'working', mode: 'status', eyebrow: 'Lexie is working', primaryLabel: null, canEdit: false, canDeny: false, mood: 'working' })
   await expect(page.locator('.ac-actions button')).toHaveCount(0)
   await thread(page, [approvalMsg({ phase: 'done', mode: 'status', eyebrow: 'All done', title: 'Email sent', primaryLabel: null, canEdit: false, canDeny: false, mood: 'done' })])
   await expect(page.locator('[data-id="ap1"] .ac-title')).toHaveText('Email sent')
@@ -951,8 +951,8 @@ test('hello: after Turn off the chip is gone and the note says how to turn him b
 
 test('hello: while it is waiting the notch shows a count of one and the peek line, and the panel stays closed', async ({ page }) => {
   await openNotch(page, PEEK)
-  await emit(page, 'pill', { count: 1, cutout: PEEK.cutout, surface: 'peek', shoulders: BOTH, peekText: 'Ultron has a quick hello' })
-  await expect(page.locator('#peek-line')).toHaveText('Ultron has a quick hello · click')
+  await emit(page, 'pill', { count: 1, cutout: PEEK.cutout, surface: 'peek', shoulders: BOTH, peekText: 'Lexie has a quick hello' })
+  await expect(page.locator('#peek-line')).toHaveText('Lexie has a quick hello · click')
   await expect(page.locator('#count')).toHaveText('1')
   await expect(page.locator('#panel')).toBeHidden()
 })
@@ -1245,7 +1245,7 @@ const REMINDER_FIELDS = [
   { key: 'due', label: 'When', value: '2026-11-13T09:00', editable: 'datetime' },
   { key: 'list', label: 'List', value: 'Reminders', editable: 'list', options: ['Reminders', 'Work'] },
 ]
-const REMINDER = { title: 'Add this reminder?', primaryLabel: 'Add it', mood: 'asking', eyebrow: 'Ultron asks', fields: REMINDER_FIELDS }
+const REMINDER = { title: 'Add this reminder?', primaryLabel: 'Add it', mood: 'asking', eyebrow: 'Lexie asks', fields: REMINDER_FIELDS }
 const REMINDER_EDIT = { ...REMINDER, phase: 'editing', mode: 'edit', eyebrow: 'Editing draft', title: 'Make it yours', primaryLabel: 'Review', canEdit: false }
 
 test('reminder card: review shows the title, the date in words, the list and the three buttons', async ({ page }) => {
@@ -1371,7 +1371,7 @@ test('thinking: an empty streaming answer shows three dots that wave, and a norm
   await expect(dots).toHaveCount(3)
   const delays = await dots.evaluateAll((els) => els.map((el) => getComputedStyle(el).animationDelay))
   expect(new Set(delays).size).toBe(3)
-  await expect(page.locator('[data-id="a1"] .bubble')).toHaveAttribute('aria-label', 'Ultron is thinking')
+  await expect(page.locator('[data-id="a1"] .bubble')).toHaveAttribute('aria-label', 'Lexie is thinking')
   await thread(page, [msg('me1', 'me', 'hello'), msg('a1', 'ultron', 'Hi there')])
   await expect(page.locator('[data-id="a1"] .thinking')).toHaveCount(0)
   await expect(page.locator('[data-id="a1"] .bubble')).toContainText('Hi there')

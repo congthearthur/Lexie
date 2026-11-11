@@ -32,7 +32,7 @@ const CONFIDENTIAL_MARKER = 'lexvey'
 /** Lower-case words that mark a window title as confidential (English and French). */
 export const CONFIDENTIAL_TITLE_MARKERS: readonly string[] = [CONFIDENTIAL_MARKER, 'confidential', 'confidentiel']
 
-/** Browsers whose address Ultron needs in order to apply "never read" site rules. */
+/** Browsers whose address Lexie needs in order to apply "never read" site rules. */
 export const BROWSER_BUNDLE_IDS: readonly string[] = [
   'com.apple.safari',
   'com.google.chrome',
@@ -47,12 +47,12 @@ export const BROWSER_BUNDLE_IDS: readonly string[] = [
 ]
 
 const SENTENCES: Readonly<Record<ExclusionReason, string>> = {
-  'password-manager': "Ultron won't read a password manager. Switch to another window and ask again.",
-  'private-window': "Ultron won't read a private or incognito window. Switch to another window and ask again.",
-  confidential: "Ultron won't read a Lexvey or confidential window. Switch to another window and ask again.",
-  'user-rule': "Ultron won't read this window because it is on your \"never read\" list in Settings.",
+  'password-manager': "Lexie won't read a password manager. Switch to another window and ask again.",
+  'private-window': "Lexie won't read a private or incognito window. Switch to another window and ask again.",
+  confidential: "Lexie won't read a Lexvey or confidential window. Switch to another window and ask again.",
+  'user-rule': "Lexie won't read this window because it is on your \"never read\" list in Settings.",
   'unverified-site':
-    "Ultron won't read this browser window because he can't confirm the site isn't on your \"never read\" list. Switch to another window and ask again.",
+    "Lexie won't read this browser window because she can't confirm the site isn't on your \"never read\" list. Switch to another window and ask again.",
 }
 
 export const describeExclusion = (reason: ExclusionReason): string => SENTENCES[reason]

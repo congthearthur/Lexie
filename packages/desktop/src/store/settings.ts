@@ -6,15 +6,15 @@ export const AWARENESS_DEFAULT_ON = true
 export interface Settings {
   readonly hotkey: string
   readonly monthlyCapUsd: number
-  /** Apps (name or bundle id) and sites (host) Ultron must never read. Stored trimmed and lower case. */
+  /** Apps (name or bundle id) and sites (host) Lexie must never read. Stored trimmed and lower case. */
   readonly screenExclusions: readonly string[]
   /** The user's own choice about continuous screen awareness; 'unset' until they decide. */
   readonly awarenessChoice: AwarenessChoice
-  /** Whether Ultron's first hello (what he reads, and "Turn off") has been shown. Until it has, 'unset' is off. */
+  /** Whether Lexie's first hello (what he reads, and "Turn off") has been shown. Until it has, 'unset' is off. */
   readonly awarenessNoticeSeen: boolean
-  /** Whether Ultron may read the calendar in the background to suggest reminders. Off until the user turns it on. */
+  /** Whether Lexie may read the calendar in the background to suggest reminders. Off until the user turns it on. */
   readonly calendarSuggestions: boolean
-  /** Whether Ultron may read the inbox and sort it (the email text goes to the model). Off until the user turns it on. */
+  /** Whether Lexie may read the inbox and sort it (the email text goes to the model). Off until the user turns it on. */
   readonly mailSorting: boolean
   /** When the mail summaries come, local `HH:mm`, in order. */
   readonly summaryTimes: readonly string[]
@@ -112,7 +112,7 @@ type AwarenessSettings = Pick<Settings, 'awarenessChoice' | 'awarenessNoticeSeen
 export const isAwarenessOn = (settings: AwarenessSettings): boolean =>
   settings.awarenessChoice === 'unset' ? AWARENESS_DEFAULT_ON && settings.awarenessNoticeSeen : settings.awarenessChoice === 'on'
 
-/** Someone who has not chosen and has not yet been told what Ultron reads: the first hello is due. */
+/** Someone who has not chosen and has not yet been told what Lexie reads: the first hello is due. */
 export const isNoticePending = (settings: AwarenessSettings): boolean =>
   settings.awarenessChoice === 'unset' && !settings.awarenessNoticeSeen
 
