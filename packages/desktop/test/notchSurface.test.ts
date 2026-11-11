@@ -66,6 +66,14 @@ describe('reduceSurface', () => {
     expect(reduceSurface(rest, { type: 'togglePin' }, shown)).toBe(rest)
   })
 
+  test('open (asked by the app, not the pointer) opens from rest or peek and never closes, even before the first view', () => {
+    expect(reduceSurface(rest, { type: 'open' }, shown)).toEqual(open)
+    expect(reduceSurface(peek, { type: 'open' }, shown)).toEqual(open)
+    expect(reduceSurface(rest, { type: 'open' }, { visible: false })).toEqual(open)
+    expect(reduceSurface(open, { type: 'open' }, shown)).toBe(open)
+    expect(reduceSurface(pinned, { type: 'open' }, shown)).toBe(pinned)
+  })
+
   test('the input state is never mutated', () => {
     const frozen = Object.freeze({ surface: 'open', pinned: true } as const)
     expect(() => reduceSurface(frozen, { type: 'escape' }, shown)).not.toThrow()

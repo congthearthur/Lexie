@@ -1,7 +1,7 @@
 import type { ConnectorRegistry } from '@ultron/core'
 import type { GateResult } from '../approval/gate'
 import type { Result, Settings } from '../store/settings'
-import { describeRule } from './describe'
+import { plainRule } from './plain'
 import type { Surfaced } from './engine'
 import type { NoticedStatus, NoticedStore } from './noticed'
 import { isGatedKind, type ProposalRequest } from './proposal'
@@ -60,6 +60,8 @@ export interface AutomationServiceDeps {
   /** Shows the approval card for one tool call and carries it out if approved. */
   readonly runProposal: (request: ProposalRequest) => Promise<GateResult | 'gone'>
   readonly isDirectory: (path: string) => boolean
+  /** A folder was added for the first time. */
+  readonly onFolderAdded?: (path: string) => void
   readonly now: () => number
   readonly newId: () => string
 }
@@ -70,7 +72,6 @@ const okVoid = (checked: Result<unknown>): Result<void> => (checked.ok ? { ok: t
 export function createAutomationService(deps: AutomationServiceDeps): AutomationService {
   /** noticed id -> the plan it would run. Memory only. */
   const proposals = new Map<string, ProposalRequest>()
-  const triggerWords = (connector: string, name: string): string | undefined => deps.registry().findTrigger(connector, name)?.trigger.description
 
   const state = (): WatchersState => {
     const settings = deps.getSettings()
@@ -79,7 +80,7 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
       rules: deps.rules.list().map(({ rule, problem }) => {
         const last = noticed.filter((item) => item.ruleId === rule.id).reduce((latest, item) => Math.max(latest, item.at), 0)
         return {
-          id: rule.id, name: rule.name, summary: problem === undefined ? describeRule(rule, triggerWords) : problem, enabled: rule.enabled, origin: rule.origin,
+          id: rule.id, name: rule.name, summary: problem === undefined ? plainRule(rule) : problem, enabled: rule.enabled, origin: rule.origin,
           ...(problem === undefined ? {} : { problem }), ...(last > 0 ? { lastRun: last } : {}), rule,
         }
       }),
@@ -153,7 +154,9 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
       const current = deps.getSettings().fileFolders
       if (current.includes(path)) return { ok: true, value: undefined }
       if (path !== '/' && !deps.isDirectory(path)) return { ok: false, reason: 'That is not a folder on this Mac.' }
-      return okVoid(deps.updateSettings({ fileFolders: [...current, path] }))
+      const added = okVoid(deps.updateSettings({ fileFolders: [...current, path] }))
+      if (added.ok) deps.onFolderAdded?.(path)
+      return added
     },
     removeFolder(path) {
       deps.updateSettings({ fileFolders: deps.getSettings().fileFolders.filter((folder) => folder !== path) })

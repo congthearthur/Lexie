@@ -35,6 +35,7 @@ export const CHANNELS = {
   watchersRemoveFolder: 'watchers:remove-folder',
   watchersSentence: 'watchers:sentence',
   watchersOpened: 'watchers:opened',
+  watchersTell: 'watchers:tell',
   notchView: 'notch:view',
   notchPointer: 'notch:pointer',
   notchClick: 'notch:click',
@@ -104,6 +105,8 @@ export interface WatchersBridge {
   readonly addFolder: () => Promise<WatchersReply>
   readonly removeFolder: (path: string) => Promise<WatchersReply>
   readonly draftFromSentence: (sentence: string) => Promise<SentenceReply>
+  /** "Tell Lexie": sends the text to the notch chat as if it was typed there. Resolves to why it could not. */
+  readonly tell: (text: string) => Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }>
   /** The notch's Open chip: show this noticed item. */
   readonly onOpenNoticed: (listener: (noticedId: string) => void) => () => void
 }

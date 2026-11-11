@@ -46,12 +46,6 @@ export const TEMPLATES: readonly Template[] = [
     summary: 'Tells you when a reminder has gone past its date.',
     rule: { name: 'Overdue reminder', trigger: { connector: 'reminders', name: 'reminder_overdue', params: {} }, steps: [tell], perDay: 5 },
   },
-  {
-    id: 'email-from-person',
-    name: 'Email from a person you name',
-    summary: 'Taps you when an email arrives from someone. After adding it, edit the rule to put in their name or address.',
-    rule: { name: 'Email from a person you name', trigger: { connector: 'mail', name: 'mail_from_sender', params: { sender: '' } }, steps: [tell], perDay: 5 },
-  },
 ]
 
 export function ruleFromTemplate(template: Template, id: string, now: number): Rule {

@@ -2,7 +2,7 @@
 export interface ProposalRequest {
   readonly connector: string
   readonly tool: string
-  readonly input: Readonly<Record<string, string>>
+  readonly input: Readonly<Record<string, string | number | boolean>>
 }
 
 /** Writes, sends, deletes and payments are the kinds that always show a card. */

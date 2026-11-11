@@ -15,10 +15,10 @@ const registry = createRegistry([
 ])
 
 describe('templates', () => {
-  test('there are six, each with a unique id and name and a plain summary', () => {
-    expect(TEMPLATES).toHaveLength(6)
-    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(6)
-    expect(new Set(TEMPLATES.map((t) => t.name)).size).toBe(6)
+  test('there are five, each with a unique id and name and a plain summary', () => {
+    expect(TEMPLATES).toHaveLength(5)
+    expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(5)
+    expect(new Set(TEMPLATES.map((t) => t.name)).size).toBe(5)
     for (const template of TEMPLATES) expect(template.summary.length).toBeGreaterThan(10)
   })
 

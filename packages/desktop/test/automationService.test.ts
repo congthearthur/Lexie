@@ -27,14 +27,16 @@ function setup(opts: { dirs?: string[]; verdict?: 'done' | 'failed' | 'denied'; 
   const noticed = createNoticedStore({ io: { read: () => null, write: () => {} }, now: () => NOW, newId: () => `n${++n}` })
   const undo = createUndoLog({ io: { read: () => null, write: () => {} }, client: { restore: async (_f, to) => ({ ok: true, to }) }, now: () => NOW, newId: () => `u${++n}` })
   const ran: unknown[] = []
+  const added: string[] = []
   const service = createAutomationService({
     rules, noticed, registry: () => registry, undo, now: () => NOW, newId: () => `id${++n}`,
     getSettings: () => settings,
     updateSettings: (patch) => { const next = applySettingsPatch(settings, patch); if (next.ok) settings = next.value; return next },
     runProposal: async (p) => { ran.push(p); return opts.verdict ?? 'done' },
     isDirectory: (p) => (opts.dirs ?? ['/Users/me/Desktop', '/Users/me/Downloads']).includes(p),
+    onFolderAdded: (p) => { added.push(p) },
   })
-  return { service, rules, noticed, undo, ran, settings: () => settings }
+  return { service, rules, noticed, undo, ran, added, settings: () => settings }
 }
 const item = (noticed: ReturnType<typeof setup>['noticed'], title = 'Big folder', detail = 'details') => noticed.add({ ruleId: 'r1', title, detail })
 const goodRule = (patch: Record<string, unknown> = {}) => ({ name: 'Big Downloads', enabled: true, perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }], ...patch })
@@ -47,7 +49,7 @@ describe('the automation service: state', () => {
     const state = t.service.state()
     expect(state.rules).toHaveLength(1)
     expect(state.rules[0]).toMatchObject({ name: 'Big Downloads', enabled: true, origin: 'user' })
-    expect(state.rules[0]!.summary).toContain('Notice folder_size_over')
+    expect(state.rules[0]!.summary).toBe("When Downloads grows past 3 GB, I'll tell you. At most 2 times a day.")
     expect(state.templates.map((x) => x.id)).toEqual(TEMPLATES.map((x) => x.id))
     expect(state.builtIns.map((b) => [b.id, b.on])).toEqual([['calendar-suggestions', true], ['mail-sorting', false]])
     expect(state.noticed[0]).toMatchObject({ id: entry.id, title: 'Big folder', status: 'open', hasDetail: true })
@@ -168,6 +170,7 @@ describe('the automation service: undo, settings and folders', () => {
     expect(t.service.state().folders).toEqual(['/Users/me/Desktop'])
     expect(t.service.addFolder('/Users/me/NotAFolder')).toEqual({ ok: false, reason: 'That is not a folder on this Mac.' })
     expect(t.service.addFolder('/')).toMatchObject({ ok: false })
+    expect(t.added).toEqual(['/Users/me/Desktop']) // told once, not again for the repeat
     t.service.removeFolder('/Users/me/Desktop')
     expect(t.service.state().folders).toEqual([])
   })
