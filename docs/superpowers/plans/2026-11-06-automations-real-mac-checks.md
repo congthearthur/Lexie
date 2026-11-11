@@ -1,5 +1,7 @@
 # Automations: your checklist on the real Mac
 
+> **Updated 2026-11-11:** rules are now made by talking. Start with the "Talking to Lexie" section at the bottom; the table above still covers taps, the card, Undo and the Trash. In the table, "add the ready-made rule" now means: Watchers → Rules → *Build a rule by hand* (the link under the list).
+
 Run these with the app started from the branch (`cd packages/desktop && npm start`). Use a **scratch folder**, never your real Downloads, so nothing you care about is touched. Each line says what to do and what you should see. Tell me which line fails and what you saw.
 
 ## Set up (2 minutes)
@@ -51,3 +53,19 @@ Run these with the app started from the branch (`cd packages/desktop && npm star
 rm -rf ~/Desktop/lexie-scratch
 ```
 Then remove the folder from **Watchers → Settings**.
+
+## Talking to Lexie (new)
+
+| # | Do this | You should see |
+|---|---|---|
+| T1 | Watchers → Settings → **Add a folder…**, choose `lexie-scratch` | In the notch chat: "Want me to keep lexie-scratch tidy?" with **Yes** and **No thanks** |
+| T2 | Press **Yes** | A card in plain words: "When lexie-scratch has more than 30 screenshots, I'll tell you and offer to tidy them into a Screenshots folder. At most once a day." with **Set it up**. No words like trigger or placeholder |
+| T3 | Press **Set it up** | Watchers → Rules shows it under "What I'm watching", switched on. A tap arrives within one check |
+| T4 | In the notch type "keep my Downloads tidy" | At most two or three short questions (for example which kind of file), then a **Set it up** card. Nothing saved before you press it |
+| T5 | Type "make the lexie-scratch one 50 screenshots" | A **Change this?** card showing *Now* and *After* sentences. Pressing **Change it** updates the rule |
+| T6 | Type "what are you watching?" | A list in sentences, no card |
+| T7 | Type "stop watching lexie-scratch" | A **Stop watching this?** card. **Turn it off** switches it off (it stays in the list, off) |
+| T8 | Type "tell me when the moon is full" | She says plainly she cannot watch that yet and names what she can. Nothing is saved |
+| T9 | In Watchers → Rules, type "keep my Desktop tidy" in **Tell Lexie** and press the button | The notch opens and the conversation starts there (same as typing it in the notch) |
+| T10 | On a rule press **Change** | The notch chat starts with `Change my rule "<name>"` and she asks what to change |
+| T11 | Press Deny / **Not now** on any of these cards | Nothing is saved or changed |

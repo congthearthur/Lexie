@@ -9,10 +9,12 @@ import type { AuditEntry } from '../store/audit'
 import type { FileIo } from '../store/secrets'
 import type { Result, Settings } from '../store/settings'
 import { createAutomationChat, type AutomationChat } from './chat'
+import { createAutomationsConnector } from './connector'
 import { describeRule } from './describe'
 import { createAutomationEngine, type AutomationEngine } from './engine'
 import { createAutomationLedger } from './ledger'
 import { createNoticedStore } from './noticed'
+import { createFolderOffers } from './offers'
 import { isGatedKind, type ProposalRequest } from './proposal'
 import { createSentenceDrafter, type SentenceModel } from './ruleFromSentence'
 import { createRuleStore } from './ruleStore'
@@ -80,9 +82,8 @@ export function createAutomations(deps: AutomationsDeps): Automations {
 
   const filesClient = createFilesClient({ roots: () => deps.settings.get().fileFolders, trashDir: path.join(deps.homeDir, '.Trash'), home: deps.homeDir, ...(deps.trashItem === undefined ? {} : { trashItem: deps.trashItem }) })
   const undo = createUndoLog({ io: deps.io(file(FILE.undo)), client: filesClient, now: deps.now, newId: deps.newId })
-  const connectors: readonly Connector[] = enabled ? [createFilesConnector(filesClient, undo, { now: deps.now })] : []
-
   const rules = createRuleStore({ io: deps.io(file(FILE.rules)), registry: deps.registry, keepCopy: (text) => deps.io(file(`${FILE.rules}.bad`)).write(text) })
+  const connectors: readonly Connector[] = enabled ? [createFilesConnector(filesClient, undo, { now: deps.now }), createAutomationsConnector({ rules, registry: deps.registry, newId: deps.newId, now: deps.now })] : []
   const noticed = createNoticedStore({ io: deps.io(file(FILE.noticed)), now: deps.now, newId: deps.newId })
   const ledger = createAutomationLedger({ load: () => ledgerIo.read() ?? undefined, save: (text) => ledgerIo.write(text), now: deps.now, hash: deps.hash })
   const suggestions = createAutomationSuggestions({ now: deps.now })
@@ -112,7 +113,9 @@ export function createAutomations(deps: AutomationsDeps): Automations {
     return verdict
   }
 
+  let offers: ReturnType<typeof createFolderOffers> | undefined
   const service = createAutomationService({
+    onFolderAdded: (folder) => offers?.folderAdded(folder),
     rules, noticed, registry: deps.registry, undo, now: deps.now, newId: deps.newId,
     getSettings: deps.settings.get, updateSettings: deps.settings.update, runProposal, isDirectory: deps.isDirectory,
   })
@@ -133,6 +136,12 @@ export function createAutomations(deps: AutomationsDeps): Automations {
       return `Your rule “${stored.rule.name}” noticed this. ${stored.problem === undefined ? describeRule(stored.rule, words) : ''}`.trim()
     },
   })
+  offers = createFolderOffers({
+    thread: deps.thread, now: deps.now, newId: deps.newId,
+    isWatched: (name) => rules.list().some(({ rule }) => rule.trigger.params.folder === name),
+    propose: runProposal,
+  })
+  const folderOffers = offers
   suggestions.subscribe(chat.sync)
   const drafter = createSentenceDrafter({ model: deps.sentenceModel, registry: deps.registry, newId: deps.newId, isOverCap: deps.isOverCap, audit: deps.audit })
 
@@ -143,7 +152,7 @@ export function createAutomations(deps: AutomationsDeps): Automations {
   const stopFollowing = rules.subscribe(apply)
 
   return {
-    connectors, service, chat, suggestions, engine, drafter, apply,
+    connectors, service, chat: { sync: chat.sync, chip: async (messageId, which) => (await chat.chip(messageId, which)) || folderOffers.chip(messageId, which) }, suggestions, engine, drafter, apply,
     dispose() {
       stopFollowing()
       engine.stop()

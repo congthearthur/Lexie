@@ -31,6 +31,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   let state: WatchersState | undefined
   let active: Tab = 'rules'
   let confirming: string | undefined
+  let byHandOpen = false
   let selected: string | undefined
   let detail: Awaited<ReturnType<WatchersBridge['noticedDetail']>> | null | undefined
   let undoBatches: readonly UndoBatch[] = []
@@ -72,7 +73,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   function draw(): void {
     if (!state) return
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.focus : undefined
-    redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming } : { editing: editing.token }, () =>
+    redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming, byHandOpen } : { editing: editing.token }, () =>
       editing !== undefined ? renderEditor(panels.rules, { state: state!, ...(editing.initial === undefined ? {} : { initial: editing.initial }), ...(editing.review === undefined ? {} : { review: editing.review }), save: (rule) => bridge.saveRule(rule), close: (saved) => {
         editing = undefined
         if (saved) {
@@ -81,21 +82,18 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
         }
         draw()
       } }) : renderRules(panels.rules, state!, {
-        draftFromSentence: async (sentence) => {
-          const reply = await bridge.draftFromSentence(sentence)
-          if (!reply.ok) return reply.reason
-          editing = { initial: { ...(reply.rule as unknown as Rule), id: '', createdAt: 0 }, review: { note: `Here is what I understood: ${reply.plain}` }, token: ++editorToken }
-          draw()
-          return undefined
+        tell: async (text) => {
+          const reply = await bridge.tell(text)
+          return reply.ok ? undefined : reply.reason
+        },
+        change: (name) => void bridge.tell(`Change my rule "${name}"`),
+        byHandOpen,
+        setByHandOpen: (open) => {
+          byHandOpen = open // remembered only: no redraw, so opening it does not rebuild the panel under the pointer
         },
         newRule: () => {
+          byHandOpen = true
           editing = { token: ++editorToken }
-          draw()
-        },
-        edit: (id) => {
-          const stored = state?.rules.find((item) => item.id === id)
-          if (stored === undefined) return
-          editing = { initial: stored.rule, token: ++editorToken }
           draw()
         },
         addTemplate: (id) => void apply(bridge.addTemplate(id), 'Added.'),

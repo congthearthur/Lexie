@@ -3,9 +3,13 @@ import { ago, button, node, switchRow } from './dom'
 
 export interface RulesActions {
   readonly newRule: () => void
-  /** Turns a sentence into a draft. Resolves to why it could not, or nothing when the editor opened. */
-  readonly draftFromSentence: (sentence: string) => Promise<string | undefined>
-  readonly edit: (id: string) => void
+  /** Whether the "Build a rule by hand" section is open, and a way to remember when it is opened or closed. */
+  readonly byHandOpen: boolean
+  readonly setByHandOpen: (open: boolean) => void
+  /** Sends what the owner typed to Lexie's chat. Resolves to why it could not, or nothing when it was sent. */
+  readonly tell: (text: string) => Promise<string | undefined>
+  /** Asks Lexie, in the chat, to change this rule. */
+  readonly change: (name: string) => void
   readonly addTemplate: (id: string) => void
   readonly setEnabled: (id: string, enabled: boolean) => void
   readonly askDelete: (id: string) => void
@@ -24,7 +28,7 @@ function ruleItem(rule: WatchersState['rules'][number], actions: RulesActions): 
   if (rule.lastRun !== undefined) item.append(node('p', 'rule-last', `Last noticed something ${ago(rule.lastRun)}.`))
   const actionsRow = node('div', 'rule-actions')
   actionsRow.append(switchRow(rule.enabled ? 'On' : 'Off', rule.enabled, (checked) => actions.setEnabled(rule.id, checked), `rule-switch-${rule.id}`))
-  if (rule.problem === undefined) actionsRow.append(button('button button-quiet', 'Edit', () => actions.edit(rule.id), `rule-edit-${rule.id}`))
+  if (rule.problem === undefined) actionsRow.append(button('button button-quiet', 'Change', () => actions.change(rule.name), `rule-change-${rule.id}`))
   if (actions.confirming === rule.id) {
     actionsRow.append(node('span', 'rule-confirm', `Delete "${rule.name}"?`), button('button', 'Delete', () => actions.confirmDelete(rule.id), `rule-confirm-${rule.id}`), button('button button-quiet', 'Keep', actions.keepRule, `rule-keep-${rule.id}`))
   } else {
@@ -36,38 +40,42 @@ function ruleItem(rule: WatchersState['rules'][number], actions: RulesActions): 
 
 /** The Rules tab: the owner's rules, the ready-made ones to add, and the two things that already run on their own. */
 export function renderRules(panel: HTMLElement, state: WatchersState, actions: RulesActions): void {
-  const describe = node('section', 'panel')
-  describe.append(node('h3', '', 'Describe a rule'))
+  const tellBox = node('section', 'panel')
+  tellBox.append(node('h3', '', 'Tell Lexie'))
   const form = node('form', 'row')
-  form.id = 'sentence-form'
-  const label = node('label', 'sr-only', 'Describe the rule in a sentence')
-  label.htmlFor = 'sentence-input'
+  form.id = 'tell-form'
+  const label = node('label', 'sr-only', 'What should Lexie watch or do?')
+  label.htmlFor = 'tell-input'
   const input = node('input')
-  input.id = 'sentence-input'
+  input.id = 'tell-input'
   input.type = 'text'
   input.maxLength = 400
-  input.placeholder = 'Tell me when my Downloads folder passes 3 GB'
-  const go = node('button', 'button', 'Draft it')
+  input.placeholder = 'Try: keep my Desktop tidy, or tell me when Prof. Martin emails'
+  const go = node('button', 'button', 'Tell Lexie')
   go.type = 'submit'
-  const problem = node('p', 'notice is-error', '')
-  problem.id = 'sentence-error'
-  problem.setAttribute('role', 'alert')
-  problem.hidden = true
+  const note = node('p', 'panel-hint', '')
+  note.id = 'tell-note'
+  note.setAttribute('role', 'status')
+  note.hidden = true
   form.append(label, input, go)
   form.addEventListener('submit', (event) => {
     event.preventDefault()
-    if (input.value.trim() === '') return
+    const text = input.value.trim()
+    if (text === '') return
     go.disabled = true
-    void actions.draftFromSentence(input.value).then((reason) => {
+    void actions.tell(text).then((reason) => {
       go.disabled = false
-      problem.hidden = reason === undefined
-      problem.textContent = reason ?? ''
+      note.hidden = false
+      if (reason === undefined) {
+        input.value = ''
+        note.textContent = 'Sent. Lexie will ask you anything she needs in the notch.'
+      } else note.textContent = reason
     })
   })
-  describe.append(form, problem, node('p', 'panel-hint', 'Lexie turns it into a rule and shows it back to you in plain words. Nothing is saved until you press Save.'))
+  tellBox.append(form, note, node('p', 'panel-hint', 'Say what you want in your own words. She asks short questions and shows you one card to confirm.'))
   const mine = node('section', 'panel')
-  mine.append(node('h3', '', 'Your rules'), button('button', 'New rule', actions.newRule, 'new-rule'))
-  if (state.rules.length === 0) mine.append(node('p', 'panel-note', 'No rules yet. Add a ready-made one below.'))
+  mine.append(node('h3', '', "What I'm watching"))
+  if (state.rules.length === 0) mine.append(node('p', 'panel-note', "I'm not watching anything yet. Tell me what you'd like above."))
   else {
     const list = node('ul', 'rule-list')
     list.setAttribute('aria-label', 'Your rules')
@@ -75,8 +83,12 @@ export function renderRules(panel: HTMLElement, state: WatchersState, actions: R
     mine.append(list)
   }
 
-  const ready = node('section', 'panel')
-  ready.append(node('h3', '', 'Ready-made'))
+  const ready = node('details', 'panel')
+  ready.id = 'by-hand'
+  ready.open = actions.byHandOpen
+  ready.addEventListener('toggle', () => actions.setByHandOpen(ready.open))
+  ready.append(node('summary', 'by-hand-summary', 'Build a rule by hand'))
+  ready.append(node('p', 'panel-hint', 'For people who like to set everything up themselves.'), button('button', 'New rule', actions.newRule, 'new-rule'), node('h3', '', 'Ready-made'))
   const templates = node('ul', 'rule-list')
   for (const template of state.templates) {
     const added = state.rules.some((rule) => rule.origin === 'template' && rule.name === template.name)
@@ -105,5 +117,5 @@ export function renderRules(panel: HTMLElement, state: WatchersState, actions: R
     builtIns.append(item)
   }
   running.append(builtIns)
-  panel.replaceChildren(describe, mine, ready, running)
+  panel.replaceChildren(tellBox, mine, running, ready)
 }

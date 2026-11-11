@@ -1,6 +1,6 @@
 import type { ApprovalCard } from './approvalCard'
 
-export type ChipId = 'action' | 'notNow' | 'why' | 'copy' | 'turnOff' | 'read' | 'remind' | 'draft' | 'junk' | 'open'
+export type ChipId = 'action' | 'notNow' | 'why' | 'copy' | 'turnOff' | 'read' | 'remind' | 'draft' | 'junk' | 'open' | 'yes' | 'noThanks'
 
 export interface Chip {
   readonly id: ChipId

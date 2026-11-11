@@ -15,6 +15,8 @@ export type SurfaceEvent =
   | { readonly type: 'pointerLeft' }
   | { readonly type: 'click' }
   | { readonly type: 'hotkey' }
+  /** The app asks for the panel (for example a message sent from the Watchers page): it opens and never closes. */
+  | { readonly type: 'open' }
   | { readonly type: 'escape' }
   | { readonly type: 'blur' }
   | { readonly type: 'togglePin' }
@@ -44,6 +46,8 @@ export function reduceSurface(state: SurfaceState, event: SurfaceEvent, context:
       return context.visible ? OPEN : state
     case 'hotkey':
       return isOpen ? INITIAL_SURFACE : OPEN
+    case 'open':
+      return isOpen ? state : OPEN
     case 'escape':
       return isOpen ? INITIAL_SURFACE : state
     case 'blur':

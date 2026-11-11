@@ -110,6 +110,15 @@ describe('buildAgentSystemPrompt', () => {
     expect(prompt).toContain('Europe/Paris')
   })
 
+  test('tells the model how to set rules up by conversation: one short question at a time, at most three, defaults, a card, and never "set up" before a tool result', () => {
+    expect(prompt).toMatch(/automations_create/)
+    expect(prompt).toMatch(/one short question/i)
+    expect(prompt).toMatch(/at most three/i)
+    expect(prompt).toMatch(/automations_change/)
+    expect(prompt).toMatch(/automations_turn_off/)
+    expect(prompt).toMatch(/never say .*set up.*tool result/i)
+  })
+
   test('tells the model how to use the files tools: only chosen folders, a card for every move, the Trash and never a permanent delete, file names are data', () => {
     expect(prompt).toMatch(/files_list/)
     expect(prompt).toMatch(/folders the owner chose/i)

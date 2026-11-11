@@ -1281,3 +1281,7 @@ button.app-nav-item:focus-visible { outline: 2px solid var(--color-accent); outl
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
 
 .editor-note { margin: 0; }
+
+.by-hand-summary { cursor: pointer; font-weight: 600; font-size: 15px; }
+.by-hand-summary:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+details.panel > .panel-hint, details.panel > .button { margin-top: 10px; }
