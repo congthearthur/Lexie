@@ -3,6 +3,8 @@ import { ago, button, node, switchRow } from './dom'
 
 export interface RulesActions {
   readonly newRule: () => void
+  /** Turns a sentence into a draft. Resolves to why it could not, or nothing when the editor opened. */
+  readonly draftFromSentence: (sentence: string) => Promise<string | undefined>
   readonly edit: (id: string) => void
   readonly addTemplate: (id: string) => void
   readonly setEnabled: (id: string, enabled: boolean) => void
@@ -34,6 +36,35 @@ function ruleItem(rule: WatchersState['rules'][number], actions: RulesActions): 
 
 /** The Rules tab: the owner's rules, the ready-made ones to add, and the two things that already run on their own. */
 export function renderRules(panel: HTMLElement, state: WatchersState, actions: RulesActions): void {
+  const describe = node('section', 'panel')
+  describe.append(node('h3', '', 'Describe a rule'))
+  const form = node('form', 'row')
+  form.id = 'sentence-form'
+  const label = node('label', 'sr-only', 'Describe the rule in a sentence')
+  label.htmlFor = 'sentence-input'
+  const input = node('input')
+  input.id = 'sentence-input'
+  input.type = 'text'
+  input.maxLength = 400
+  input.placeholder = 'Tell me when my Downloads folder passes 3 GB'
+  const go = node('button', 'button', 'Draft it')
+  go.type = 'submit'
+  const problem = node('p', 'notice is-error', '')
+  problem.id = 'sentence-error'
+  problem.setAttribute('role', 'alert')
+  problem.hidden = true
+  form.append(label, input, go)
+  form.addEventListener('submit', (event) => {
+    event.preventDefault()
+    if (input.value.trim() === '') return
+    go.disabled = true
+    void actions.draftFromSentence(input.value).then((reason) => {
+      go.disabled = false
+      problem.hidden = reason === undefined
+      problem.textContent = reason ?? ''
+    })
+  })
+  describe.append(form, problem, node('p', 'panel-hint', 'Lexie turns it into a rule and shows it back to you in plain words. Nothing is saved until you press Save.'))
   const mine = node('section', 'panel')
   mine.append(node('h3', '', 'Your rules'), button('button', 'New rule', actions.newRule, 'new-rule'))
   if (state.rules.length === 0) mine.append(node('p', 'panel-note', 'No rules yet. Add a ready-made one below.'))
@@ -74,5 +105,5 @@ export function renderRules(panel: HTMLElement, state: WatchersState, actions: R
     builtIns.append(item)
   }
   running.append(builtIns)
-  panel.replaceChildren(mine, ready, running)
+  panel.replaceChildren(describe, mine, ready, running)
 }

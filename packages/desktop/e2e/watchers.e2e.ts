@@ -32,7 +32,7 @@ const watchersState = {
 }
 
 /** The page with a fake bridge: it keeps the Watchers state like the real service would and records every call. */
-async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string; saveFail?: string } = {}): Promise<void> {
+async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string; saveFail?: string; sentenceReply?: unknown } = {}): Promise<void> {
   await page.addInitScript(({ app, base, extra }) => {
     const w = window as unknown as Record<string, unknown>
     const calls: unknown[][] = []
@@ -82,7 +82,7 @@ async function open(page: Page, patch: Record<string, unknown> = {}, extra: { de
         },
         undoList: async () => JSON.parse(JSON.stringify(undo)),
         undo: async (id: string) => { log('undo', id); undo = undo.filter((b: any) => b.id !== id); return { restored: 12, skipped: 1 } },
-        draftFromSentence: async () => ({ ok: false, reason: 'no' }),
+        draftFromSentence: async (sentence: string) => { log('draftFromSentence', sentence); return extra.sentenceReply ?? { ok: false, reason: 'no' } },
         onOpenNoticed: (listener: (id: string) => void) => { w.__openNoticed = listener; return () => {} },
       },
     }
@@ -476,4 +476,47 @@ test('editor: it can be completed with the keyboard alone', async ({ page }) => 
   await page.locator('[data-focus="editor-save"]').focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('.rule[data-rule-id="r-new"]')).toBeVisible()
+})
+
+// ---------- a rule described in a sentence ----------
+
+const DRAFT = {
+  ok: true,
+  rule: { name: 'Big Downloads', enabled: true, origin: 'user', perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }] },
+  plain: 'When: One of the chosen folders holds more than a number of gigabytes (folder Downloads, gigabytes 3). Then: tell you.',
+}
+
+test('sentence: a sentence opens the editor on its review step with what Lexie understood, and nothing is saved until Save', async ({ page }) => {
+  await open(page, {}, { sentenceReply: DRAFT })
+  await goWatchers(page)
+  await page.locator('#sentence-input').fill('Tell me when my Downloads folder passes 3 GB')
+  await page.getByRole('button', { name: 'Draft it' }).click()
+  await expect(page.locator('.editor h3')).toHaveText('New rule: step 4 of 4, Review')
+  await expect(page.locator('.editor-note')).toHaveText(`Here is what I understood: ${DRAFT.plain}`)
+  await expect(page.locator('#editor-review')).toHaveText(DRAFT.plain)
+  expect((await calls(page)).filter((c) => c[0] === 'saveRule')).toEqual([])
+  expect((await calls(page)).filter((c) => c[0] === 'draftFromSentence')).toEqual([['draftFromSentence', 'Tell me when my Downloads folder passes 3 GB']])
+  await page.getByRole('button', { name: 'Save rule' }).click()
+  await expect(page.locator('.rule[data-rule-id="r-new"] .rule-name')).toHaveText('Big Downloads')
+  const [[, saved]] = (await calls(page)).filter((c) => c[0] === 'saveRule') as [[string, any]]
+  expect(saved).toEqual({ name: 'Big Downloads', enabled: true, perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }] })
+})
+
+test('sentence: Back from the review leads to the steps, already filled in', async ({ page }) => {
+  await open(page, {}, { sentenceReply: DRAFT })
+  await goWatchers(page)
+  await page.locator('#sentence-input').fill('big downloads')
+  await page.getByRole('button', { name: 'Draft it' }).click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Back' }).click()
+  await expect(page.locator('#editor-param-folder')).toHaveValue('Downloads')
+  await expect(page.locator('#editor-param-gigabytes')).toHaveValue('3')
+})
+
+test('sentence: when Lexie cannot match it, the reason shows under the box and no editor opens', async ({ page }) => {
+  await open(page, {}, { sentenceReply: { ok: false, reason: "I couldn't match that to something I can watch yet. For example: A folder holds more than a number of gigabytes." } })
+  await goWatchers(page)
+  await page.locator('#sentence-input').fill('tell me about the moon')
+  await page.locator('#sentence-input').press('Enter')
+  await expect(page.locator('#sentence-error')).toContainText("I couldn't match that")
+  await expect(page.locator('.editor')).toHaveCount(0)
 })

@@ -36,7 +36,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   let undoBatches: readonly UndoBatch[] = []
   let confirmingClear = false
   /** The rule form is open: for a new rule (`initial` absent) or an edit. `token` makes each opening a fresh draw. */
-  let editing: { readonly initial?: Rule; readonly token: number } | undefined
+  let editing: { readonly initial?: Rule; readonly review?: { readonly note: string }; readonly token: number } | undefined
   let editorToken = 0
   let message: string | undefined
   /** What each tab was last drawn from: a tab is drawn again only when its own data changed, so typing is never wiped by an unrelated change. */
@@ -73,7 +73,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
     if (!state) return
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.focus : undefined
     redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming } : { editing: editing.token }, () =>
-      editing !== undefined ? renderEditor(panels.rules, { state: state!, ...(editing.initial === undefined ? {} : { initial: editing.initial }), save: (rule) => bridge.saveRule(rule), close: (saved) => {
+      editing !== undefined ? renderEditor(panels.rules, { state: state!, ...(editing.initial === undefined ? {} : { initial: editing.initial }), ...(editing.review === undefined ? {} : { review: editing.review }), save: (rule) => bridge.saveRule(rule), close: (saved) => {
         editing = undefined
         if (saved) {
           state = saved.state
@@ -81,6 +81,13 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
         }
         draw()
       } }) : renderRules(panels.rules, state!, {
+        draftFromSentence: async (sentence) => {
+          const reply = await bridge.draftFromSentence(sentence)
+          if (!reply.ok) return reply.reason
+          editing = { initial: { ...(reply.rule as unknown as Rule), id: '', createdAt: 0 }, review: { note: `Here is what I understood: ${reply.plain}` }, token: ++editorToken }
+          draw()
+          return undefined
+        },
         newRule: () => {
           editing = { token: ++editorToken }
           draw()

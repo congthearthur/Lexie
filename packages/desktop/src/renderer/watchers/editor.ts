@@ -29,6 +29,8 @@ export interface EditorDeps {
   readonly state: WatchersState
   /** A rule to edit or a draft to review. Absent: a new rule. */
   readonly initial?: Rule
+  /** Open on the Review step with a note (a rule drafted from a sentence). Nothing is saved until Save is pressed. */
+  readonly review?: { readonly note: string }
   readonly save: (rule: Record<string, unknown>) => Promise<WatchersReply>
   /** Called when the form closes: with the reply when something was saved, nothing when cancelled. */
   readonly close: (saved?: WatchersReply & { ok: true }) => void
@@ -47,7 +49,7 @@ function blankStep(type: DraftStep['type']): DraftStep {
 
 function fromRule(rule: Rule): Draft {
   return {
-    id: rule.id, name: rule.name, enabled: rule.enabled, perDay: rule.perDay,
+    ...(rule.id === '' ? {} : { id: rule.id }), name: rule.name, enabled: rule.enabled, perDay: rule.perDay,
     trigger: triggerKey(rule.trigger.connector, rule.trigger.name),
     params: Object.fromEntries(Object.entries(rule.trigger.params).map(([key, value]) => [key, String(value)])),
     steps: rule.steps.map((step) => (step.type === 'tell'
@@ -124,7 +126,7 @@ export function renderEditor(container: HTMLElement, deps: EditorDeps): void {
   const draft: Draft = deps.initial !== undefined ? fromRule(deps.initial) : {
     name: '', enabled: true, perDay: DEFAULT_PER_DAY, trigger: state.triggers[0] === undefined ? '' : triggerKey(state.triggers[0].connector, state.triggers[0].name), params: {}, steps: [blankStep('tell')],
   }
-  let step = 0
+  let step = deps.review === undefined ? 0 : STEP_TITLES.length - 1
   let error: string | undefined
   const triggerWords = (connector: string, name: string): string | undefined => state.triggers.find((t) => t.connector === connector && t.name === name)?.description
   const findTool = (key: string): Tool | undefined => state.tools.find((tool) => toolKey(tool.connector, tool.tool) === key)
@@ -232,6 +234,7 @@ export function renderEditor(container: HTMLElement, deps: EditorDeps): void {
 
   function reviewStep(body: HTMLElement): void {
     const asRule = toRule(draft, state) as unknown as Rule
+    if (deps.review !== undefined) body.append(node('p', 'panel-note editor-note', deps.review.note))
     body.append(node('p', 'editor-name-review', draft.name.trim() === '' ? 'Unnamed rule' : draft.name.trim()))
     const words = node('p', 'editor-review', describeRule({ ...asRule, id: 'draft', enabled: true, origin: 'user', createdAt: 0 }, triggerWords))
     words.id = 'editor-review'
@@ -241,7 +244,7 @@ export function renderEditor(container: HTMLElement, deps: EditorDeps): void {
   function draw(): void {
     const form = node('form', 'panel editor')
     form.addEventListener('submit', (event) => event.preventDefault())
-    form.append(node('h3', '', `${deps.initial === undefined ? 'New rule' : 'Edit rule'}: step ${step + 1} of ${STEP_TITLES.length}, ${STEP_TITLES[step]}`))
+    form.append(node('h3', '', `${deps.initial === undefined || deps.initial.id === '' ? 'New rule' : 'Edit rule'}: step ${step + 1} of ${STEP_TITLES.length}, ${STEP_TITLES[step]}`))
     const body = node('div', 'editor-body')
     ;[whenStep, thenStep, limitsStep, reviewStep][step]!(body)
     form.append(body)

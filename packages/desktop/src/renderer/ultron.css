@@ -1279,3 +1279,5 @@ button.app-nav-item:focus-visible { outline: 2px solid var(--color-accent); outl
 .editor-review { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
 .editor-name-review { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.editor-note { margin: 0; }
