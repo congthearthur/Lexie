@@ -1,6 +1,6 @@
 import type { WatchersState } from '../../automations/service'
 import type { WatchersBridge, WatchersReply } from '../../ipc'
-import { node } from './dom'
+import { renderNoticed, type UndoBatch } from './noticed'
 import { renderRules } from './rules'
 import { renderWatcherSettings } from './watcherSettings'
 
@@ -11,6 +11,8 @@ export interface WatchersPage {
   /** Shows the page and loads its state. */
   show(): void
   hide(): void
+  /** Opens one noticed item's detail (the notch's Open chip). */
+  openNoticed(id: string): void
 }
 
 /** The Watchers page: three tabs over one state, re-drawn whole after every change, with focus kept where it was. */
@@ -27,6 +29,11 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   let state: WatchersState | undefined
   let active: Tab = 'rules'
   let confirming: string | undefined
+  let selected: string | undefined
+  let detail: Awaited<ReturnType<WatchersBridge['noticedDetail']>> | null | undefined
+  let undoBatches: readonly UndoBatch[] = []
+  let confirmingClear = false
+  let message: string | undefined
   /** What each tab was last drawn from: a tab is drawn again only when its own data changed, so typing is never wiped by an unrelated change. */
   const drawnFrom: Partial<Record<Tab, string>> = {}
   const redraw = (tab: Tab, from: unknown, drawIt: () => void): void => {
@@ -79,8 +86,32 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
         confirming,
       }),
     )
-    redraw('noticed', { noticed: state.noticed }, () =>
-      panels.noticed.replaceChildren(node('p', 'panel-note', state!.noticed.length === 0 ? 'Nothing noticed yet.' : `${state!.noticed.length} things noticed.`)),
+    redraw('noticed', { noticed: state.noticed, selected, detail, undoBatches, confirmingClear, message }, () =>
+      renderNoticed(panels.noticed, state!, { selected, detail, undo: undoBatches, confirmingClear, message }, {
+        open: (id) => void openDetail(id),
+        back: () => {
+          selected = undefined
+          detail = undefined
+          message = undefined
+          draw()
+        },
+        setStatus: (id, status) => void apply(bridge.setNoticedStatus(id, status)),
+        run: (id) => void runPlan(id),
+        askClear: () => {
+          confirmingClear = true
+          draw()
+        },
+        confirmClear: () => {
+          confirmingClear = false
+          selected = undefined
+          void apply(bridge.clearNoticed(), 'Cleared.')
+        },
+        keepAll: () => {
+          confirmingClear = false
+          draw()
+        },
+        undo: (batchId) => void undoBatch(batchId),
+      }),
     )
     redraw('settings', { taps: state.dailyTaps, quiet: state.quietHours, folders: state.folders }, () =>
       renderWatcherSettings(panels.settings, state!, {
@@ -91,6 +122,35 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
       }),
     )
     if (focused !== undefined) panels[active].querySelector<HTMLElement>(`[data-focus="${CSS.escape(focused)}"]`)?.focus()
+  }
+
+  async function openDetail(id: string): Promise<void> {
+    selected = id
+    detail = undefined
+    message = undefined
+    draw()
+    detail = (await bridge.noticedDetail(id)) ?? null
+    draw()
+  }
+
+  async function refreshUndo(): Promise<void> {
+    undoBatches = await bridge.undoList()
+  }
+
+  async function runPlan(id: string): Promise<void> {
+    const result = await bridge.runProposal(id)
+    const says = { done: 'Done.', denied: 'Okay, nothing was changed.', failed: "That didn't go through.", gone: 'That plan is no longer available. Lexie forgets plans when she restarts.' } as const
+    message = says[result]
+    state = await bridge.state()
+    await refreshUndo()
+    draw()
+  }
+
+  async function undoBatch(batchId: string): Promise<void> {
+    const result = await bridge.undo(batchId)
+    message = `Restored ${result.restored}, skipped ${result.skipped}.`
+    await refreshUndo()
+    draw()
   }
 
   async function apply(pending: Promise<WatchersReply>, success?: string): Promise<void> {
@@ -122,13 +182,23 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
     show() {
       root.hidden = false
       clearNotice()
-      void bridge.state().then((fresh) => {
+      void Promise.all([bridge.state(), bridge.undoList()]).then(([fresh, batches]) => {
         state = fresh
+        undoBatches = batches
         draw()
       })
     },
     hide() {
       root.hidden = true
+    },
+    openNoticed(id) {
+      root.hidden = false
+      selectTab('noticed')
+      void Promise.all([bridge.state(), bridge.undoList()]).then(([fresh, batches]) => {
+        state = fresh
+        undoBatches = batches
+        void openDetail(id)
+      })
     },
   }
 }

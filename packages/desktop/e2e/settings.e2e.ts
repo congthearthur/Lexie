@@ -38,6 +38,7 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
         saveApiKey: async () => ({ ok: true, state }),
         removeApiKey: async () => ({ ok: true, state }),
         openPermission: async () => {},
+        watchers: { onOpenNoticed: () => () => {} },
       }
       void choice
     },

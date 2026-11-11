@@ -23,12 +23,13 @@ const watchersState = {
 }
 
 /** The page with a fake bridge: it keeps the Watchers state like the real service would and records every call. */
-async function open(page: Page, patch: Record<string, unknown> = {}): Promise<void> {
-  await page.addInitScript(({ app, base }) => {
+async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string } = {}): Promise<void> {
+  await page.addInitScript(({ app, base, extra }) => {
     const w = window as unknown as Record<string, unknown>
     const calls: unknown[][] = []
     w.__calls = calls
     let state = JSON.parse(JSON.stringify(base)) as Record<string, any>
+    let undo = JSON.parse(JSON.stringify(extra.undo ?? [])) as any[]
     const reply = (): unknown => ({ ok: true, state: JSON.parse(JSON.stringify(state)) })
     const log = (name: string, ...args: unknown[]): void => void calls.push([name, ...args])
     w.ultronApp = {
@@ -53,12 +54,22 @@ async function open(page: Page, patch: Record<string, unknown> = {}): Promise<vo
         },
         addFolder: async () => { log('addFolder'); state.folders.push('/Users/me/Desktop'); return reply() },
         removeFolder: async (p: string) => { log('removeFolder', p); state.folders = state.folders.filter((f: string) => f !== p); return reply() },
-        noticedDetail: async () => undefined, setNoticedStatus: async () => reply(), clearNoticed: async () => reply(), runProposal: async () => 'gone',
-        undoList: async () => [], undo: async () => ({ restored: 0, skipped: 0 }), draftFromSentence: async () => ({ ok: false, reason: 'no' }),
-        onOpenNoticed: () => () => {},
+        noticedDetail: async (id: string) => { log('noticedDetail', id); return (extra.details ?? {})[id] },
+        setNoticedStatus: async (id: string, status: string) => { log('setNoticedStatus', id, status); state.noticed.find((n: any) => n.id === id).status = status; return reply() },
+        clearNoticed: async () => { log('clearNoticed'); state.noticed = []; return reply() },
+        runProposal: async (id: string) => {
+          log('runProposal', id)
+          const result = extra.runResult ?? 'done'
+          if (result === 'done') state.noticed.find((n: any) => n.id === id).status = 'done'
+          return result
+        },
+        undoList: async () => JSON.parse(JSON.stringify(undo)),
+        undo: async (id: string) => { log('undo', id); undo = undo.filter((b: any) => b.id !== id); return { restored: 12, skipped: 1 } },
+        draftFromSentence: async () => ({ ok: false, reason: 'no' }),
+        onOpenNoticed: (listener: (id: string) => void) => { w.__openNoticed = listener; return () => {} },
       },
     }
-  }, { app: appState, base: { ...watchersState, ...patch } })
+  }, { app: appState, base: { ...watchersState, ...patch }, extra })
   await page.goto(pageUrl)
 }
 const calls = (page: Page) => page.evaluate(() => (window as unknown as { __calls: unknown[][] }).__calls)
@@ -196,4 +207,127 @@ test('the page does not scroll sideways at a narrow window', async ({ page }) =>
   await open(page, { rules: [{ id: 'a', name: 'A very long rule name that goes on and on and on '.repeat(3), summary: 'x'.repeat(200), enabled: true, origin: 'user' }] })
   await goWatchers(page)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+})
+
+// ---------- the Noticed tab ----------
+
+const NOW = Date.now()
+const ITEMS = [
+  { id: 'n2', ruleId: 'r1', title: 'Downloads is using 3.1 GB', status: 'open', at: NOW - 5 * 60_000, hasDetail: true, hasProposal: true },
+  { id: 'n1', ruleId: 'r1', title: 'Disk is 91% full', status: 'dismissed', at: NOW - 3 * 3_600_000, hasDetail: false, hasProposal: false },
+]
+const DETAILS = {
+  n2: { title: 'Downloads is using 3.1 GB', detail: '41 files. I can show what takes the space.\nSecond line.', ruleName: 'Downloads over 2 GB', hasProposal: true },
+  n1: { title: 'Disk is 91% full', hasProposal: false },
+}
+const goNoticed = async (page: Page): Promise<void> => {
+  await goWatchers(page)
+  await page.locator('#tab-noticed').click()
+}
+
+test('noticed: the list is newest first with a time and a status chip, and says when it is empty', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await goNoticed(page)
+  await expect(page.locator('.noticed-row .rule-name')).toHaveText(['Downloads is using 3.1 GB', 'Disk is 91% full'])
+  await expect(page.locator('.noticed-row .badge')).toHaveText(['New', 'Dismissed'])
+  await expect(page.locator('.noticed-row .rule-last').first()).toHaveText('5 min ago')
+})
+
+test('noticed: nothing yet shows a plain empty state', async ({ page }) => {
+  await open(page)
+  await goNoticed(page)
+  await expect(page.getByText('Nothing noticed yet.')).toBeVisible()
+})
+
+test('noticed: an item opens as a detail with its text and rule, and Back returns to the list', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await goNoticed(page)
+  await page.locator('[data-noticed-id="n2"]').click()
+  await expect(page.locator('.noticed-title')).toHaveText('Downloads is using 3.1 GB')
+  await expect(page.locator('.noticed-text')).toHaveText('41 files. I can show what takes the space.\nSecond line.')
+  await expect(page.getByText('Raised by your rule “Downloads over 2 GB”.')).toBeVisible()
+  await page.getByRole('button', { name: '← All noticed' }).click()
+  await expect(page.locator('.noticed-row')).toHaveCount(2)
+})
+
+test('noticed: after a restart the detail says it is not kept, and Dismiss is still there', async ({ page }) => {
+  await open(page, { noticed: [{ ...ITEMS[0], hasDetail: false, hasProposal: false }] }, { details: {} })
+  await goNoticed(page)
+  await page.locator('[data-noticed-id="n2"]').click()
+  await expect(page.getByText('Details are not kept after a restart.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Review the plan' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  expect((await calls(page)).filter((c) => c[0] === 'setNoticedStatus')).toEqual([['setNoticedStatus', 'n2', 'dismissed']])
+  await expect(page.locator('.noticed-title + .badge')).toHaveText('Dismissed')
+})
+
+test('noticed: Review the plan runs it once, reports Done and marks the item done; a denial says nothing changed', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await goNoticed(page)
+  await page.locator('[data-noticed-id="n2"]').click()
+  await page.getByRole('button', { name: 'Review the plan' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Done.' })).toBeVisible()
+  await expect(page.locator('.noticed-title + .badge')).toHaveText('Done')
+  await expect(page.getByRole('button', { name: 'Review the plan' })).toHaveCount(0)
+  expect((await calls(page)).filter((c) => c[0] === 'runProposal')).toEqual([['runProposal', 'n2']])
+  const denied = await page.context().newPage()
+  await open(denied, { noticed: ITEMS }, { details: DETAILS, runResult: 'denied' })
+  await goNoticed(denied)
+  await denied.locator('[data-noticed-id="n2"]').click()
+  await denied.getByRole('button', { name: 'Review the plan' }).click()
+  await expect(denied.getByText('Okay, nothing was changed.')).toBeVisible()
+  await expect(denied.locator('.noticed-title + .badge')).toHaveText('New')
+})
+
+test('noticed: Snooze marks the item snoozed', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await goNoticed(page)
+  await page.locator('[data-noticed-id="n2"]').click()
+  await page.getByRole('button', { name: 'Snooze' }).click()
+  expect((await calls(page)).filter((c) => c[0] === 'setNoticedStatus')).toEqual([['setNoticedStatus', 'n2', 'snoozed']])
+  await expect(page.locator('.noticed-title + .badge')).toHaveText('Snoozed')
+})
+
+test('noticed: a recent tidy can be undone and the result is reported with counts', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { undo: [{ id: 'u1', label: 'Tidied Desktop', at: NOW - 60_000, count: 13 }] })
+  await goNoticed(page)
+  await expect(page.locator('[data-batch-id="u1"] .rule-name')).toHaveText('Tidied Desktop')
+  await expect(page.locator('[data-batch-id="u1"] .rule-last')).toHaveText('13 files, 1 min ago.')
+  await page.locator('[data-focus="undo-u1"]').click()
+  await expect(page.getByText('Restored 12, skipped 1.')).toBeVisible()
+  await expect(page.locator('[data-batch-id="u1"]')).toHaveCount(0)
+  expect((await calls(page)).filter((c) => c[0] === 'undo')).toEqual([['undo', 'u1']])
+})
+
+test('noticed: Clear all asks first; Keep cancels and Clear all empties the list', async ({ page }) => {
+  await open(page, { noticed: ITEMS })
+  await goNoticed(page)
+  await page.locator('[data-focus="noticed-clear"]').click()
+  await expect(page.getByText('Clear the whole list?')).toBeVisible()
+  await page.getByRole('button', { name: 'Keep' }).click()
+  await expect(page.locator('.noticed-row')).toHaveCount(2)
+  expect((await calls(page)).filter((c) => c[0] === 'clearNoticed')).toEqual([])
+  await page.locator('[data-focus="noticed-clear"]').click()
+  await page.getByRole('button', { name: 'Clear all', exact: true }).click()
+  await expect(page.getByText('Nothing noticed yet.')).toBeVisible()
+})
+
+test('noticed: the notch Open chip brings the app to that item, even from the Settings page', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await expect(page.locator('#page-settings')).toBeVisible()
+  await page.evaluate(() => (window as unknown as { __openNoticed: (id: string) => void }).__openNoticed('n2'))
+  await expect(page.locator('#page-watchers')).toBeVisible()
+  await expect(page.locator('#tab-noticed')).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.noticed-title')).toHaveText('Downloads is using 3.1 GB')
+})
+
+test('noticed: it can all be done with the keyboard', async ({ page }) => {
+  await open(page, { noticed: ITEMS }, { details: DETAILS })
+  await goNoticed(page)
+  await page.locator('[data-noticed-id="n2"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.noticed-title')).toHaveText('Downloads is using 3.1 GB')
+  await page.locator('[data-focus="noticed-dismiss"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.noticed-title + .badge')).toHaveText('Dismissed')
 })

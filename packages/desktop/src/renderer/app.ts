@@ -272,6 +272,11 @@ function showPage(which: 'settings' | 'watchers'): void {
   navWatchers.removeAttribute('aria-current')
   ;(which === 'settings' ? navSettings : navWatchers).setAttribute('aria-current', 'page')
 }
+// the notch's Open chip: show the app on that noticed item
+bridge.watchers.onOpenNoticed((id) => {
+  showPage('watchers')
+  watchersPage?.openNoticed(id)
+})
 navSettings.addEventListener('click', () => showPage('settings'))
 navWatchers.addEventListener('click', () => showPage('watchers'))
 

@@ -1251,3 +1251,15 @@ button.app-nav-item:focus-visible { outline: 2px solid var(--color-accent); outl
 .quiet-form { display: grid; gap: 10px; }
 
 .field-row[hidden] { display: none; }
+
+/* ---------- The Noticed tab ---------- */
+.noticed-list { gap: 4px; }
+.noticed-row {
+  display: flex; width: 100%; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px;
+  font: inherit; text-align: left; color: var(--color-ink); cursor: pointer; background: transparent; border-radius: 10px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
+}
+.noticed-row:hover { background: color-mix(in oklch, var(--color-ink) 6%, transparent); }
+.noticed-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.noticed-title { margin: 0; overflow-wrap: anywhere; }
+.noticed-text { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
