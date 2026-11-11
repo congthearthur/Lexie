@@ -6,7 +6,7 @@ import { createRuleStore } from '../src/automations/ruleStore'
 const ctx = { now: new Date(2026, 10, 11, 12, 0), timeZone: 'Europe/Paris' }
 const schema = (properties: Record<string, { type: 'string' | 'number' | 'boolean' }> = {}) => ({ type: 'object' as const, properties, required: [] as string[] })
 const list: ImmediateTool = { name: 'list', description: 'List', dataClass: 'work', kind: 'read', input: schema(), run: async () => ({ ok: true, text: '' }) }
-const move: GatedTool = { name: 'move', description: 'Tidy', dataClass: 'work', kind: 'write', input: schema({ root: { type: 'string' } }), propose: () => ({ question: 'q', primaryLabel: 'p', doneMessage: 'd', external: false, fields: [] }), commit: async () => ({ ok: true, text: '' }) }
+const move: GatedTool = { name: 'move', description: 'Tidy', dataClass: 'work', kind: 'write', input: { ...schema({ root: { type: 'string' } }), required: ['root'] }, propose: () => ({ question: 'q', primaryLabel: 'p', doneMessage: 'd', external: false, fields: [] }), commit: async () => ({ ok: true, text: '' }) }
 const count: Trigger = { name: 'file_count_over', description: 'Many files', input: schema({ folder: { type: 'string' }, count: { type: 'number' }, kind: { type: 'string' } }), check: async () => [] }
 const files: Connector = { id: 'files', name: 'Files', tools: [list, move], triggers: [count] }
 
@@ -70,6 +70,19 @@ describe('automations_create', () => {
     expect(fieldValue(draft, 'name')).not.toContain('\n')
   })
 
+  test('an action without its settings, or with the wrong ones, is a ToolError that says what is needed', async () => {
+    const t = setup()
+    await expect(t.tool<GatedTool>('create').propose(make({ action_details: undefined }), ctx)).rejects.toThrow(/root/)
+    await expect(t.tool<GatedTool>('create').propose(make({ action_details: '{"folder":"Desktop"}' }), ctx)).rejects.toThrow(/folder|root/)
+    await expect(t.tool<GatedTool>('create').propose(make({ action_details: '{"root":{"a":1}}' }), ctx)).rejects.toThrow(ToolError)
+  })
+
+  test('an unknown watch names the tool that lists what can be watched and uses no jargon', async () => {
+    const t = setup()
+    await expect(t.tool<GatedTool>('create').propose(make({ watch: 'files.moon_phase' }), ctx)).rejects.toThrow(/automations_options/)
+    await expect(t.tool<GatedTool>('create').propose(make({ watch: 'files.moon_phase' }), ctx)).rejects.not.toThrow(/trigger/i)
+  })
+
   test('commit re-checks: a rule the registry no longer allows is refused and nothing is saved', async () => {
     const t = setup()
     const result = await t.tool<GatedTool>('create').commit({}, ctx, make({ watch: 'files.moon_phase' }))
@@ -96,6 +109,19 @@ describe('automations_list', () => {
   })
 })
 
+describe('automations_options', () => {
+  test('lists every watch with its settings and every action that asks first, in plain words', async () => {
+    const t = setup()
+    const text = (await t.tool<ImmediateTool>('options').run({}, ctx)).text
+    expect(text).toContain('files.file_count_over')
+    expect(text).toContain('Many files')
+    expect(text).toContain('folder (text), count (number), kind (text)')
+    expect(text).toContain('files.move')
+    expect(text).toContain('root')
+    expect(text).not.toContain('automations.create')
+  })
+})
+
 describe('automations_change', () => {
   test('the card shows before and after; commit keeps the id, origin and creation time and changes only what was asked', async () => {
     const t = await withRule()
@@ -114,6 +140,12 @@ describe('automations_change', () => {
     t.rules.remove(t.id)
     const result = await t.tool<GatedTool>('change').commit({}, ctx, { id: t.id, times_a_day: 2 })
     expect(result).toEqual({ ok: false, text: 'That rule is gone.' })
+  })
+
+  test('repeating the same action without new settings keeps the working ones', async () => {
+    const t = await withRule()
+    await t.tool<GatedTool>('change').commit({}, ctx, { id: t.id, action: 'files.move', details: '{"folder":"Desktop","count":50,"kind":"screenshot"}' })
+    expect(t.rules.list()[0]!.rule.steps[1]).toEqual({ type: 'do', connector: 'files', tool: 'move', input: { root: '{{data.folder}}' } })
   })
 
   test('removing the action turns a rule into a tell-only rule', async () => {
@@ -139,6 +171,6 @@ describe('automations_turn_off', () => {
 
 test('only the three change tools are gated; list is a read', () => {
   const t = setup()
-  expect(Object.fromEntries(t.connector.tools.map((x) => [x.name, x.kind]))).toEqual({ list: 'read', create: 'write', change: 'write', turn_off: 'write' })
+  expect(Object.fromEntries(t.connector.tools.map((x) => [x.name, x.kind]))).toEqual({ list: 'read', options: 'read', create: 'write', change: 'write', turn_off: 'write' })
   expect(t.connector.id).toBe('automations')
 })

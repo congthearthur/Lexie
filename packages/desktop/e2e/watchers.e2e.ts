@@ -130,6 +130,15 @@ test('rules: ready-made ones are listed, adding one shows it on and disables its
   expect(await calls(page)).toContainEqual(['addTemplate', 'downloads-over-2gb'])
 })
 
+test('rules: the by-hand section stays open after adding a template', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await byHand(page)
+  await page.locator('[data-focus="add-disk-almost-full"]').click()
+  await expect(page.locator('.rule[data-rule-id="r-disk-almost-full"]')).toBeVisible()
+  await expect(page.locator('#by-hand')).toHaveAttribute('open', '')
+})
+
 test('rules: the switch turns a rule off and on, and keeps keyboard focus', async ({ page }) => {
   await open(page)
   await goWatchers(page)

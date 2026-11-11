@@ -3,6 +3,9 @@ import { ago, button, node, switchRow } from './dom'
 
 export interface RulesActions {
   readonly newRule: () => void
+  /** Whether the "Build a rule by hand" section is open, and a way to remember when it is opened or closed. */
+  readonly byHandOpen: boolean
+  readonly setByHandOpen: (open: boolean) => void
   /** Sends what the owner typed to Lexie's chat. Resolves to why it could not, or nothing when it was sent. */
   readonly tell: (text: string) => Promise<string | undefined>
   /** Asks Lexie, in the chat, to change this rule. */
@@ -82,6 +85,8 @@ export function renderRules(panel: HTMLElement, state: WatchersState, actions: R
 
   const ready = node('details', 'panel')
   ready.id = 'by-hand'
+  ready.open = actions.byHandOpen
+  ready.addEventListener('toggle', () => actions.setByHandOpen(ready.open))
   ready.append(node('summary', 'by-hand-summary', 'Build a rule by hand'))
   ready.append(node('p', 'panel-hint', 'For people who like to set everything up themselves.'), button('button', 'New rule', actions.newRule, 'new-rule'), node('h3', '', 'Ready-made'))
   const templates = node('ul', 'rule-list')

@@ -18,9 +18,9 @@ export interface AutomationsConnectorDeps {
 
 const THE_FIELDS = {
   name: { type: 'string' as const, description: 'A short name for the rule, in the owner\'s words.' },
-  watch: { type: 'string' as const, description: 'What to watch, as "connector.name", for example files.file_count_over. Use only watches Lexie really has.' },
+  watch: { type: 'string' as const, description: 'What to watch, as "connector.name", for example files.file_count_over. Only use a watch listed by automations_options.' },
   details: { type: 'string' as const, description: 'The watch\'s settings as a JSON object in a string, for example {"folder":"Desktop","count":30,"kind":"screenshot"}.' },
-  action: { type: 'string' as const, description: 'Optional: something to offer to do after telling the owner, as "connector.tool" (a tool that shows a card first), for example files.move. Use "none" for no action.' },
+  action: { type: 'string' as const, description: 'Optional: something to offer to do after telling the owner, as "connector.tool" (a tool that shows a card first), for example files.move. Only use an action listed by automations_options. Use "none" for no action.' },
   action_details: { type: 'string' as const, description: 'Optional: the action\'s input as a JSON object in a string. Use {{data.folder}} to mean the folder that was noticed.' },
   times_a_day: { type: 'number' as const, description: `At most this many times a day, 1 to ${MAX_PER_DAY} (default ${DEFAULT_PER_DAY}).` },
 }
@@ -60,14 +60,25 @@ function build(deps: AutomationsConnectorDeps, input: Input, base: Rule | undefi
     const params = input.details === undefined && sameWatch ? base.trigger.params : parseObject(input.details ?? '{}', 'The details')
     return { connector, name, params: params as Record<string, ParamValue> }
   })()
+  if (registry.findTrigger(trigger.connector, trigger.name) === undefined) {
+    throw new ToolError('That is not something Lexie can watch. Call automations_options to see what she can watch, and use one of those.')
+  }
   const steps: Step[] = [base?.steps.find((s) => s.type === 'tell') ?? { type: 'tell', title: input.title === undefined ? '{{title}}' : String(input.title), detail: '{{detail}}' }]
-  const keepAction = input.action === undefined ? base?.steps.find((s) => s.type === 'do') : undefined
-  if (keepAction !== undefined && input.action_details === undefined) steps.push(keepAction)
-  else if (input.action !== undefined && input.action !== NO_ACTION || (input.action === undefined && input.action_details !== undefined && keepAction?.type === 'do')) {
-    const [connector, tool] = input.action === undefined && keepAction?.type === 'do' ? [keepAction.connector, keepAction.tool] : splitName(input.action, 'The action')
+  const baseAction = base?.steps.find((step): step is Extract<Step, { type: 'do' }> => step.type === 'do')
+  const wantsAction = input.action === undefined ? baseAction !== undefined : input.action !== NO_ACTION
+  if (wantsAction) {
+    const [connector, tool] = input.action === undefined && baseAction !== undefined ? [baseAction.connector, baseAction.tool] : splitName(input.action, 'The action')
+    const keepSame = baseAction !== undefined && baseAction.connector === connector && baseAction.tool === tool
     const found = registry.find(`${connector}_${tool}`)
-    if (!found || !['write', 'send', 'delete', 'pay'].includes(found.tool.kind)) throw new ToolError('That action is not one Lexie can offer. It must be something that shows a card first, like files.move.')
-    const details = parseObject(input.action_details ?? '{}', 'The action details')
+    if (!found || connector === 'automations' || !['write', 'send', 'delete', 'pay'].includes(found.tool.kind)) throw new ToolError('That action is not one Lexie can offer. It must be something that shows a card first, like files.move.')
+    const details = input.action_details === undefined && keepSame ? baseAction.input : parseObject(input.action_details ?? '{}', 'The action details')
+    const wanted = Object.keys(found.tool.input.properties)
+    const unknown = Object.keys(details).filter((key) => !wanted.includes(key))
+    const missing = (found.tool.input.required ?? []).filter((key) => details[key] === undefined)
+    if (unknown.length > 0 || missing.length > 0) {
+      throw new ToolError(`The action ${connector}.${tool} needs these settings in action_details: ${wanted.join(', ')}${missing.length > 0 ? ` (missing: ${missing.join(', ')})` : ''}. Use {{data.folder}} to mean the folder that was noticed.`)
+    }
+    if (Object.values(details).some((value) => typeof value === 'object' && value !== null)) throw new ToolError('Each action setting must be a single value, not a list or an object.')
     steps.push({ type: 'do', connector, tool, input: Object.fromEntries(Object.entries(details).map(([key, value]) => [key, String(value)])) })
   }
   const perDay = typeof input.times_a_day === 'number' ? Math.round(input.times_a_day) : (base?.perDay ?? DEFAULT_PER_DAY)
@@ -85,6 +96,25 @@ const existing = (deps: AutomationsConnectorDeps, id: unknown): Rule => {
   const found = typeof id === 'string' ? deps.rules.get(id) : undefined
   if (!found) throw new ToolError('There is no rule with that id. Use automations_list to see them.')
   return found.rule
+}
+
+const typeList = (fields: Readonly<Record<string, { readonly type: string }>>): string =>
+  Object.entries(fields).map(([key, field]) => `${key} (${field.type === 'string' ? 'text' : field.type})`).join(', ')
+
+function optionsTool(deps: AutomationsConnectorDeps): ImmediateTool {
+  return {
+    name: 'options',
+    description: 'List what Lexie can watch for and what she can offer to do, with the settings each needs. Use it before setting something up, and only offer what is listed. Reading is allowed without asking.',
+    kind: 'read', dataClass: 'personal', input: { type: 'object', properties: {} },
+    async run() {
+      const registry = deps.registry()
+      const watches = registry.triggers().map(({ connector, trigger }) => `- ${connector}.${trigger.name}: ${trigger.description} Settings: ${typeList(trigger.input.properties) || 'none'}.`)
+      const actions = registry.tools()
+        .filter(({ connector, tool }) => connector.id !== 'automations' && ['write', 'delete'].includes(tool.kind))
+        .map(({ connector, tool }) => `- ${connector.id}.${tool.name}: ${tool.description} Settings: ${typeList(tool.input.properties) || 'none'}.`)
+      return { ok: true, text: ['What I can watch:', ...watches, 'What I can offer to do (each shows a card first):', ...actions].join('\n') }
+    },
+  }
 }
 
 const idField = { id: { type: 'string' as const, description: 'The rule\'s id from automations_list.' } }
@@ -177,5 +207,5 @@ function turnOffTool(deps: AutomationsConnectorDeps): GatedTool {
 
 /** The tools Lexie uses to set up, change and stop rules in conversation. Every change shows the owner a card first. */
 export function createAutomationsConnector(deps: AutomationsConnectorDeps): Connector {
-  return { id: 'automations', name: 'What Lexie watches', tools: [listTool(deps), createTool(deps), changeTool(deps), turnOffTool(deps)] }
+  return { id: 'automations', name: 'What Lexie watches', tools: [listTool(deps), optionsTool(deps), createTool(deps), changeTool(deps), turnOffTool(deps)] }
 }

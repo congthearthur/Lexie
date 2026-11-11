@@ -31,6 +31,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   let state: WatchersState | undefined
   let active: Tab = 'rules'
   let confirming: string | undefined
+  let byHandOpen = false
   let selected: string | undefined
   let detail: Awaited<ReturnType<WatchersBridge['noticedDetail']>> | null | undefined
   let undoBatches: readonly UndoBatch[] = []
@@ -72,7 +73,7 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
   function draw(): void {
     if (!state) return
     const focused = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.focus : undefined
-    redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming } : { editing: editing.token }, () =>
+    redraw('rules', editing === undefined ? { rules: state.rules, templates: state.templates, builtIns: state.builtIns, confirming, byHandOpen } : { editing: editing.token }, () =>
       editing !== undefined ? renderEditor(panels.rules, { state: state!, ...(editing.initial === undefined ? {} : { initial: editing.initial }), ...(editing.review === undefined ? {} : { review: editing.review }), save: (rule) => bridge.saveRule(rule), close: (saved) => {
         editing = undefined
         if (saved) {
@@ -86,7 +87,12 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
           return reply.ok ? undefined : reply.reason
         },
         change: (name) => void bridge.tell(`Change my rule "${name}"`),
+        byHandOpen,
+        setByHandOpen: (open) => {
+          byHandOpen = open // remembered only: no redraw, so opening it does not rebuild the panel under the pointer
+        },
         newRule: () => {
+          byHandOpen = true
           editing = { token: ++editorToken }
           draw()
         },
