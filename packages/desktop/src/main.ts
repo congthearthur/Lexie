@@ -3,7 +3,7 @@ import { statSync } from 'node:fs'
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
 import { createClaudeProvider, createRegistry, fromSdkClient, type ConnectorRegistry } from '@ultron/core'
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
 import { createAutomations, type Automations } from './automations/wiring'
 import { registerWatchersIpc } from './watchersIpc'
@@ -300,6 +300,7 @@ app.whenReady().then(async () => {
     },
     sentenceModel: createMailModelSetup({ apiKey: () => requireServices().apiKey() }, AWARENESS_TIER),
     isOverCap: () => requireServices().isOverCap(),
+    trashItem: (target) => shell.trashItem(target),
     isDirectory: (folder) => {
       try {
         return statSync(folder).isDirectory()

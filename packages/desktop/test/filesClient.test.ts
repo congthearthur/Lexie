@@ -182,12 +182,35 @@ describe('trash', () => {
   })
 })
 
+describe('trash through the system (trashItem)', () => {
+  test('hands the real file to the system Trash and reports success without a destination; our own code does not touch the file', async () => {
+    const file = write(path.join(root, 'a.txt'))
+    const seen: string[] = []
+    const client = make({ trashItem: async (p) => { seen.push(p) } })
+    expect(await client.trash(file)).toEqual({ ok: true })
+    expect(seen).toEqual([file])
+    expect(fs.existsSync(file)).toBe(true) // the fake does not move it; ours never removes it
+  })
+
+  test('a refusal from the system is reported as failed, and nothing outside the chosen folders is ever handed over', async () => {
+    const seen: string[] = []
+    const failing = make({ trashItem: async () => { throw new Error('EPERM') } })
+    expect(await failing.trash(write(path.join(root, 'b.txt')))).toEqual({ ok: false, reason: 'failed' })
+    const client = make({ trashItem: async (p) => { seen.push(p) } })
+    expect(await client.trash(write(path.join(outside, 'x.txt')))).toEqual({ ok: false, reason: 'outside' })
+    expect(await client.trash(path.join(root, 'ghost.txt'))).toEqual({ ok: false, reason: 'gone' })
+    fs.mkdirSync(path.join(root, 'Folder'))
+    expect(await client.trash(path.join(root, 'Folder'))).toEqual({ ok: false, reason: 'failed' })
+    expect(seen).toEqual([])
+  })
+})
+
 describe('restore', () => {
   test('puts a file back where it was, from the Trash or from a tidy folder', async () => {
     const client = make()
     const file = write(path.join(root, 'a.txt'))
     const trashed = await client.trash(file)
-    if (!trashed.ok) throw new Error('no')
+    if (!trashed.ok || trashed.trashedTo === undefined) throw new Error('no')
     expect(await client.restore(trashed.trashedTo, file)).toEqual({ ok: true, to: file })
     expect(fs.existsSync(file)).toBe(true)
   })
@@ -196,7 +219,7 @@ describe('restore', () => {
     const client = make()
     const file = write(path.join(root, 'a.txt'), 1)
     const trashed = await client.trash(file)
-    if (!trashed.ok) throw new Error('no')
+    if (!trashed.ok || trashed.trashedTo === undefined) throw new Error('no')
     write(file, 5)
     expect(await client.restore(trashed.trashedTo, file)).toEqual({ ok: false, reason: 'exists' })
     expect(fs.statSync(file).size).toBe(5)
@@ -213,6 +236,6 @@ describe('restore', () => {
 
 test('the files module never deletes: no unlink of user files except the second half of a link-then-remove move, no rm, no rmdir', () => {
   const source = fs.readFileSync(path.join(__dirname, '..', 'src', 'connectors', 'files', 'client.ts'), 'utf8')
-  expect(source).not.toMatch(/\.rm\(|rmSync|rmdir|\.rm\b|trashItem|fs\.promises\.rm/)
+  expect(source).not.toMatch(/\.rm\(|rmSync|rmdir|\.rm\b|fs\.promises\.rm/)
   expect((source.match(/unlink/g) ?? []).length).toBeLessThanOrEqual(2)
 })

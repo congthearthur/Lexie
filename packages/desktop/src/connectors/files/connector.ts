@@ -187,15 +187,20 @@ function trashTool(client: FilesClient, undo: UndoLog, now: () => number): Gated
       const root = pickRoot(client, input.root)
       const ticked = tickedLines(approved)
       const { rows } = trashRows((await client.list(root)).entries, filtersOf(input), ctx.now.getTime() || now())
-      const done: { from: string; to: string }[] = []
+      const remembered: { from: string; to: string }[] = []
+      let moved = 0
       for (const row of rows.filter((item) => ticked.has(item.line))) {
         const result = await client.trash(row.from)
-        if (result.ok) done.push({ from: row.from, to: result.trashedTo })
+        if (!result.ok) continue
+        moved += 1
+        if (result.trashedTo !== undefined) remembered.push({ from: row.from, to: result.trashedTo })
       }
-      const skipped = ticked.size - done.length
-      if (done.length === 0) return { ok: false, text: 'Nothing was moved to the Trash: the files had changed since I showed you.' }
-      undo.record({ label: `Trashed from ${folderName(root)}`, moves: done })
-      return { ok: true, text: `Moved ${done.length} to the Trash, skipped ${skipped}.`, remember: `Moved ${done.length} files from ${folderName(root)} to the Trash.` }
+      const skipped = ticked.size - moved
+      if (moved === 0) return { ok: false, text: 'Nothing was moved to the Trash: the files had changed since I showed you.' }
+      // the system Trash keeps Finder's Put Back; Lexie's own undo list only knows what she put there herself
+      if (remembered.length > 0) undo.record({ label: `Trashed from ${folderName(root)}`, moves: remembered })
+      const putBack = remembered.length === moved ? '' : ' To put them back, open the Trash and choose Put Back.'
+      return { ok: true, text: `Moved ${moved} to the Trash, skipped ${skipped}.${putBack}`, remember: `Moved ${moved} files from ${folderName(root)} to the Trash.` }
     },
   }
 }

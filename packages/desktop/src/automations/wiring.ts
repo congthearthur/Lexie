@@ -42,6 +42,8 @@ export interface AutomationsDeps {
   readonly sentenceModel: () => SentenceModel | undefined
   readonly isOverCap: () => boolean
   readonly isDirectory: (path: string) => boolean
+  /** Moves a file to the system Trash (Electron's shell.trashItem). */
+  readonly trashItem?: (path: string) => Promise<void>
   readonly setTimer: (fn: () => void, ms: number) => unknown
   readonly clearTimer: (timer: unknown) => void
   readonly context: () => ToolContext
@@ -76,7 +78,7 @@ export function createAutomations(deps: AutomationsDeps): Automations {
   const file = (name: string): string => path.join(deps.userDataDir, name)
   const ledgerIo = deps.io(file(FILE.ledger))
 
-  const filesClient = createFilesClient({ roots: () => deps.settings.get().fileFolders, trashDir: path.join(deps.homeDir, '.Trash'), home: deps.homeDir })
+  const filesClient = createFilesClient({ roots: () => deps.settings.get().fileFolders, trashDir: path.join(deps.homeDir, '.Trash'), home: deps.homeDir, ...(deps.trashItem === undefined ? {} : { trashItem: deps.trashItem }) })
   const undo = createUndoLog({ io: deps.io(file(FILE.undo)), client: filesClient, now: deps.now, newId: deps.newId })
   const connectors: readonly Connector[] = enabled ? [createFilesConnector(filesClient, undo, { now: deps.now })] : []
 

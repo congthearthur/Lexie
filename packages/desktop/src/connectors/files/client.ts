@@ -19,7 +19,8 @@ export interface FileEntry {
 }
 
 export type MoveResult = { readonly ok: true; readonly to: string } | { readonly ok: false; readonly reason: 'gone' | 'outside' | 'exists' | 'failed' }
-export type TrashResult = { readonly ok: true; readonly trashedTo: string } | { readonly ok: false; readonly reason: 'gone' | 'outside' | 'other_drive' | 'failed' }
+/** `trashedTo` is only known when we put the file in the Trash folder ourselves; the system Trash does not say where it went (Put Back still works). */
+export type TrashResult = { readonly ok: true; readonly trashedTo?: string } | { readonly ok: false; readonly reason: 'gone' | 'outside' | 'other_drive' | 'failed' }
 
 export interface FilesClient {
   /** The chosen folders that are safe to use (never the whole disk, the home folder or a system place). */
@@ -45,6 +46,8 @@ export interface FilesClientDeps {
   readonly budgetMs?: number
   readonly now?: () => number
   readonly usage?: () => Promise<{ usedFraction: number }>
+  /** Moves a file to the system Trash (Electron's shell.trashItem). macOS lets only the system touch the Trash folder, so this is the way in the app; without it the Trash folder is written directly (tests). */
+  readonly trashItem?: (path: string) => Promise<void>
   /** Makes a second name for a file; fails if the name is taken. Injectable so a drive change can be tested. */
   readonly link?: (from: string, to: string) => Promise<void>
 }
@@ -238,6 +241,15 @@ export function createFilesClient(deps: FilesClientDeps): FilesClient {
     async trash(from) {
       const source = await sourceFile(from)
       if (!source.ok) return source
+      if (deps.trashItem) {
+        try {
+          await deps.trashItem(source.file)
+          return { ok: true }
+        } catch (error) {
+          console.error('[ultron] Moving to the Trash failed', error instanceof Error ? error.name : 'unknown')
+          return { ok: false, reason: 'failed' }
+        }
+      }
       await fsp.mkdir(deps.trashDir, { recursive: true }).catch(() => undefined)
       const trash = await real(deps.trashDir)
       if (trash === undefined) return { ok: false, reason: 'failed' }

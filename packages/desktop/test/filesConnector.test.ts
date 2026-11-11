@@ -15,6 +15,7 @@ function setup(initial: FileEntry[]) {
   let files = initial
   const moved: [string, string][] = []
   const trashed: string[] = []
+  let withDestination = true
   const gone = new Set<string>()
   const client: FilesClient = {
     roots: () => [ROOT, '/Users/me/Desktop'],
@@ -22,7 +23,7 @@ function setup(initial: FileEntry[]) {
     scanSize: async () => ({ bytes: 5_000_000, files: files.length, truncated: false }),
     diskUsage: async () => ({ usedFraction: 0.5 }),
     move: async (from, toDir): Promise<MoveResult> => { if (gone.has(from)) return { ok: false, reason: 'gone' }; moved.push([from, toDir]); return { ok: true, to: `${toDir}/${path.basename(from)}` } },
-    trash: async (from): Promise<TrashResult> => { if (gone.has(from)) return { ok: false, reason: 'gone' }; trashed.push(from); return { ok: true, trashedTo: `/Users/me/.Trash/${path.basename(from)}` } },
+    trash: async (from): Promise<TrashResult> => { if (gone.has(from)) return { ok: false, reason: 'gone' }; trashed.push(from); return withDestination ? { ok: true, trashedTo: `/Users/me/.Trash/${path.basename(from)}` } : { ok: true } },
     restore: async (_f, to) => ({ ok: true, to }),
   }
   let n = 0
@@ -30,7 +31,7 @@ function setup(initial: FileEntry[]) {
   const undo = createUndoLog({ io: { read: () => undoFile, write: (t) => { undoFile = t } }, client, now: () => NOW, newId: () => `u${++n}` })
   const connector = createFilesConnector(client, undo, { now: () => NOW })
   const tool = <T>(name: string): T => connector.tools.find((t) => t.name === name) as T
-  return { connector, tool, moved, trashed, gone, undo, setFiles: (f: FileEntry[]) => { files = f } }
+  return { connector, tool, moved, trashed, gone, undo, setFiles: (f: FileEntry[]) => { files = f }, noDestination: () => { withDestination = false } }
 }
 const ctx = { now: new Date(NOW), timeZone: 'Europe/Paris' }
 const fieldOf = (draft: Awaited<ReturnType<GatedTool['propose']>>) => draft.fields.find((f) => f.key === 'files')!
@@ -179,6 +180,16 @@ describe('files_trash', () => {
     expect(result).toMatchObject({ ok: true, text: 'Moved 1 to the Trash, skipped 0.' })
     expect(`${result.text}${result.remember ?? ''}`).not.toContain('/Users')
     expect(t.undo.list()[0]!.count).toBe(1)
+  })
+
+  test('when the system Trash is used there is no destination to remember: no undo batch, and the owner is told Put Back brings files back', async () => {
+    const t = setup([file('a.zip', 'archive', 5_000_000)])
+    t.noDestination()
+    const draft = await t.tool<GatedTool>('trash').propose({ root: 'Downloads', min_megabytes: 1 }, ctx)
+    const result = await t.tool<GatedTool>('trash').commit({ files: fieldOf(draft).options![0]! }, ctx, { root: 'Downloads', min_megabytes: 1 })
+    expect(result).toMatchObject({ ok: true })
+    expect(result.text).toBe('Moved 1 to the Trash, skipped 0. To put them back, open the Trash and choose Put Back.')
+    expect(t.undo.list()).toEqual([])
   })
 
   test('no match means no card', async () => {
