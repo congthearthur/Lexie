@@ -49,7 +49,7 @@ describe('the automation service: state', () => {
     const state = t.service.state()
     expect(state.rules).toHaveLength(1)
     expect(state.rules[0]).toMatchObject({ name: 'Big Downloads', enabled: true, origin: 'user' })
-    expect(state.rules[0]!.summary).toContain('Notice folder_size_over')
+    expect(state.rules[0]!.summary).toBe("When Downloads grows past 3 GB, I'll tell you. At most 2 times a day.")
     expect(state.templates.map((x) => x.id)).toEqual(TEMPLATES.map((x) => x.id))
     expect(state.builtIns.map((b) => [b.id, b.on])).toEqual([['calendar-suggestions', true], ['mail-sorting', false]])
     expect(state.noticed[0]).toMatchObject({ id: entry.id, title: 'Big folder', status: 'open', hasDetail: true })

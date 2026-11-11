@@ -32,7 +32,7 @@ const watchersState = {
 }
 
 /** The page with a fake bridge: it keeps the Watchers state like the real service would and records every call. */
-async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string; saveFail?: string; sentenceReply?: unknown } = {}): Promise<void> {
+async function open(page: Page, patch: Record<string, unknown> = {}, extra: { details?: Record<string, unknown>; undo?: unknown[]; runResult?: string; saveFail?: string; sentenceReply?: unknown; tellReply?: unknown } = {}): Promise<void> {
   await page.addInitScript(({ app, base, extra }) => {
     const w = window as unknown as Record<string, unknown>
     const calls: unknown[][] = []
@@ -82,6 +82,7 @@ async function open(page: Page, patch: Record<string, unknown> = {}, extra: { de
         },
         undoList: async () => JSON.parse(JSON.stringify(undo)),
         undo: async (id: string) => { log('undo', id); undo = undo.filter((b: any) => b.id !== id); return { restored: 12, skipped: 1 } },
+        tell: async (text: string) => { log('tell', text); return extra.tellReply ?? { ok: true } },
         draftFromSentence: async (sentence: string) => { log('draftFromSentence', sentence); return extra.sentenceReply ?? { ok: false, reason: 'no' } },
         onOpenNoticed: (listener: (id: string) => void) => { w.__openNoticed = listener; return () => {} },
       },
@@ -93,6 +94,10 @@ const calls = (page: Page) => page.evaluate(() => (window as unknown as { __call
 const goWatchers = async (page: Page): Promise<void> => {
   await page.locator('#nav-watchers').click()
   await expect(page.locator('#page-watchers')).toBeVisible()
+}
+const byHand = async (page: Page): Promise<void> => {
+  await page.locator('#by-hand summary').click()
+  await expect(page.locator('#by-hand')).toHaveAttribute('open', '')
 }
 
 test('the nav switches between Settings and Watchers and Settings keeps what was typed', async ({ page }) => {
@@ -112,7 +117,8 @@ test('the nav switches between Settings and Watchers and Settings keeps what was
 test('rules: ready-made ones are listed, adding one shows it on and disables its Add button', async ({ page }) => {
   await open(page)
   await goWatchers(page)
-  await expect(page.locator('#tabpanel-rules').getByText('No rules yet')).toBeVisible()
+  await byHand(page)
+  await expect(page.locator('#tabpanel-rules').getByText("I'm not watching anything yet")).toBeVisible()
   await expect(page.locator('[data-template-id] .rule-name')).toHaveText(['Downloads over 2 GB', 'Disk almost full (90%)'])
   await page.locator('[data-focus="add-downloads-over-2gb"]').click()
   const rule = page.locator('.rule[data-rule-id="r-downloads-over-2gb"]')
@@ -127,6 +133,7 @@ test('rules: ready-made ones are listed, adding one shows it on and disables its
 test('rules: the switch turns a rule off and on, and keeps keyboard focus', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.locator('[data-focus="add-disk-almost-full"]').click()
   const toggle = page.locator('[data-focus="rule-switch-r-disk-almost-full"]')
   await toggle.focus()
@@ -141,6 +148,7 @@ test('rules: the switch turns a rule off and on, and keeps keyboard focus', asyn
 test('rules: delete asks first, Keep cancels and Delete removes', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.locator('[data-focus="add-disk-almost-full"]').click()
   await page.locator('[data-focus="rule-delete-r-disk-almost-full"]').click()
   await expect(page.locator('.rule-confirm')).toContainText('Delete "Disk almost full (90%)"?')
@@ -366,6 +374,7 @@ async function fillWhen(page: Page): Promise<void> {
 test('editor: a rule built step by step is saved as asked and shows up in Your rules', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).click()
   await expect(page.locator('.editor h3')).toHaveText('New rule: step 1 of 4, When')
   await expect(page.locator('#editor-trigger option')).toHaveText(['One of the chosen folders holds more than a number of gigabytes.', 'The disk is fuller than a percentage.'])
@@ -390,23 +399,10 @@ test('editor: a rule built step by step is saved as asked and shows up in Your r
   }]])
 })
 
-test('editor: editing starts from the rule as it is, and saving sends its id', async ({ page }) => {
-  await open(page, withRule)
-  await goWatchers(page)
-  await page.locator('[data-focus="rule-edit-r1"]').click()
-  await expect(page.locator('.editor h3')).toHaveText('Edit rule: step 1 of 4, When')
-  await expect(page.locator('#editor-param-folder')).toHaveValue('Downloads')
-  await expect(page.locator('#editor-param-gigabytes')).toHaveValue('2')
-  await page.locator('#editor-param-gigabytes').fill('5')
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click()
-  await page.getByRole('button', { name: 'Save rule' }).click()
-  const [[, saved]] = (await calls(page)).filter((c) => c[0] === 'saveRule') as [[string, any]]
-  expect(saved).toMatchObject({ id: 'r1', name: 'Big Downloads', perDay: 3, trigger: { params: { folder: 'Downloads', gigabytes: 5 } } })
-})
-
 test('editor: a refusal from the service shows its reason and keeps the form open', async ({ page }) => {
   await open(page, {}, { saveFail: 'The name must be 1 to 80 characters.' })
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).click()
   await fillWhen(page)
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Next' }).click()
@@ -420,6 +416,7 @@ test('editor: a refusal from the service shows its reason and keeps the form ope
 test('editor: one do step at most and it comes last; gated actions say they ask first', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).click()
   await fillWhen(page)
   await page.getByRole('button', { name: 'Next' }).click()
@@ -437,6 +434,7 @@ test('editor: one do step at most and it comes last; gated actions say they ask 
 test('editor: the Insert menu puts a placeholder at the cursor of its own field', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).click()
   await fillWhen(page)
   await page.getByRole('button', { name: 'Next' }).click()
@@ -450,6 +448,7 @@ test('editor: the Insert menu puts a placeholder at the cursor of its own field'
 test('editor: Enter in a field does not save or move on, and Cancel closes without saving', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).click()
   await page.locator('#editor-param-folder').press('Enter')
   await expect(page.locator('.editor h3')).toHaveText('New rule: step 1 of 4, When')
@@ -461,6 +460,7 @@ test('editor: Enter in a field does not save or move on, and Cancel closes witho
 test('editor: it can be completed with the keyboard alone', async ({ page }) => {
   await open(page)
   await goWatchers(page)
+  await byHand(page)
   await page.getByRole('button', { name: 'New rule' }).focus()
   await page.keyboard.press('Enter')
   await expect(page.locator('#editor-trigger')).toBeFocused()
@@ -478,45 +478,56 @@ test('editor: it can be completed with the keyboard alone', async ({ page }) => 
   await expect(page.locator('.rule[data-rule-id="r-new"]')).toBeVisible()
 })
 
-// ---------- a rule described in a sentence ----------
+// ---------- a simpler page: Tell Lexie ----------
 
-const DRAFT = {
-  ok: true,
-  rule: { name: 'Big Downloads', enabled: true, origin: 'user', perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }] },
-  plain: 'When: One of the chosen folders holds more than a number of gigabytes (folder Downloads, gigabytes 3). Then: tell you.',
-}
-
-test('sentence: a sentence opens the editor on its review step with what Lexie understood, and nothing is saved until Save', async ({ page }) => {
-  await open(page, {}, { sentenceReply: DRAFT })
+test('simple page: the Rules tab has a Tell Lexie box first and shows no jargon outside the by-hand section', async ({ page }) => {
+  await open(page, withRule)
   await goWatchers(page)
-  await page.locator('#sentence-input').fill('Tell me when my Downloads folder passes 3 GB')
-  await page.getByRole('button', { name: 'Draft it' }).click()
-  await expect(page.locator('.editor h3')).toHaveText('New rule: step 4 of 4, Review')
-  await expect(page.locator('.editor-note')).toHaveText(`Here is what I understood: ${DRAFT.plain}`)
-  await expect(page.locator('#editor-review')).toHaveText(DRAFT.plain)
-  expect((await calls(page)).filter((c) => c[0] === 'saveRule')).toEqual([])
-  expect((await calls(page)).filter((c) => c[0] === 'draftFromSentence')).toEqual([['draftFromSentence', 'Tell me when my Downloads folder passes 3 GB']])
-  await page.getByRole('button', { name: 'Save rule' }).click()
-  await expect(page.locator('.rule[data-rule-id="r-new"] .rule-name')).toHaveText('Big Downloads')
-  const [[, saved]] = (await calls(page)).filter((c) => c[0] === 'saveRule') as [[string, any]]
-  expect(saved).toEqual({ name: 'Big Downloads', enabled: true, perDay: 2, trigger: { connector: 'files', name: 'folder_size_over', params: { folder: 'Downloads', gigabytes: 3 } }, steps: [{ type: 'tell', title: '{{title}}', detail: '{{detail}}' }] })
+  const visible = await page.locator('#tabpanel-rules').evaluate((panel) => {
+    const clone = panel.cloneNode(true) as HTMLElement
+    clone.querySelector('#by-hand')?.remove()
+    return clone.innerText
+  })
+  for (const jargon of ['trigger', 'placeholder', 'per day', 'connector', '{{']) expect(visible.toLowerCase()).not.toContain(jargon)
+  await expect(page.locator('#tabpanel-rules h3').first()).toHaveText('Tell Lexie')
+  await expect(page.locator('#by-hand')).not.toHaveAttribute('open', '')
 })
 
-test('sentence: Back from the review leads to the steps, already filled in', async ({ page }) => {
-  await open(page, {}, { sentenceReply: DRAFT })
+test('simple page: typing what you want and pressing Tell Lexie sends it, clears the box and points to the notch', async ({ page }) => {
+  await open(page)
   await goWatchers(page)
-  await page.locator('#sentence-input').fill('big downloads')
-  await page.getByRole('button', { name: 'Draft it' }).click()
-  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Back' }).click()
-  await expect(page.locator('#editor-param-folder')).toHaveValue('Downloads')
-  await expect(page.locator('#editor-param-gigabytes')).toHaveValue('3')
+  await page.locator('#tell-input').fill('keep my Desktop tidy')
+  await page.getByRole('button', { name: 'Tell Lexie' }).click()
+  await expect(page.locator('#tell-input')).toHaveValue('')
+  await expect(page.locator('#tell-note')).toContainText('notch')
+  expect((await calls(page)).filter((c) => c[0] === 'tell')).toEqual([['tell', 'keep my Desktop tidy']])
 })
 
-test('sentence: when Lexie cannot match it, the reason shows under the box and no editor opens', async ({ page }) => {
-  await open(page, {}, { sentenceReply: { ok: false, reason: "I couldn't match that to something I can watch yet. For example: A folder holds more than a number of gigabytes." } })
+test('simple page: the box also works with the Enter key, ignores an empty box and shows a refusal', async ({ page }) => {
+  await open(page, {}, { tellReply: { ok: false, reason: 'Lexie is not ready to chat yet.' } })
   await goWatchers(page)
-  await page.locator('#sentence-input').fill('tell me about the moon')
-  await page.locator('#sentence-input').press('Enter')
-  await expect(page.locator('#sentence-error')).toContainText("I couldn't match that")
-  await expect(page.locator('.editor')).toHaveCount(0)
+  await page.locator('#tell-input').press('Enter')
+  expect((await calls(page)).filter((c) => c[0] === 'tell')).toEqual([])
+  await page.locator('#tell-input').fill('hello')
+  await page.locator('#tell-input').press('Enter')
+  await expect(page.locator('#tell-note')).toHaveText('Lexie is not ready to chat yet.')
+  await expect(page.locator('#tell-input')).toHaveValue('hello')
+})
+
+test('simple page: what I\'m watching shows each rule as a sentence with a switch and Change, which asks Lexie in the chat', async ({ page }) => {
+  await open(page, { rules: [{ id: 'r1', name: 'Tidy Desktop', summary: "When Desktop has more than 30 screenshots, I'll tell you. At most once a day.", enabled: true, origin: 'user', rule: BIG_RULE }] })
+  await goWatchers(page)
+  await expect(page.locator('#tabpanel-rules h3').nth(1)).toHaveText("What I'm watching")
+  const rule = page.locator('.rule[data-rule-id="r1"]')
+  await expect(rule.locator('.rule-summary')).toHaveText("When Desktop has more than 30 screenshots, I'll tell you. At most once a day.")
+  await rule.getByRole('button', { name: 'Change' }).click()
+  expect((await calls(page)).filter((c) => c[0] === 'tell')).toEqual([['tell', 'Change my rule "Tidy Desktop"']])
+  await expect(rule.getByRole('button', { name: 'Edit' })).toHaveCount(0)
+})
+
+test('simple page: with nothing watched the page says how to start, with examples', async ({ page }) => {
+  await open(page)
+  await goWatchers(page)
+  await expect(page.locator('#tell-input')).toHaveAttribute('placeholder', /keep my Desktop tidy/)
+  await expect(page.getByText("I'm not watching anything yet")).toBeVisible()
 })

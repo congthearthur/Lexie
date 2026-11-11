@@ -81,21 +81,13 @@ export function mountWatchers(bridge: WatchersBridge, root: HTMLElement): Watche
         }
         draw()
       } }) : renderRules(panels.rules, state!, {
-        draftFromSentence: async (sentence) => {
-          const reply = await bridge.draftFromSentence(sentence)
-          if (!reply.ok) return reply.reason
-          editing = { initial: { ...(reply.rule as unknown as Rule), id: '', createdAt: 0 }, review: { note: `Here is what I understood: ${reply.plain}` }, token: ++editorToken }
-          draw()
-          return undefined
+        tell: async (text) => {
+          const reply = await bridge.tell(text)
+          return reply.ok ? undefined : reply.reason
         },
+        change: (name) => void bridge.tell(`Change my rule "${name}"`),
         newRule: () => {
           editing = { token: ++editorToken }
-          draw()
-        },
-        edit: (id) => {
-          const stored = state?.rules.find((item) => item.id === id)
-          if (stored === undefined) return
-          editing = { initial: stored.rule, token: ++editorToken }
           draw()
         },
         addTemplate: (id) => void apply(bridge.addTemplate(id), 'Added.'),
