@@ -41,6 +41,8 @@ export interface AutomationsDeps {
   readonly request: (proposal: ActionProposal, execute: (approved: ActionProposal) => Promise<void>) => Promise<GateResult>
   /** Brings the app forward on one noticed item. */
   readonly openInApp: (noticedId: string) => void
+  /** Brings the notch panel up (an offer was posted in the chat). */
+  readonly showChat?: () => void
   readonly sentenceModel: () => SentenceModel | undefined
   readonly isOverCap: () => boolean
   readonly isDirectory: (path: string) => boolean
@@ -137,7 +139,7 @@ export function createAutomations(deps: AutomationsDeps): Automations {
     },
   })
   offers = createFolderOffers({
-    thread: deps.thread, now: deps.now, newId: deps.newId,
+    thread: deps.thread, now: deps.now, newId: deps.newId, ...(deps.showChat === undefined ? {} : { onOffered: deps.showChat }),
     isWatched: (name) => rules.list().some(({ rule }) => rule.trigger.params.folder === name),
     propose: runProposal,
   })

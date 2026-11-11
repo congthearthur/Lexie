@@ -4,18 +4,19 @@ import { createFolderOffers, TIDY_OFFER_INPUT } from '../src/automations/offers'
 import type { ProposalRequest } from '../src/automations/proposal'
 
 function setup(opts: { watched?: string[]; verdict?: 'done' | 'failed' | 'denied' | 'gone' } = {}) {
+  let shown = 0
   let clock = new Date(2026, 10, 11, 12, 0).getTime()
   const thread = createThreadStore({ now: () => clock })
   const proposed: ProposalRequest[] = []
   let n = 0
   const offers = createFolderOffers({
-    thread, now: () => clock, newId: () => `m${++n}`,
+    thread, now: () => clock, newId: () => `m${++n}`, onOffered: () => { shown += 1 },
     isWatched: (folder) => (opts.watched ?? []).includes(folder),
     propose: async (request) => { proposed.push(request); return opts.verdict ?? 'done' },
   })
   const messages = () => thread.get().messages
   const offer = () => messages().find((m) => m.chips.some((c) => c.id === 'yes'))
-  return { offers, thread, proposed, messages, offer, advance: (ms: number) => { clock += ms } }
+  return { offers, thread, shown: () => shown, proposed, messages, offer, advance: (ms: number) => { clock += ms } }
 }
 
 describe('offering to keep a new folder tidy', () => {
@@ -26,6 +27,15 @@ describe('offering to keep a new folder tidy', () => {
     expect(m.text).toBe("Want me to keep lexie-scratch tidy? I'd tell you when screenshots pile up and offer to sort them into a folder.")
     expect(m.chips.map((c) => [c.id, c.label])).toEqual([['yes', 'Yes'], ['noThanks', 'No thanks']])
     expect(m.text).not.toContain('/Users')
+  })
+
+  test('an offer opens the notch so it is seen, once per offer and not for a folder that is not offered', () => {
+    const t = setup({ watched: ['Desktop'] })
+    t.offers.folderAdded('/a/Desktop')
+    expect(t.shown()).toBe(0)
+    t.offers.folderAdded('/a/Downloads')
+    t.offers.folderAdded('/a/Downloads')
+    expect(t.shown()).toBe(1)
   })
 
   test('the same folder is offered once, even if added again', () => {

@@ -51,6 +51,8 @@ export interface NotchMain {
   readonly onHotkey: () => void
   /** Sends a message as if it was typed in the panel (same path), and opens the panel so the answer can be seen. */
   readonly say: (text: string) => void
+  /** Brings the panel up (it never closes it). */
+  readonly open: () => void
   readonly dispose: () => void
 }
 
@@ -280,6 +282,7 @@ export function registerNotch(deps: NotchMainDeps): NotchMain {
 
   return {
     onHotkey: () => controller.surfaceEvent({ type: 'hotkey' }),
+    open: () => controller.surfaceEvent({ type: 'open' }),
     say(text) {
       controller.surfaceEvent({ type: 'open' })
       send({ id: deps.newId(), text, includeScreen: false, forcePicture: false })
