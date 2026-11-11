@@ -298,6 +298,7 @@ app.whenReady().then(async () => {
       if (window.webContents.isLoading()) window.webContents.once('did-finish-load', send)
       else send()
     },
+    showChat: () => notch?.open(),
     sentenceModel: createMailModelSetup({ apiKey: () => requireServices().apiKey() }, AWARENESS_TIER),
     isOverCap: () => requireServices().isOverCap(),
     trashItem: (target) => shell.trashItem(target),

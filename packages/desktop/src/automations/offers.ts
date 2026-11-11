@@ -28,6 +28,8 @@ export interface FolderOffersDeps {
   readonly thread: ThreadStore
   readonly now: () => number
   readonly newId: () => string
+  /** An offer was just posted: bring the notch up so the owner sees it. */
+  readonly onOffered?: () => void
   /** Does a rule already watch this folder (by its name)? */
   readonly isWatched: (folderName: string) => boolean
   /** Shows the owner's card for one tool call and carries it out if approved. */
@@ -58,6 +60,7 @@ export function createFolderOffers(deps: FolderOffersDeps): FolderOffers {
       // marked as data: a folder name is never read by a turn that has tools as Lexie's own words
       deps.thread.apply((thread) => addMessage(thread, { id, from: 'ultron', text, at, chips: CHIPS, streaming: false, fromAutomation: true }, at))
       offers.set(id, name)
+      deps.onOffered?.()
     },
     async chip(messageId, which) {
       const folder = offers.get(messageId)

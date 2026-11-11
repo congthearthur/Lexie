@@ -207,3 +207,22 @@ test('adding a folder offers to keep it tidy; Yes shows the owner a card, and ap
   t.automations.service.addFolder(path.join(home, 'Desktop'))
   expect(t.thread.get().messages.filter((m) => m.chips.some((c) => c.id === 'yes'))).toHaveLength(0) // not offered again (and already answered)
 })
+
+test('with the real approval gate: Yes on the folder offer publishes one card, and approving it saves the rule', async () => {
+  const { createApprovalGate } = await import('../src/approval/gate')
+  fs.mkdirSync(path.join(home, 'Desktop'), { recursive: true })
+  const published: unknown[] = []
+  const gate = createApprovalGate({ publish: (state) => published.push(state), record: () => {}, now: () => clock, armMs: 0 })
+  const t = build({ request: (proposal, execute) => gate.request(proposal, execute) })
+  t.automations.service.addFolder(path.join(home, 'Desktop'))
+  const offer = t.thread.get().messages.find((m) => m.chips.some((c) => c.id === 'yes'))!
+  const pending = t.automations.chat.chip(offer.id, 'yes')
+  await new Promise((r) => setImmediate(r))
+  expect(published).toHaveLength(1)
+  const proposal = gate.currentProposal()!
+  expect(proposal.question).toBe('Set this up?')
+  gate.handle({ id: proposal.id, event: { type: 'approve', version: proposal.version } })
+  await pending
+  await new Promise((r) => setImmediate(r))
+  expect(t.automations.service.state().rules.map((r) => r.name)).toEqual(['Keep Desktop tidy'])
+})
