@@ -28,7 +28,7 @@ function setup(env: Record<string, string | undefined> = {}, enc: Encryptor = en
     settingsIo: files.settings,
     spendIo: files.spend,
     appendAudit: (line) => audit.push(line),
-    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
+    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     env,
     now: () => new Date('2026-11-03T14:00:00Z'),
   })
@@ -47,6 +47,9 @@ describe('settings', () => {
       mailSorting: false,
       summaryTimes: ['08:00', '18:00'],
       mailAccountsOff: [],
+      automationDailyTaps: 5,
+      automationQuietHours: null,
+      fileFolders: [],
     })
   })
 
@@ -54,7 +57,7 @@ describe('settings', () => {
     const { services, files } = setup()
     expect(services.updateSettings({ monthlyCapUsd: 25 })).toEqual({
       ok: true,
-      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
+      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     })
     expect(services.getSettings().monthlyCapUsd).toBe(25)
     expect(files.settings.content).toContain('25')

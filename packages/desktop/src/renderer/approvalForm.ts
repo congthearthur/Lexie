@@ -10,6 +10,10 @@ const TONE_LABELS: Readonly<Record<Tone, string>> = {
 }
 
 type FieldControl = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
+/** Anything that holds a value the owner may edit: a control, or a checklist's ticked lines. */
+interface ValueControl {
+  readonly value: string
+}
 
 export const PAST_NOTE = 'That time is in the past.'
 
@@ -20,6 +24,9 @@ export interface EditForm {
   readonly messageControl: HTMLInputElement | HTMLTextAreaElement | undefined
   readonly selectedTone: () => Tone | undefined
   readonly instruction: () => string
+  /** False while a checklist has nothing ticked: there would be nothing to approve. */
+  readonly isComplete: () => boolean
+  readonly onChange: (handler: () => void) => void
   readonly onRevise: (handler: () => void) => void
   /** Only proposals with a message to rewrite have a Revise row. */
   readonly reviseButton: HTMLButtonElement | undefined
@@ -83,6 +90,31 @@ function buildField(field: ProposalField): { label: HTMLLabelElement; control: F
   return { label, control }
 }
 
+/** One ticked box per item. Its value is the ticked lines, one per line, in the order shown. */
+function buildChecklist(field: ProposalField, onChange: () => void): { element: HTMLFieldSetElement; control: ValueControl } {
+  const set = document.createElement('fieldset')
+  set.className = 'draft-field draft-checklist'
+  set.dataset.key = field.key
+  const legend = document.createElement('legend')
+  legend.textContent = field.label
+  set.append(legend)
+  const ticked = new Set(field.value.split('\n'))
+  const boxes: HTMLInputElement[] = []
+  for (const option of field.options ?? []) {
+    const row = document.createElement('label')
+    row.className = 'draft-check'
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    box.checked = ticked.has(option)
+    box.dataset.item = option
+    box.addEventListener('change', onChange)
+    row.append(box, document.createTextNode(option)) // text node: file names are never markup
+    boxes.push(box)
+    set.append(row)
+  }
+  return { element: set, control: { get value() { return boxes.filter((box) => box.checked).map((box) => box.dataset.item ?? '').join('\n') } } }
+}
+
 function buildChips(onChange: (tone: Tone | undefined) => void): HTMLDivElement {
   const row = document.createElement('div')
   row.className = 'draft-chips'
@@ -109,8 +141,18 @@ export function buildEditForm(proposal: { readonly fields: readonly ProposalFiel
   const element = document.createElement('form')
   element.addEventListener('submit', (event) => event.preventDefault())
 
-  const controls = new Map<string, FieldControl>()
+  const controls = new Map<string, ValueControl>()
+  const checklists = new Set<string>()
+  const changeHandlers: Array<() => void> = []
+  const changed = (): void => changeHandlers.forEach((handler) => handler())
   for (const field of proposal.fields.filter((f) => f.editable !== undefined)) {
+    if (field.editable === 'checklist') {
+      const { element: list, control } = buildChecklist(field, changed)
+      controls.set(field.key, control)
+      checklists.add(field.key)
+      element.append(list)
+      continue
+    }
     const { label, control } = buildField(field)
     controls.set(field.key, control)
     element.append(label)
@@ -142,6 +184,8 @@ export function buildEditForm(proposal: { readonly fields: readonly ProposalFiel
     messageControl: messageKey === undefined ? undefined : (controls.get(messageKey) as HTMLInputElement | HTMLTextAreaElement | undefined),
     selectedTone: () => tone,
     instruction: () => instruction?.value.trim() ?? '',
+    isComplete: () => [...checklists].every((key) => controls.get(key)?.value !== ''),
+    onChange: (handler) => void changeHandlers.push(handler),
     onRevise: (handler) => reviseButton?.addEventListener('click', handler),
     reviseButton,
   }

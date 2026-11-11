@@ -231,3 +231,39 @@ describe('datetime and list fields', () => {
     expect(isValidDatetimeValue('2026-11-13T09:00:00')).toBe(false)
   })
 })
+
+describe('checklist fields', () => {
+  const files = proposal({
+    fields: [{ key: 'files', label: 'Move', value: 'a.png\nb.png\nc.png', editable: 'checklist', options: ['a.png', 'b.png', 'c.png'] }],
+  })
+  const edit = (value: string) => reduceApproval(stateIn('editing', files), { type: 'applyEdits', values: { files: value } })
+
+  test('ticking a subset is applied, in the order of the options, and bumps the version', () => {
+    const next = edit('c.png\na.png')
+    expect(next.proposal.fields[0]?.value).toBe('a.png\nc.png')
+    expect(next.proposal.version).toBe(2)
+    expect(next.edited).toBe(true)
+  })
+
+  test('a duplicate line is counted once', () => {
+    expect(edit('a.png\na.png').proposal.fields[0]?.value).toBe('a.png')
+  })
+
+  test('a line that is not one of the options makes the whole edit ignored', () => {
+    const bad = edit('a.png\nsecret.txt')
+    expect(bad.proposal.fields).toBe(files.fields)
+    expect(bad.edited).toBe(false)
+    expect(bad.phase).toBe('proposed')
+  })
+
+  test('nothing ticked is ignored: the owner says Not now instead', () => {
+    expect(edit('').proposal.fields).toBe(files.fields)
+    expect(edit('').edited).toBe(false)
+  })
+
+  test('selecting everything leaves the proposal as it was', () => {
+    const same = edit('a.png\nb.png\nc.png')
+    expect(same.proposal.version).toBe(1)
+    expect(same.edited).toBe(false)
+  })
+})

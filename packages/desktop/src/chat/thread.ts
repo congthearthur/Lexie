@@ -1,6 +1,6 @@
 import type { ApprovalCard } from './approvalCard'
 
-export type ChipId = 'action' | 'notNow' | 'why' | 'copy' | 'turnOff' | 'read' | 'remind' | 'draft' | 'junk'
+export type ChipId = 'action' | 'notNow' | 'why' | 'copy' | 'turnOff' | 'read' | 'remind' | 'draft' | 'junk' | 'open'
 
 export interface Chip {
   readonly id: ChipId
@@ -28,6 +28,8 @@ export interface ThreadMessage {
   readonly fromScreen?: boolean
   /** Carries text from an email (a sender, a subject, a summary written from the body). Never sent to a turn that has tools. */
   readonly fromMail?: boolean
+  /** Carries text an automation noticed (file names, page or mail text). Never sent to a turn that has tools. */
+  readonly fromAutomation?: boolean
 }
 
 export interface Thread {

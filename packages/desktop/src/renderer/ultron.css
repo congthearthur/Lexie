@@ -1202,3 +1202,82 @@ body.notch .ac-error[hidden] {
 .shape.surface-open .notch-face {
   z-index: 3;
 }
+
+/* checklist fields on approval cards: one ticked box per item */
+.ac-lines { white-space: pre-line; }
+.draft-checklist { border: 0; margin: 0; padding: 0; display: grid; gap: 4px; min-inline-size: 0; }
+.draft-checklist legend { padding: 0; margin-bottom: 4px; font-weight: 600; }
+.draft-check { display: flex; gap: 8px; align-items: baseline; overflow-wrap: anywhere; }
+
+/* ---------- Navigation between Settings and Watchers ---------- */
+button.app-nav-item {
+  display: block;
+  width: 100%;
+  margin: 12px 0 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-ink);
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+}
+button.app-nav-item:first-of-type { margin-top: 28px; }
+button.app-nav-item[aria-current] { background: color-mix(in oklch, var(--color-ink) 8%, transparent); }
+button.app-nav-item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* ---------- The Watchers page ---------- */
+.tabs { display: flex; gap: 6px; margin: 0 0 18px; flex-wrap: wrap; }
+.tab {
+  padding: 8px 14px; font: inherit; font-size: 14px; font-weight: 600; color: var(--color-muted); cursor: pointer;
+  background: transparent; border: 0; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0;
+}
+.tab[aria-selected='true'] { color: var(--color-ink); border-bottom-color: var(--color-accent); }
+.tab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.rule-list, .folder-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.rule { padding: 12px 0; }
+.rule + .rule { border-top: 1px solid color-mix(in oklch, var(--color-ink) 10%, transparent); }
+.rule-head { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.rule-name { font-size: 15px; overflow-wrap: anywhere; }
+.rule-summary, .rule-last { margin: 6px 0 0; font-size: 13px; color: var(--color-muted); overflow-wrap: anywhere; }
+.rule-problem { margin: 6px 0 0; font-size: 13px; color: var(--color-accent); overflow-wrap: anywhere; }
+.rule-actions { display: flex; gap: 12px; align-items: center; margin-top: 10px; flex-wrap: wrap; }
+.rule-confirm { font-size: 13px; overflow-wrap: anywhere; }
+.badge { padding: 2px 8px; font-size: 11px; font-weight: 600; border-radius: 999px; background: color-mix(in oklch, var(--color-ink) 10%, transparent); }
+.badge-on { background: color-mix(in oklch, oklch(70% 0.14 150) 30%, transparent); }
+.folder { display: flex; gap: 10px; align-items: center; justify-content: space-between; }
+.folder-path { overflow-wrap: anywhere; font-size: 13px; }
+.quiet-form { display: grid; gap: 10px; }
+
+.field-row[hidden] { display: none; }
+
+/* ---------- The Noticed tab ---------- */
+.noticed-list { gap: 4px; }
+.noticed-row {
+  display: flex; width: 100%; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 10px 12px;
+  font: inherit; text-align: left; color: var(--color-ink); cursor: pointer; background: transparent; border-radius: 10px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent);
+}
+.noticed-row:hover { background: color-mix(in oklch, var(--color-ink) 6%, transparent); }
+.noticed-row:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.noticed-title { margin: 0; overflow-wrap: anywhere; }
+.noticed-text { margin: 10px 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 14px; }
+
+/* ---------- The rule editor ---------- */
+.editor { display: grid; gap: 14px; }
+.editor-body, .editor-fields { display: grid; gap: 12px; }
+.editor-field { display: grid; gap: 4px; }
+.editor-field label { font-size: 13px; font-weight: 600; }
+.editor-field input[type='text'], .editor-field input[type='number'], .editor select, .editor textarea {
+  width: 100%; padding: 8px 10px; font: inherit; color: var(--color-ink); background: transparent; border-radius: 8px;
+  border: 1px solid color-mix(in oklch, var(--color-ink) 22%, transparent);
+}
+.editor-field input:focus-visible, .editor select:focus-visible, .editor textarea:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.editor-step { display: grid; gap: 10px; padding: 12px; border-radius: 12px; border: 1px solid color-mix(in oklch, var(--color-ink) 12%, transparent); }
+.editor-insert { width: auto; justify-self: start; font-size: 12px; }
+.editor-review { margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+.editor-name-review { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.button:disabled { opacity: 0.45; cursor: not-allowed; }
+
+.editor-note { margin: 0; }

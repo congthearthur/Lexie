@@ -2,6 +2,7 @@ import { ToolError, type Connector, type GatedTool, type ImmediateTool, type Pro
 import { addMinutesLocal, describeFixed, toLocalDatetimeValue } from '../dates'
 import { oneLine } from '../text'
 import { MAX_MESSAGES, type MailAccount, type MailClient, type MailFailure, type MailHeader, type MailMessage } from './client'
+import { createMailTriggers } from './triggers'
 
 const MINUTES_PER_DAY = 1440
 const REMEMBER_LINES = 10
@@ -211,5 +212,5 @@ function junkTool(client: MailClient): GatedTool {
 }
 
 export function createMailConnector(client: MailClient, deps: MailConnectorDeps): Connector {
-  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client)] }
+  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client)], triggers: createMailTriggers(client) }
 }

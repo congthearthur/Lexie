@@ -19,6 +19,9 @@ const defaults: Settings = {
   mailSorting: false,
   summaryTimes: ['08:00', '18:00'],
   mailAccountsOff: [],
+  automationDailyTaps: 5,
+  automationQuietHours: null,
+  fileFolders: [],
 }
 
 describe('validateHotkey', () => {
@@ -64,6 +67,9 @@ describe('parseSettings', () => {
       mailSorting: false,
       summaryTimes: ['08:00', '18:00'],
       mailAccountsOff: [],
+      automationDailyTaps: 5,
+      automationQuietHours: null,
+      fileFolders: [],
     })
   })
 
@@ -277,5 +283,48 @@ describe('mail settings', () => {
     const set = { ...defaults, mailSorting: true, summaryTimes: ['07:00'], mailAccountsOff: ['acc1'] }
     const next = applySettingsPatch(set, { monthlyCapUsd: 20 })
     expect(next.ok && [next.value.mailSorting, next.value.summaryTimes, next.value.mailAccountsOff]).toEqual([true, ['07:00'], ['acc1']])
+  })
+})
+
+describe('automation settings', () => {
+  test('stored values are read leniently: bad or missing ones fall back to the defaults', () => {
+    const parsed = parseSettings({}, defaults)
+    expect([parsed.automationDailyTaps, parsed.automationQuietHours, parsed.fileFolders]).toEqual([5, null, []])
+    const bad = parseSettings({ automationDailyTaps: 99, automationQuietHours: { start: '25:00', end: '07:00' }, fileFolders: ['relative/path'] }, defaults)
+    expect([bad.automationDailyTaps, bad.automationQuietHours, bad.fileFolders]).toEqual([5, null, []])
+    const good = parseSettings({ automationDailyTaps: 3, automationQuietHours: { start: '22:00', end: '07:00' }, fileFolders: ['/Users/me/Desktop'] }, defaults)
+    expect([good.automationDailyTaps, good.automationQuietHours, good.fileFolders]).toEqual([3, { start: '22:00', end: '07:00' }, ['/Users/me/Desktop']])
+  })
+
+  test.each([0, 21, 2.5, -1, Number.NaN])('a daily tap limit of %s is refused', (taps) => {
+    expect(applySettingsPatch(defaults, { automationDailyTaps: taps }).ok).toBe(false)
+  })
+
+  test.each([1, 5, 20])('a daily tap limit of %s is accepted', (taps) => {
+    const next = applySettingsPatch(defaults, { automationDailyTaps: taps })
+    expect(next.ok && next.value.automationDailyTaps).toBe(taps)
+  })
+
+  test('quiet hours are null or two different HH:mm times; anything else is refused', () => {
+    expect(applySettingsPatch(defaults, { automationQuietHours: null }).ok).toBe(true)
+    const next = applySettingsPatch(defaults, { automationQuietHours: { start: '22:00', end: '07:00' } })
+    expect(next.ok && next.value.automationQuietHours).toEqual({ start: '22:00', end: '07:00' })
+    for (const bad of [{ start: '22:00', end: '22:00' }, { start: '24:00', end: '07:00' }, { start: '9', end: '10:00' }, { start: '22:00' }, 'night'] as unknown[]) {
+      expect(applySettingsPatch(defaults, { automationQuietHours: bad as never }).ok).toBe(false)
+    }
+  })
+
+  test('folders must be absolute and real-looking: trimmed, tidied, de-duplicated, at most 20', () => {
+    const next = applySettingsPatch(defaults, { fileFolders: [' /Users/me/Desktop/ ', '/Users/me/Desktop', '/Users/me/Downloads'] })
+    expect(next.ok && next.value.fileFolders).toEqual(['/Users/me/Desktop', '/Users/me/Downloads'])
+    for (const bad of [['relative'], ['/'], ['/Users/me/../root'], ['/Users/me/\u0000x'], [''], [7 as unknown as string], Array.from({ length: 21 }, (_, i) => `/Users/me/f${i}`), ['/' + 'x'.repeat(600)]]) {
+      expect(applySettingsPatch(defaults, { fileFolders: bad }).ok, JSON.stringify(bad).slice(0, 40)).toBe(false)
+    }
+  })
+
+  test('a patch that does not mention them leaves them as they were', () => {
+    const set = { ...defaults, automationDailyTaps: 8, automationQuietHours: { start: '22:00', end: '07:00' }, fileFolders: ['/Users/me/Desktop'] }
+    const next = applySettingsPatch(set, { monthlyCapUsd: 20 })
+    expect(next.ok && [next.value.automationDailyTaps, next.value.automationQuietHours, next.value.fileFolders]).toEqual([8, { start: '22:00', end: '07:00' }, ['/Users/me/Desktop']])
   })
 })

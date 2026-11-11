@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
+import { statSync } from 'node:fs'
 import path from 'node:path'
 import Anthropic from '@anthropic-ai/sdk'
-import { createClaudeProvider, createRegistry, fromSdkClient } from '@ultron/core'
-import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, Tray } from 'electron'
+import { createClaudeProvider, createRegistry, fromSdkClient, type ConnectorRegistry } from '@ultron/core'
+import { app, BrowserWindow, clipboard, globalShortcut, ipcMain, Menu, nativeImage, safeStorage, screen, shell, Tray } from 'electron'
 import { registerAppIpc } from './appIpc'
+import { createAutomations, type Automations } from './automations/wiring'
+import { registerWatchersIpc } from './watchersIpc'
 import { registerAwareness, type AwarenessMain } from './awarenessMain'
 import { createApprovalSignals, withApprovals } from './notch/approvalSource'
 import { withNotice } from './notch/noticeSource'
@@ -101,6 +104,7 @@ let agent: AgentService | undefined
 let calendarWatcher: Watcher | undefined
 let mailWatcher: MailWatcher | undefined
 let mailSummaryTimer: ReturnType<typeof setInterval> | undefined
+let automations: Automations | undefined
 let mainWindow: BrowserWindow | null = null
 let tray: Tray | null = null
 let services: Services | null = null
@@ -217,7 +221,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     env: process.env,
     now: () => new Date(),
   })
@@ -267,7 +271,52 @@ app.whenReady().then(async () => {
       newId: () => crypto.randomUUID(),
     }),
   })
-  const agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient), mailConnector] : [])
+  // Automations: rules that notice things (files first), the Watchers page, and the notch taps that open it.
+  // The registry is read lazily because it includes the connectors this module makes.
+  let agentRegistry: ConnectorRegistry | undefined
+  const automationsMain = createAutomations({
+    userDataDir: app.getPath('userData'),
+    homeDir: app.getPath('home'),
+    io: fsFileIo,
+    hash: (text) => createHash('sha256').update(text).digest('hex').slice(0, 24),
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    registry: () => {
+      if (!agentRegistry) throw new Error('The connector registry is not ready')
+      return agentRegistry
+    },
+    settings: { get: () => requireServices().getSettings(), update: (patch) => requireServices().updateSettings(patch) },
+    isPaused: () => awarenessMain.notchSource.paused(),
+    thread,
+    audit: (entry) => requireServices().recordAudit(entry),
+    request: (proposal, execute) => approvals.requestApproval(proposal, execute),
+    openInApp: (noticedId) => {
+      openMainWindow()
+      const window = mainWindow
+      if (!window) return
+      const send = (): void => window.webContents.send(CHANNELS.watchersOpened, noticedId)
+      if (window.webContents.isLoading()) window.webContents.once('did-finish-load', send)
+      else send()
+    },
+    sentenceModel: createMailModelSetup({ apiKey: () => requireServices().apiKey() }, AWARENESS_TIER),
+    isOverCap: () => requireServices().isOverCap(),
+    trashItem: (target) => shell.trashItem(target),
+    isDirectory: (folder) => {
+      try {
+        return statSync(folder).isDirectory()
+      } catch {
+        return false
+      }
+    },
+    // one timer function serves the repeating check and the one-shot trigger budget: a budget that is not cleared in time only repeats a harmless rejection
+    setTimer: (fn, ms) => setInterval(fn, ms),
+    clearTimer: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
+    context: () => ({ now: new Date(), timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+    enabled: platform.id === 'macos',
+  })
+  automations = automationsMain
+  agentRegistry = createRegistry(platform.id === 'macos' ? [remindersConnector, createCalendarConnector(calendarClient), mailConnector, ...automationsMain.connectors] : [])
+  automationsMain.apply()
   if (agentRegistry.definitions().length > 0) {
     agent = createAgentService({
       services: requireServices,
@@ -472,16 +521,18 @@ app.whenReady().then(async () => {
         notice.sync()
         calendarChat.sync()
         mailChat.sync()
+        automationsMain.chat.sync()
       },
       chip: async (messageId, chip) => {
         if (notice.chip(messageId, chip)) return
         if (await calendarChat.chip(messageId, chip)) return
         if (await mailChat.chip(messageId, chip)) return
+        if (await automationsMain.chat.chip(messageId, chip)) return
         await suggestionChat.chip(messageId, chip)
       },
     }
     notch = registerNotch({
-      source: withApprovals(withNotice(withMailSuggestions(withCalendarSuggestions(awarenessMain.notchSource, calendarSuggestions, isCalendarOn), mailSuggestions, isMailOn, summaryTap), notice), approvalSignals),
+      source: withApprovals(withNotice(automationsMain.source(withMailSuggestions(withCalendarSuggestions(awarenessMain.notchSource, calendarSuggestions, isCalendarOn), mailSuggestions, isMailOn, summaryTap)), notice), approvalSignals),
       onPanelOpened: () => {
         notice.sync()
         summaryTap.clear() // opening the panel is how a posted summary is read
@@ -558,6 +609,13 @@ app.whenReady().then(async () => {
     },
   })
 
+  registerWatchersIpc({
+    service: automationsMain.service,
+    isFromMainWindow: (senderId) => mainWindow !== null && mainWindow.webContents.id === senderId,
+    getWindow: () => mainWindow ?? undefined,
+    draftFromSentence: (sentence) => automationsMain.drafter.draft(sentence),
+  })
+
   app.on('activate', () => {
     if (!mainWindow) mainWindow = createMainWindow()
   })
@@ -572,6 +630,7 @@ app.on('will-quit', () => {
   awareness?.dispose()
   calendarWatcher?.stop()
   mailWatcher?.stop()
+  automations?.dispose()
   if (mailSummaryTimer !== undefined) clearInterval(mailSummaryTimer)
   agent?.cancel()
   askService.cancel()

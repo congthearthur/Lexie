@@ -3,6 +3,7 @@ import { describeAwarenessStatus, type AwarenessView } from '../awareness/view'
 import type { ActionResult, AppBridge, AppState } from '../ipc'
 import type { PermissionKind, PermissionStatus } from '../permissions'
 import { isAwarenessOn } from '../store/settings'
+import { mountWatchers, type WatchersPage } from './watchers/page'
 
 const bridge = (window as unknown as { ultronApp: AppBridge }).ultronApp
 
@@ -256,6 +257,28 @@ for (const input of [summaryTime1, summaryTime2]) {
 setInterval(() => {
   if (!document.hidden) void refreshAwareness()
 }, AWARENESS_REFRESH_MS)
+
+// two pages in one window: Settings stays as it is while Watchers is shown, and Watchers loads when it is first opened
+const settingsPage = byId<HTMLDivElement>('page-settings')
+const navSettings = byId<HTMLButtonElement>('nav-settings')
+const navWatchers = byId<HTMLButtonElement>('nav-watchers')
+let watchersPage: WatchersPage | undefined
+function showPage(which: 'settings' | 'watchers'): void {
+  watchersPage ??= mountWatchers(bridge.watchers, byId<HTMLDivElement>('page-watchers'))
+  settingsPage.hidden = which !== 'settings'
+  if (which === 'watchers') watchersPage.show()
+  else watchersPage.hide()
+  navSettings.removeAttribute('aria-current')
+  navWatchers.removeAttribute('aria-current')
+  ;(which === 'settings' ? navSettings : navWatchers).setAttribute('aria-current', 'page')
+}
+// the notch's Open chip: show the app on that noticed item
+bridge.watchers.onOpenNoticed((id) => {
+  showPage('watchers')
+  watchersPage?.openNoticed(id)
+})
+navSettings.addEventListener('click', () => showPage('settings'))
+navWatchers.addEventListener('click', () => showPage('watchers'))
 
 window.addEventListener('focus', () => void bridge.getState().then(render))
 void bridge.getState().then(render)

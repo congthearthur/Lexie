@@ -11,6 +11,7 @@ import type { RemindersClient, RemindersFailure } from './client'
 import { describeWhen, toLocalDatetimeValue } from '../dates'
 import { labelByAccount, pickLabelled } from '../labelled'
 import { oneLine, optional } from '../text'
+import { createReminderTriggers } from './triggers'
 
 export const MAX_TITLE_LENGTH = 200
 export const MAX_LIST_LINES = 30
@@ -163,5 +164,5 @@ function completeTool(client: RemindersClient): GatedTool {
 }
 
 export function createRemindersConnector(client: RemindersClient): Connector {
-  return { id: 'reminders', name: 'Apple Reminders', tools: [createTool(client), listTool(client), completeTool(client)] }
+  return { id: 'reminders', name: 'Apple Reminders', tools: [createTool(client), listTool(client), completeTool(client)], triggers: createReminderTriggers(client) }
 }

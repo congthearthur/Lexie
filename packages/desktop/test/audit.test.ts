@@ -162,4 +162,15 @@ describe('formatAuditLine', () => {
     expect(JSON.parse(line)).toEqual({ ts: '2026-11-03T14:00:00.000Z', type: 'mailsort', id: 'm1', outcome: 'sorted', counts: { priority: 1, important: 2, not_urgent: 3, spam: 4, failed: 0 }, costUsd: 0.002 })
     expect(line).not.toContain('secret')
   })
+
+  test('an automation line keeps only the rule id, the trigger kind, the outcome and the cost, never a title, path or text', () => {
+    const entry = {
+      type: 'automation', id: 'a1', ruleId: 'r1', trigger: 'files.folder_size_over', outcome: 'noticed', costUsd: 0.001,
+      title: 'Downloads is big', detail: 'C:/Users/me/Downloads', path: '/Users/me/Secret',
+    } as unknown as Parameters<typeof formatAuditLine>[0]
+    const line = formatAuditLine(entry, now)
+    expect(JSON.parse(line)).toEqual({ ts: '2026-11-03T14:00:00.000Z', type: 'automation', id: 'a1', ruleId: 'r1', trigger: 'files.folder_size_over', outcome: 'noticed', costUsd: 0.001 })
+    expect(line).not.toContain('Secret')
+    expect(line).not.toContain('Downloads')
+  })
 })
