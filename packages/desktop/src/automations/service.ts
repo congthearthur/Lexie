@@ -58,7 +58,7 @@ export interface AutomationServiceDeps {
   readonly getSettings: () => Settings
   readonly updateSettings: (patch: Partial<Settings>) => Result<Settings>
   /** Shows the approval card for one tool call and carries it out if approved. */
-  readonly runProposal: (request: ProposalRequest) => Promise<GateResult>
+  readonly runProposal: (request: ProposalRequest) => Promise<GateResult | 'gone'>
   readonly isDirectory: (path: string) => boolean
   readonly now: () => number
   readonly newId: () => string
@@ -137,10 +137,8 @@ export function createAutomationService(deps: AutomationServiceDeps): Automation
       const request = proposals.get(noticedId)
       if (!request) return 'gone'
       const result = await deps.runProposal(request)
-      if (result === 'done') {
-        deps.noticed.setStatus(noticedId, 'done')
-        proposals.delete(noticedId)
-      }
+      if (result === 'done' || result === 'gone') proposals.delete(noticedId)
+      if (result === 'done') deps.noticed.setStatus(noticedId, 'done')
       return result
     },
     undoList: () => deps.undo.list(),
