@@ -62,7 +62,18 @@ export interface MailAuditEntry {
   readonly costUsd?: number
 }
 
-export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry | CalendarSuggestionAuditEntry | MailAuditEntry
+/** One thing a rule noticed or did: the rule, the kind of trigger and how it ended. Never a title, a path or any text. */
+export interface AutomationAuditEntry {
+  readonly type: 'automation'
+  readonly id: string
+  readonly ruleId: string
+  /** `<connector>.<trigger>`, e.g. files.folder_size_over. */
+  readonly trigger: string
+  readonly outcome: 'noticed' | 'done' | 'skipped' | 'failed'
+  readonly costUsd?: number
+}
+
+export type AuditEntry = AskAuditEntry | ApprovalAuditEntry | AwarenessAuditEntry | ToolAuditEntry | CalendarSuggestionAuditEntry | MailAuditEntry | AutomationAuditEntry
 
 function approvalRecord(entry: ApprovalAuditEntry) {
   return {
@@ -112,6 +123,17 @@ function mailRecord(entry: MailAuditEntry) {
   }
 }
 
+function automationRecord(entry: AutomationAuditEntry) {
+  return {
+    type: entry.type,
+    id: entry.id,
+    ruleId: entry.ruleId,
+    trigger: entry.trigger,
+    outcome: entry.outcome,
+    ...(entry.costUsd === undefined ? {} : { costUsd: entry.costUsd }),
+  }
+}
+
 function askRecord(entry: AskAuditEntry) {
   return {
     type: entry.type,
@@ -142,6 +164,8 @@ export function formatAuditLine(entry: AuditEntry, now: Date): string {
             ? calendarSuggestionRecord(entry)
             : entry.type === 'mailsort'
               ? mailRecord(entry)
-              : askRecord(entry)
+              : entry.type === 'automation'
+                ? automationRecord(entry)
+                : askRecord(entry)
   return `${JSON.stringify({ ts: now.toISOString(), ...body })}\n`
 }
