@@ -9,6 +9,7 @@ import type { AuditEntry } from '../store/audit'
 import type { FileIo } from '../store/secrets'
 import type { Result, Settings } from '../store/settings'
 import { createAutomationChat, type AutomationChat } from './chat'
+import { createAutomationsConnector } from './connector'
 import { describeRule } from './describe'
 import { createAutomationEngine, type AutomationEngine } from './engine'
 import { createAutomationLedger } from './ledger'
@@ -80,9 +81,8 @@ export function createAutomations(deps: AutomationsDeps): Automations {
 
   const filesClient = createFilesClient({ roots: () => deps.settings.get().fileFolders, trashDir: path.join(deps.homeDir, '.Trash'), home: deps.homeDir, ...(deps.trashItem === undefined ? {} : { trashItem: deps.trashItem }) })
   const undo = createUndoLog({ io: deps.io(file(FILE.undo)), client: filesClient, now: deps.now, newId: deps.newId })
-  const connectors: readonly Connector[] = enabled ? [createFilesConnector(filesClient, undo, { now: deps.now })] : []
-
   const rules = createRuleStore({ io: deps.io(file(FILE.rules)), registry: deps.registry, keepCopy: (text) => deps.io(file(`${FILE.rules}.bad`)).write(text) })
+  const connectors: readonly Connector[] = enabled ? [createFilesConnector(filesClient, undo, { now: deps.now }), createAutomationsConnector({ rules, registry: deps.registry, newId: deps.newId, now: deps.now })] : []
   const noticed = createNoticedStore({ io: deps.io(file(FILE.noticed)), now: deps.now, newId: deps.newId })
   const ledger = createAutomationLedger({ load: () => ledgerIo.read() ?? undefined, save: (text) => ledgerIo.write(text), now: deps.now, hash: deps.hash })
   const suggestions = createAutomationSuggestions({ now: deps.now })

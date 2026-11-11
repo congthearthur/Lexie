@@ -166,7 +166,7 @@ describe('automations wired together', () => {
 
   test('the files connector is what the agent registry gets, and templates are valid against it', () => {
     const t = build()
-    expect(t.automations.connectors.map((c) => c.id)).toEqual(['files'])
+    expect(t.automations.connectors.map((c) => c.id)).toEqual(['files', 'automations'])
     for (const id of ['downloads-over-2gb', 'screenshot-pile', 'disk-almost-full']) expect(t.automations.service.addTemplate(id).ok, id).toBe(true)
   })
 
@@ -176,4 +176,17 @@ describe('automations wired together', () => {
     t.automations.apply()
     expect(t.timers).toEqual([])
   })
+})
+
+test('a rule made through the automations tool starts the engine and is the owner\'s', async () => {
+  const t = build()
+  t.automations.apply()
+  expect(t.timers).toHaveLength(0)
+  const found = createRegistry(t.automations.connectors).find('automations_create')!
+  const tool = found.tool as import('@ultron/core').GatedTool
+  const input = { name: 'Tiny', watch: 'files.folder_size_over', details: '{"folder":"Downloads","gigabytes":0.000001}' }
+  const result = await tool.commit({}, { now: new Date(clock), timeZone: 'UTC' }, input)
+  expect(result.ok).toBe(true)
+  expect(t.timers.filter((x) => x.ms === 5 * 60_000)).toHaveLength(1)
+  expect(t.automations.service.state().rules[0]).toMatchObject({ name: 'Tiny', origin: 'user', enabled: true })
 })
