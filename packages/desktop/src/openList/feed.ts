@@ -29,9 +29,14 @@ export function createOpenListFeed(deps: OpenListFeedDeps): OpenListFeed {
     noteSorted(items) {
       for (const item of items.filter(waits)) {
         const name = item.fromName.trim()
+        const key = threadKey(item.subject, item.fromAddress)
+        const sentAt = localMs(item.date, deps.now())
+        // a mail from before the owner's question is not the answer to it
+        const asked = deps.store.all().find((entry) => entry.key === key && entry.side === 'them' && entry.doneAt === undefined)
+        if (asked !== undefined && sentAt <= asked.since) continue
         deps.store.add({
-          key: threadKey(item.subject, item.fromAddress), side: 'me', who: name === '' ? item.fromAddress : name, subject: item.subject,
-          kind: item.kind, messageId: item.id, since: localMs(item.date, deps.now()),
+          key, side: 'me', who: name === '' ? item.fromAddress : name, subject: item.subject,
+          kind: item.kind, messageId: item.id, since: sentAt,
         })
       }
     },

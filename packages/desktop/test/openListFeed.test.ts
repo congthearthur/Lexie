@@ -50,6 +50,25 @@ describe('open list feed: noteSorted', () => {
   })
 })
 
+describe('open list feed: replies to what the owner asked', () => {
+  test('a mail from the person after the owner asked takes the waiting-on-them item off, and the thread now waits on the owner', () => {
+    const { store, feed } = setup()
+    const key = threadKey('Dossier 1', 'c1@example.com')
+    store.add({ key, side: 'them', who: 'Client 1', subject: 'Dossier 1', kind: 'client', messageId: 'acc1|sent1', since: new Date('2026-11-10T09:00').getTime() })
+    feed.noteSorted([sorted(1, { subject: 'Re: Dossier 1' })])
+    expect(store.waitingOn('them', NOW)).toEqual([])
+    expect(store.waitingOn('me', NOW).map((i) => i.messageId)).toEqual(['acc1|1'])
+  })
+
+  test('a mail older than the owner’s question does not clear it', () => {
+    const { store, feed } = setup()
+    const key = threadKey('Dossier 1', 'c1@example.com')
+    store.add({ key, side: 'them', who: 'Client 1', subject: 'Dossier 1', kind: 'client', messageId: 'acc1|sent1', since: new Date('2026-11-14T09:00').getTime() })
+    feed.noteSorted([sorted(1)])
+    expect(store.waitingOn('them', NOW).map((i) => i.key)).toEqual([key])
+  })
+})
+
 describe('open list feed: refresh', () => {
   test('marks threads done that were replied to or are gone from the inbox, and keeps the open ones', async () => {
     const { store, feed, flags } = setup({ 'acc1|1': 'replied', 'acc1|2': 'gone', 'acc1|3': 'open' })
