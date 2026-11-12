@@ -42,7 +42,7 @@ function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; 
       sort: async (h, bodyStart): Promise<SortOutcome> => {
         calls.sorted.push(`${h.id}:${bodyStart}`)
         const level = levels[h.id] ?? 'not_urgent'
-        return { sorted: { level, kind: 'work', reason: 'because' }, costUsd: 0.001, failed: levels[h.id] === undefined && h.subject === 'FAIL' }
+        return { sorted: { level, kind: 'lawyer', reason: 'because' }, costUsd: 0.001, failed: levels[h.id] === undefined && h.subject === 'FAIL' }
       },
       isOverCap: () => state.overCap,
       isActive: () => state.active,

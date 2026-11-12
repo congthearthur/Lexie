@@ -31,8 +31,8 @@ describe('quickSort', () => {
 
 describe('capForBulk', () => {
   test('bulk mail is never priority', () => {
-    expect(capForBulk(header({ bulk: true }), { level: 'priority', kind: 'company', reason: 'x' }).level).toBe('important')
-    expect(capForBulk(header({ bulk: true }), { level: 'spam', kind: 'company', reason: 'x' }).level).toBe('spam')
+    expect(capForBulk(header({ bulk: true }), { level: 'priority', kind: 'admin', reason: 'x' }).level).toBe('important')
+    expect(capForBulk(header({ bulk: true }), { level: 'spam', kind: 'admin', reason: 'x' }).level).toBe('spam')
     expect(capForBulk(header(), { level: 'priority', kind: 'lawyer', reason: 'x' }).level).toBe('priority')
   })
 })
