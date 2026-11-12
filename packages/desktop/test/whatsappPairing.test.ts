@@ -4,6 +4,7 @@ import { createRelayClient } from '../src/channels/whatsapp/relayClient'
 import { createWhatsAppPairing } from '../src/channels/whatsapp/pairing'
 
 function setup(opts: { relayFails?: boolean } = {}) {
+  const order: string[] = []
   let credentials: { deviceId: string; token: string } | undefined
   const saved: unknown[] = []
   const settings = { owner: undefined as string | undefined }
@@ -18,8 +19,9 @@ function setup(opts: { relayFails?: boolean } = {}) {
     saveCredentials: (c) => { credentials = c; saved.push(c) },
     clearCredentials: () => { credentials = undefined },
     setOwner: (n) => { settings.owner = n },
+    ensureListening: () => { order.push('listening') },
   })
-  return { pairing, relay, saved, settings, credentials: () => credentials }
+  return { pairing, relay, saved, settings, order, credentials: () => credentials }
 }
 
 describe('whatsapp pairing', () => {
@@ -59,6 +61,20 @@ describe('whatsapp pairing', () => {
     ;(t.relay.unpair as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('down'))
     await t.pairing.unpair()
     expect(t.credentials()).toBeUndefined()
+  })
+})
+
+describe('whatsapp pairing: listening', () => {
+  test('begin switches listening on first, so the "paired" event is not missed with the toggle off', async () => {
+    const t = setup()
+    await t.pairing.begin()
+    expect(t.order).toEqual(['listening'])
+  })
+
+  test('it listens even when the relay cannot be reached this time', async () => {
+    const t = setup({ relayFails: true })
+    await t.pairing.begin()
+    expect(t.order).toEqual(['listening'])
   })
 })
 
@@ -106,5 +122,13 @@ describe('relay client', () => {
     expect(await relay.register()).toBeUndefined()
     expect(await relay.send('+1', 'x')).toBe(false)
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  test('every call carries a timeout so a stalled relay cannot hold the loop', async () => {
+    const { relay, calls } = client([json({ items: [] }), json({ ok: true }), json({ deviceId: 'd', token: 't' })])
+    await relay.poll()
+    await relay.send('+33611111111', 'x')
+    await relay.register()
+    for (const call of calls) expect(call.init.signal).toBeInstanceOf(AbortSignal)
   })
 })

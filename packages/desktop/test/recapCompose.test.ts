@@ -41,10 +41,21 @@ describe('composeRecap', () => {
     expect(recap.spamIds).toEqual(['acc1|4'])
   })
 
-  test('mail from before the window is not listed as new', () => {
+  test('mail from before the window is not listed one by one, but is counted so nothing is lost', () => {
     const recap = composeRecap({ ...base, items: [item(1, { date: '2026-11-12T15:00' }), item(2)], waiting: [] })!
     expect(recap.full).toContain('Subject 2')
     expect(recap.full).not.toContain('Subject 1')
+    expect(recap.full).toContain('1 earlier, before 19:00')
+    expect(recap.safe).toContain('1 earlier')
+  })
+
+  test('a mail from before the window that could not be sorted is still listed', () => {
+    const recap = composeRecap({ ...base, items: [item(1, { date: '2026-11-12T15:00', failed: true, kind: 'other', level: 'not_urgent' })], waiting: [] })!
+    expect(recap.full).toContain("(couldn't sort)")
+  })
+
+  test('only earlier mail still gives a recap, so it is never silently forgotten', () => {
+    expect(composeRecap({ ...base, items: [item(1, { date: '2026-11-12T15:00' })], waiting: [] })).toBeDefined()
   })
 
   test('a mail that could not be sorted is listed as such and counted in the safe text', () => {

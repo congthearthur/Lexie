@@ -36,18 +36,22 @@ const isItem = (value: unknown): value is RelayItem => {
   return typeof item.from === 'string' && typeof item.text === 'string' && Number.isFinite(item.at) && (item.event === undefined || item.event === 'paired')
 }
 
+const POLL_TIMEOUT_MS = 35_000
+const CALL_TIMEOUT_MS = 15_000
+
 export function createRelayClient(deps: RelayClientDeps): RelayClient {
   const headers = (credentials: RelayCredentials): Record<string, string> => ({
     authorization: `Bearer ${credentials.token}`, 'x-device': credentials.deviceId, 'content-type': 'application/json',
   })
 
-  async function call(method: 'GET' | 'POST', path: string, body?: unknown): Promise<Response | undefined> {
+  async function call(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = CALL_TIMEOUT_MS): Promise<Response | undefined> {
     const base = deps.baseUrl()
     const credentials = deps.credentials()
     if (base === undefined) return undefined
     if (credentials === undefined && path !== '/register') return undefined
     return deps.fetch(`${base}${path}`, {
       method,
+      signal: AbortSignal.timeout(timeoutMs),
       headers: credentials === undefined ? { 'content-type': 'application/json' } : headers(credentials),
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
@@ -82,7 +86,7 @@ export function createRelayClient(deps: RelayClientDeps): RelayClient {
     unpair: () => ok('/unpair', {}),
     async poll() {
       const credentials = deps.credentials()
-      const response = await call('GET', `/poll?device=${encodeURIComponent(credentials?.deviceId ?? '')}`)
+      const response = await call('GET', `/poll?device=${encodeURIComponent(credentials?.deviceId ?? '')}`, undefined, POLL_TIMEOUT_MS)
       if (response === undefined) throw new Error('relay not configured')
       if (!response.ok) throw new Error(`relay answered ${response.status}`)
       const value = (await response.json()) as { items?: unknown }

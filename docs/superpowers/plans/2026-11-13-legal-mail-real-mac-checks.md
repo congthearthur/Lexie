@@ -24,7 +24,7 @@ Start the app from the branch (`cd packages/desktop && npm start`). Mail must be
 One-time setup, done by you:
 1. In Meta for Developers, create a WhatsApp app and use its free **test phone number**. Add your own number as an allowed recipient.
 2. Create two message templates named `lexie_recap` and `lexie_alert`, each with one body variable (`{{1}}`).
-3. Run the relay somewhere reachable over HTTPS (`npm run build -w @ultron/relay`, then `npm start -w @ultron/relay`) with these environment variables: `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `PORT`, `PAIRING_FILE`.
+3. Run the relay somewhere reachable over HTTPS (`npm run build -w @ultron/relay`, then `npm start -w @ultron/relay`) with these environment variables: `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `PAIRING_PEPPER` (a long random secret that keys the stored number hashes; keep it, losing it unpairs everyone), `PORT`, `PAIRING_FILE`.
 4. Point Meta's webhook at `https://<your relay>/webhook` with the verify token.
 5. Start the app with `LEXIE_RELAY_URL=https://<your relay>`.
 
@@ -32,7 +32,7 @@ One-time setup, done by you:
 |---|---|---|
 | B1 | Settings → WhatsApp | Off, "Counts and kinds only (private)", "Not connected", and the paragraph saying full content passes through Meta |
 | B2 | Press **Connect WhatsApp** | A code to send from your own WhatsApp to the test number within ten minutes |
-| B3 | Send that code from your WhatsApp | WhatsApp answers "Paired. I will write to you here." and Settings shows "Connected to +…" with the switch on |
+| B3 | Send that code from your WhatsApp (pressing Connect also switches WhatsApp on) | WhatsApp answers "Paired. I will write to you here." and Settings shows "Connected to +…" with the switch on |
 | B4 | Recap time arrives (recaps on "WhatsApp" or "Both") | A WhatsApp message like "Overnight recap: 3 new (1 court, 2 clients). 2 still waiting on you, the oldest for 3 days." No names, no subjects |
 | B5 | A priority test mail arrives | One alert in WhatsApp: "A priority court email just arrived." One notch tap too |
 | B6 | In WhatsApp write "what is waiting on me?" (content private) | Lexie answers "I answered on your Mac. To read answers here, switch on 'Names and subjects too'…". The answer is in the notch chat |

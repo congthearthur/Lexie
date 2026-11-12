@@ -70,7 +70,7 @@ export function createLegalMail(deps: LegalMailDeps): LegalMail {
     return settings.recapWhere
   }
   const router = createChannelRouter({ channels: deps.channels, where: whereOf, whatsappContent: () => deps.settings().whatsappContent, isActive: deps.isActive })
-  const asked = createAskedWatcher({ client: deps.client, store, asks: deps.asks, waitDays: () => deps.settings().waitOthersDays, now: deps.now, isActive: deps.isActive, audit: deps.audit, newId: deps.newId })
+  const asked = createAskedWatcher({ client: deps.client, store, asks: deps.asks, waitDays: () => deps.settings().waitOthersDays, isAccountOn: (id) => !deps.settings().mailAccountsOff.includes(id), now: deps.now, isActive: deps.isActive, audit: deps.audit, newId: deps.newId })
   const nudger = createNudger({ store, send: (message) => router.send(message), afterDays: () => 2, now: deps.now, newId: deps.newId, isQuiet: deps.isQuiet })
   const delivery = createRecapDelivery({
     isActive: () => deps.isActive() && deps.caughtUp(),

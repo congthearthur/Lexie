@@ -297,6 +297,7 @@ whatsappPairButton.addEventListener('click', () => {
   void bridge.whatsappPair().then((result) => {
     whatsappCode.hidden = false
     whatsappCode.textContent = result.ok ? `Send this code from your WhatsApp to Lexie's number within ten minutes: ${result.code}` : result.reason
+    void bridge.getState().then(render) // connecting switches WhatsApp on, so the toggle follows
   })
 })
 whatsappUnpairButton.addEventListener('click', () => {

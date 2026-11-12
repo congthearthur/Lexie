@@ -14,6 +14,7 @@ const required = (name: string): string => {
 
 const pairingFile = process.env.PAIRING_FILE ?? 'pairing.json'
 const pairing = createPairing({
+  pepper: required('PAIRING_PEPPER'),
   now: Date.now,
   store: {
     load: () => {

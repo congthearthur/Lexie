@@ -1,13 +1,14 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, test } from 'vitest'
-import { createPairing, CODE_TTL_MS, type PairingStore } from '../src/pairing'
+import { createPairing, CODE_TTL_MS, UNPAIRED_DEVICE_TTL_MS, type PairingStore } from '../src/pairing'
 
 function setup() {
   const clock = { now: 1_000_000 }
   let saved = ''
   const store: PairingStore = { load: () => (saved === '' ? undefined : saved), save: (text) => { saved = text } }
   let n = 0
-  const pairing = createPairing({ now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `CODE${n}`, store })
-  return { clock, pairing, saved: () => saved, store, make: () => createPairing({ now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `CODE${n}`, store }) }
+  const pairing = createPairing({ pepper: 'pepper-1', now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `CODE${n}`, store })
+  return { clock, pairing, saved: () => saved, store, make: () => createPairing({ pepper: 'pepper-1', now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `CODE${n}`, store }) }
 }
 
 describe('pairing', () => {
@@ -71,5 +72,34 @@ describe('pairing', () => {
     pairing.unpair(device.deviceId)
     expect(pairing.deviceFor('+33611111111')).toBeUndefined()
     expect(pairing.authenticate(device.deviceId, device.token)).toBe(false)
+  })
+})
+
+describe('pairing: privacy and growth', () => {
+  test('a number is stored under a keyed hash: not under a plain SHA-256 anyone could brute-force', () => {
+    const { pairing, saved } = setup()
+    const device = pairing.register()
+    pairing.claim(pairing.start(device.deviceId)!.code, '+33611111111')
+    expect(saved()).not.toContain(createHash('sha256').update('33611111111').digest('hex'))
+  })
+
+  test('another pepper does not recognise the stored number', () => {
+    const t = setup()
+    const device = t.pairing.register()
+    t.pairing.claim(t.pairing.start(device.deviceId)!.code, '+33611111111')
+    let n = 0
+    const other = createPairing({ pepper: 'pepper-2', now: () => t.clock.now, newId: () => `x${++n}`, newToken: () => `y${n}`, newCode: () => `C${n}`, store: t.store })
+    expect(other.deviceFor('+33611111111')).toBeUndefined()
+  })
+
+  test('a device that registered but never paired is forgotten after a day; a paired one never is', () => {
+    const { pairing, clock } = setup()
+    const lost = pairing.register()
+    const kept = pairing.register()
+    pairing.claim(pairing.start(kept.deviceId)!.code, '+33611111111')
+    clock.now += UNPAIRED_DEVICE_TTL_MS + 1
+    pairing.register() // the next registration sweeps
+    expect(pairing.authenticate(lost.deviceId, lost.token)).toBe(false)
+    expect(pairing.authenticate(kept.deviceId, kept.token)).toBe(true)
   })
 })

@@ -15,7 +15,7 @@ async function start(overrides: { registrationsPerMinute?: number } = {}) {
   const clock = { now: 1_000_000 }
   let saved = ''
   let n = 0
-  const pairing = createPairing({ now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `KODEXYZ${'ABCDEFGH'[n]}`, store: { load: () => (saved === '' ? undefined : saved), save: (t) => { saved = t } } })
+  const pairing = createPairing({ pepper: 'p', now: () => clock.now, newId: () => `dev${++n}`, newToken: () => `tok${n}`, newCode: () => `KODEXYZ${'ABCDEFGH'[n]}`, store: { load: () => (saved === '' ? undefined : saved), save: (t) => { saved = t } } })
   const queue = createQueue<{ from: string; text: string; at: number }>({ now: () => clock.now, ttlMs: 600_000 })
   const meta = { sendText: vi.fn(async () => true), sendTemplate: vi.fn(async () => true) }
   const logs: string[] = []

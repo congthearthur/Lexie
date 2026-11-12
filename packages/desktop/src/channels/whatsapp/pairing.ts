@@ -8,6 +8,8 @@ export interface WhatsAppPairingDeps {
   readonly clearCredentials: () => void
   /** The number that speaks for the owner (kept in settings); undefined when unpaired. */
   readonly setOwner: (number: string | undefined) => void
+  /** Starts listening to the relay (and switches WhatsApp on) so the "paired" event is not missed while the code is outstanding. */
+  readonly ensureListening: () => void
 }
 
 export interface WhatsAppPairing {
@@ -22,6 +24,7 @@ export interface WhatsAppPairing {
 export function createWhatsAppPairing(deps: WhatsAppPairingDeps): WhatsAppPairing {
   return {
     async begin() {
+      deps.ensureListening()
       if (deps.loadCredentials() === undefined) {
         const created = await deps.relay.register()
         if (created === undefined) return undefined

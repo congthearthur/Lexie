@@ -3,6 +3,9 @@ import type { SortedItem } from '../mailSort/types'
 import type { OpenListStore } from './store'
 import { threadKey } from './thread'
 
+/** The flags are read at most this often: each read costs Mail a scan per thread. */
+export const REFRESH_EVERY_MS = 15 * 60_000
+
 export interface OpenListFeedDeps {
   readonly store: OpenListStore
   readonly client: Pick<MailClient, 'flags'>
@@ -25,6 +28,7 @@ function localMs(value: string, fallback: number): number {
 }
 
 export function createOpenListFeed(deps: OpenListFeedDeps): OpenListFeed {
+  let lastRefreshAt: number | undefined
   return {
     noteSorted(items) {
       for (const item of items.filter(waits)) {
@@ -41,8 +45,10 @@ export function createOpenListFeed(deps: OpenListFeedDeps): OpenListFeed {
       }
     },
     async refresh() {
+      if (lastRefreshAt !== undefined && deps.now() - lastRefreshAt < REFRESH_EVERY_MS) return
       const waiting = deps.store.waitingOn('me', deps.now()).slice(0, MAX_FLAG_IDS)
       if (waiting.length === 0) return
+      lastRefreshAt = deps.now()
       try {
         const result = await deps.client.flags(waiting.map((item) => item.messageId))
         if (!result.ok) return

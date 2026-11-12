@@ -886,7 +886,7 @@ func runMail(_ args: [String]) -> Never {
             guard let before = parseLocal(beforeText)?.date else { fail("invalid") }
             until = before
         }
-        let secondsAgo = max(0, Int(Date().timeIntervalSince(since)))
+        let secondsAgo = min(max(0, Int(Date().timeIntervalSince(since))), 400 * 86_400)
         let secondsUntil = max(0, Int(Date().timeIntervalSince(until)))
         // one more than the scan limit, so a window that held more than it can show is known to be cut
         let result = mailCall("inbox_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(secondsUntil)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
@@ -954,7 +954,8 @@ func runMail(_ args: [String]) -> Never {
     case "mail-sent":
         guard let text = flags["--since"], let since = parseLocal(text)?.date else { fail("invalid") }
         let limit = min(max(Int(flags["--limit"] ?? "") ?? 50, 1), mailInboxScanLimit)
-        let secondsAgo = max(0, Int(Date().timeIntervalSince(since)))
+        // clamped: an Int32 cannot hold a date decades back, and 90 days is further than anything asks for
+        let secondsAgo = min(max(0, Int(Date().timeIntervalSince(since))), 90 * 86_400)
         let result = mailCall("sent_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
         var sent: [[String: Any]] = []
         if result.numberOfItems > 0 {

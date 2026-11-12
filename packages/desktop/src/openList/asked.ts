@@ -83,6 +83,8 @@ export interface AskedWatcherDeps {
   readonly asks: AsksCheck
   readonly waitDays: () => number
   readonly now: () => number
+  /** False for a mail account the owner switched off: its sent mail is not read or sent to the model. */
+  readonly isAccountOn?: (accountId: string) => boolean
   /** The switch is on and Lexie is not paused or asleep. */
   readonly isActive: () => boolean
   readonly audit: (entry: AuditEntry) => void
@@ -112,6 +114,7 @@ export function createAskedWatcher(deps: AskedWatcherDeps): AskedWatcher {
     for (const mail of found.messages) {
       const sentAt = new Date(mail.date).getTime()
       if (!Number.isFinite(sentAt) || sentAt > cutoff || mail.fromAddress === '' || checked.has(mail.id)) continue
+      if (deps.isAccountOn?.(mail.accountId) === false) continue
       const key = threadKey(mail.subject, mail.fromAddress)
       const known = deps.store.all().find((item) => item.key === key)
       if (known !== undefined && (known.side === 'them' || known.since >= sentAt - MINUTE_MS)) {

@@ -1,6 +1,8 @@
-import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
+import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from 'node:crypto'
 
 export const CODE_TTL_MS = 10 * 60_000
+/** A device that registered and never paired is forgotten after this long. */
+export const UNPAIRED_DEVICE_TTL_MS = 24 * 3_600_000
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const CODE_LENGTH = 8
 
@@ -10,6 +12,8 @@ export interface PairingStore {
 }
 
 export interface PairingDeps {
+  /** A secret that keys the number hash, so a stolen pairing file cannot be reversed by trying every phone number. */
+  readonly pepper: string
   readonly now: () => number
   readonly newId?: () => string
   readonly newToken?: () => string
@@ -22,6 +26,7 @@ interface Device {
   readonly deviceId: string
   readonly tokenHash: string
   readonly numberHash?: string
+  readonly createdAt?: number
 }
 
 export interface Pairing {
@@ -53,7 +58,9 @@ function parse(text: string | undefined): Device[] {
 }
 
 export function createPairing(deps: PairingDeps): Pairing {
+  if (deps.pepper === '') throw new Error('A pairing pepper is required.')
   let devices = parse(deps.store.load())
+  const numberKey = (number: string): string => createHmac('sha256', deps.pepper).update(normalize(number)).digest('hex')
   /** Codes live in memory only (ten minutes): a restart simply means starting the pairing again. */
   const codes = new Map<string, { readonly deviceId: string; readonly expiresAt: number }>()
   const newId = deps.newId ?? ((): string => randomBytes(12).toString('hex'))
@@ -66,7 +73,9 @@ export function createPairing(deps: PairingDeps): Pairing {
     register() {
       const deviceId = newId()
       const token = newToken()
-      devices = [...devices, { deviceId, tokenHash: hash(token) }]
+      const cutoff = deps.now() - UNPAIRED_DEVICE_TTL_MS
+      for (const [code, entry] of codes) if (entry.expiresAt < deps.now()) codes.delete(code)
+      devices = [...devices.filter((device) => device.numberHash !== undefined || (device.createdAt ?? deps.now()) > cutoff), { deviceId, tokenHash: hash(token), createdAt: deps.now() }]
       save()
       return { deviceId, token }
     },
@@ -87,14 +96,14 @@ export function createPairing(deps: PairingDeps): Pairing {
       const entry = codes.get(code)
       codes.delete(code) // single use, right or wrong number
       if (entry === undefined || entry.expiresAt < deps.now() || find(entry.deviceId) === undefined) return undefined
-      const numberHash = hash(normalize(fromNumber))
+      const numberHash = numberKey(fromNumber)
       devices = devices.map((device) => (device.numberHash === numberHash ? { deviceId: device.deviceId, tokenHash: device.tokenHash } : device))
       devices = devices.map((device) => (device.deviceId === entry.deviceId ? { ...device, numberHash } : device))
       save()
       return entry.deviceId
     },
-    deviceFor: (number) => devices.find((device) => device.numberHash === hash(normalize(number)))?.deviceId,
-    isPairedNumber: (deviceId, number) => find(deviceId)?.numberHash === hash(normalize(number)),
+    deviceFor: (number) => devices.find((device) => device.numberHash === numberKey(number))?.deviceId,
+    isPairedNumber: (deviceId, number) => find(deviceId)?.numberHash === numberKey(number),
     unpair(deviceId) {
       devices = devices.filter((device) => device.deviceId !== deviceId)
       save()

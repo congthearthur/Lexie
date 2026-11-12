@@ -60,6 +60,19 @@ describe('channel router', () => {
     expect(down.notch.delivered).toHaveLength(1)
   })
 
+  test('auto falls back to the notch in the same call when WhatsApp is ready but cannot deliver', async () => {
+    const t = setup('auto')
+    t.whatsapp.state.delivers = false
+    expect(await t.router.send(message())).toBe(true)
+    expect(t.notch.delivered).toHaveLength(1)
+  })
+
+  test('auto does not repeat on the notch when WhatsApp delivered', async () => {
+    const t = setup('auto')
+    await t.router.send(message())
+    expect(t.notch.delivered).toHaveLength(0)
+  })
+
   test('paused or switched off delivers nothing and returns false', async () => {
     const t = setup('both', { active: false })
     expect(await t.router.send(message())).toBe(false)

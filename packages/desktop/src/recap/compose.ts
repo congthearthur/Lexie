@@ -44,14 +44,16 @@ export interface ComposeInput {
  * not listed. Nothing to list means no recap.
  */
 export function composeRecap(input: ComposeInput): Recap | undefined {
-  const inWindow = input.items.filter((item) => item.date >= input.sinceLocal)
+  // a mail that could not be sorted is always listed, whenever it came: it must never vanish
+  const inWindow = input.items.filter((item) => item.date >= input.sinceLocal || item.failed)
+  const earlier = input.items.filter((item) => item.date < input.sinceLocal && !item.failed && item.level !== 'spam' && item.kind !== 'noise').length
   const spamIds = inWindow.filter((item) => item.level === 'spam').map((item) => item.id)
   const noise = inWindow.filter((item) => item.level !== 'spam' && item.kind === 'noise' && !item.failed).length
   const listed = inWindow.filter((item) => item.level !== 'spam' && (item.kind !== 'noise' || item.failed))
   const waiting = [...input.waiting].sort((a, b) => a.since - b.since)
-  if (listed.length === 0 && waiting.length === 0) return undefined
+  if (listed.length === 0 && waiting.length === 0 && earlier === 0) return undefined
 
-  const head = [listed.length > 0 ? `${listed.length} new` : undefined, waiting.length > 0 ? `${waiting.length} still waiting on you` : undefined].filter(Boolean).join(', ')
+  const head = [listed.length > 0 ? `${listed.length} new` : undefined, earlier > 0 ? `${earlier} earlier` : undefined, waiting.length > 0 ? `${waiting.length} still waiting on you` : undefined].filter(Boolean).join(', ')
   const fullLines: string[] = [`${input.label} recap: ${head}.`]
   if (listed.length > 0) {
     fullLines.push('New', ...listed.slice(0, RECAP_LINES).map(newLine))
@@ -61,6 +63,7 @@ export function composeRecap(input: ComposeInput): Recap | undefined {
     fullLines.push('Still waiting on you', ...waiting.slice(0, RECAP_LINES).map((item) => `• ${item.who}: ${cut(item.subject.trim())} · ${dayWord(daysWaiting(item, input.now))}`))
     if (waiting.length > RECAP_LINES) fullLines.push(`and ${waiting.length - RECAP_LINES} more`)
   }
+  if (earlier > 0) fullLines.push(`${earlier} earlier, before ${input.sinceLocal.slice(11, 16)}`)
   const counted = [noise > 0 ? `${noise} noise` : undefined, spamIds.length > 0 ? `${spamIds.length} spam` : undefined].filter(Boolean)
   if (counted.length > 0) fullLines.push(counted.join(', '))
 
@@ -72,6 +75,7 @@ export function composeRecap(input: ComposeInput): Recap | undefined {
   const safeParts: string[] = []
   if (listed.length > 0) safeParts.push(`${listed.length} new${kinds.length > 0 ? ` (${kinds.join(', ')})` : ''}.`)
   if (failed > 0) safeParts.push(`${failed} couldn't be sorted.`)
+  if (earlier > 0) safeParts.push(`${earlier} earlier.`)
   if (waiting.length > 0) safeParts.push(`${waiting.length} still waiting on you, the oldest for ${dayWord(daysWaiting(waiting[0]!, input.now))}.`)
   if (counted.length > 0) safeParts.push(`${counted.join(', ')}.`)
 

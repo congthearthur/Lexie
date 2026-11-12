@@ -96,6 +96,7 @@ describe('the legal mail assistant, put together', () => {
 
     // the owner answers in Mail; the next look sees the answered flag
     t.states['acc1|1'] = 'replied'
+    t.clock.now += 16 * 60_000 // the flags are read at most every 15 minutes
     await t.watcher.readNow()
     expect(t.legal.store.waitingOn('me', t.clock.now)).toEqual([])
   })

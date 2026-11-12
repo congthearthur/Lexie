@@ -17,12 +17,7 @@ export interface ChannelRouter {
 
 export function createChannelRouter(deps: ChannelRouterDeps): ChannelRouter {
   const byId = (id: ChannelId): Channel | undefined => deps.channels.find((channel) => channel.id === id)
-  const wanted = (kind: Outbound['kind']): readonly ChannelId[] => {
-    const where = deps.where(kind)
-    if (where === 'both') return ['notch', 'whatsapp']
-    if (where === 'auto') return byId('whatsapp')?.isReady() === true ? ['whatsapp'] : ['notch']
-    return [where]
-  }
+  const wanted = (where: Exclude<Where, 'auto'>): readonly ChannelId[] => (where === 'both' ? ['notch', 'whatsapp'] : [where])
   async function deliverTo(channel: Channel, message: Outbound): Promise<boolean> {
     if (!channel.isReady()) return false
     const content = channel.id === 'whatsapp' ? deps.whatsappContent() : 'full'
@@ -36,7 +31,15 @@ export function createChannelRouter(deps: ChannelRouterDeps): ChannelRouter {
   return {
     async send(message) {
       if (!deps.isActive()) return false
-      const channels = wanted(message.kind).map(byId).filter((channel): channel is Channel => channel !== undefined)
+      const where = deps.where(message.kind)
+      if (where === 'auto') {
+        // WhatsApp when it is ready and takes it; otherwise the notch, so a recap is never lost to a failing door
+        const whatsapp = byId('whatsapp')
+        if (whatsapp !== undefined && (await deliverTo(whatsapp, message))) return true
+        const notch = byId('notch')
+        return notch === undefined ? false : deliverTo(notch, message)
+      }
+      const channels = wanted(where).map(byId).filter((channel): channel is Channel => channel !== undefined)
       const results = await Promise.all(channels.map((channel) => deliverTo(channel, message)))
       return results.some(Boolean)
     },

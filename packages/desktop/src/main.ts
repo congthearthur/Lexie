@@ -459,6 +459,10 @@ app.whenReady().then(async () => {
     loadCredentials: readRelayCredentials,
     saveCredentials: (credentials) => void requireServices().writeSecret('whatsapp-device', JSON.stringify(credentials)),
     clearCredentials: () => requireServices().removeSecret('whatsapp-device'),
+    ensureListening: () => {
+      requireServices().updateSettings({ whatsappEnabled: true })
+      applyWhatsappSetting()
+    },
     setOwner: (number) => {
       requireServices().updateSettings(number === undefined ? { whatsappOwner: '', whatsappEnabled: false } : { whatsappOwner: number, whatsappEnabled: true })
       applyWhatsappSetting()

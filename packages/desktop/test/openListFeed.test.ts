@@ -69,6 +69,23 @@ describe('open list feed: replies to what the owner asked', () => {
   })
 })
 
+describe('open list feed: refresh is not run on every check', () => {
+  test('a second refresh within the interval asks nothing; after it, it asks again', async () => {
+    let now = NOW
+    let file: string | undefined
+    const store = createOpenListStore({ load: () => file, save: (t) => { file = t }, now: () => now })
+    const flags = vi.fn(async (ids: readonly string[]) => ({ ok: true, states: Object.fromEntries(ids.map((id) => [id, 'open'])) }) as const)
+    const feed = createOpenListFeed({ store, client: { flags: flags as unknown as MailClient['flags'] }, now: () => now })
+    feed.noteSorted([sorted(1)])
+    await feed.refresh()
+    await feed.refresh()
+    expect(flags).toHaveBeenCalledTimes(1)
+    now += 16 * 60_000
+    await feed.refresh()
+    expect(flags).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('open list feed: refresh', () => {
   test('marks threads done that were replied to or are gone from the inbox, and keeps the open ones', async () => {
     const { store, feed, flags } = setup({ 'acc1|1': 'replied', 'acc1|2': 'gone', 'acc1|3': 'open' })

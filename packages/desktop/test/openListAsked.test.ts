@@ -17,14 +17,14 @@ const sentMail = (n: number, daysAgo: number, extra: Partial<MailHeader> = {}): 
   }
 }
 
-function setup(opts: { sent?: MailHeader[]; asks?: (subject: string, lead: string) => Promise<{ asks: boolean; costUsd: number } | undefined>; active?: boolean; sentFails?: boolean } = {}) {
+function setup(opts: { off?: string[]; sent?: MailHeader[]; asks?: (subject: string, lead: string) => Promise<{ asks: boolean; costUsd: number } | undefined>; active?: boolean; sentFails?: boolean } = {}) {
   let file: string | undefined
   const store = createOpenListStore({ load: () => file, save: (t) => { file = t }, now: () => NOW })
   const audit: AuditEntry[] = []
   const asks = vi.fn(opts.asks ?? (async () => ({ asks: true, costUsd: 0.001 })))
   const sent = vi.fn(async () => (opts.sentFails ? ({ ok: false, reason: 'failed' } as const) : ({ ok: true, messages: opts.sent ?? [], truncated: false } as const)))
   const client = { sent: sent as unknown as MailClient['sent'] }
-  const watcher = createAskedWatcher({ client, store, asks, waitDays: () => 3, now: () => NOW, isActive: () => opts.active ?? true, audit: (e) => audit.push(e), newId: () => 'a1' })
+  const watcher = createAskedWatcher({ client, store, asks, waitDays: () => 3, now: () => NOW, isActive: () => opts.active ?? true, isAccountOn: (id) => !(opts.off ?? []).includes(id), audit: (e) => audit.push(e), newId: () => 'a1' })
   return { watcher, store, asks, sent, audit }
 }
 
@@ -72,6 +72,13 @@ describe('waiting on others', () => {
   test('a throwing model and an unreadable Sent folder never throw out of check', async () => {
     await expect(setup({ sent: [sentMail(1, 5)], asks: async () => { throw new Error('boom') } }).watcher.check()).resolves.toBeUndefined()
     await expect(setup({ sentFails: true }).watcher.check()).resolves.toBeUndefined()
+  })
+
+  test('mail sent from an account the owner switched off is never read by the model', async () => {
+    const t = setup({ sent: [sentMail(1, 5, { accountId: 'acc2' })], off: ['acc2'] })
+    await t.watcher.check()
+    expect(t.asks).not.toHaveBeenCalled()
+    expect(t.store.waitingOn('them', NOW)).toEqual([])
   })
 
   test('paused or switched off reads nothing', async () => {
