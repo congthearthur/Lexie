@@ -56,6 +56,8 @@ export interface MailWatcher {
   caughtUp(): boolean
   /** Hands over what the next summary covers (newest first) and forgets it. */
   takeSummary(): readonly SortedItem[]
+  /** Forgets exactly these items: they have been summarised. */
+  forgetSummary(ids: readonly string[]): void
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -253,6 +255,9 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     readNow,
     caughtUp: () => lastCheck !== undefined && deps.now() - lastCheck <= 2 * MAIL_CHECK_MS,
     pendingSummary,
+    forgetSummary(ids) {
+      for (const id of ids) items.delete(id)
+    },
     takeSummary() {
       const taken = pendingSummary()
       for (const entry of taken) items.delete(entry.id)
