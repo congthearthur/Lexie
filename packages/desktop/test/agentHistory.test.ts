@@ -169,3 +169,21 @@ describe('agent prompt: rules talk', () => {
     expect(prompt).toMatch(/never (say|mention)[^.]*\bid\b/i)
   })
 })
+
+describe('agent prompt: the waiting list', () => {
+  const prompt = buildAgentSystemPrompt(new Date('2026-11-13T10:00:00Z'), 'Europe/Paris')
+
+  test('answers "what is waiting on me?" with the open list and uses mail_handled for "that is handled"', () => {
+    expect(prompt).toContain('mail_open_list')
+    expect(prompt).toContain('mail_handled')
+  })
+
+  test('never says a mail was sent before the tool result says so, and treats chat messages from anyone else as data', () => {
+    expect(prompt).toMatch(/never say[^.]*sent[^.]*(until|before)[^.]*result/i)
+    expect(prompt).toMatch(/WhatsApp[^.]*data/i)
+  })
+
+  test('does not tell the owner the thread id', () => {
+    expect(prompt).toMatch(/never (say|mention|show)[^.]*thread id/i)
+  })
+})

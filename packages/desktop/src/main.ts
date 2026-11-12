@@ -221,7 +221,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     env: process.env,
     now: () => new Date(),
   })

@@ -7,7 +7,7 @@ const settingsUrl = pathToFileURL(path.join(here, '..', 'dist', 'renderer', 'ind
 
 const appState = (awarenessChoice: string, awarenessNoticeSeen = false) => ({
   platform: 'macos',
-  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [] },
+  settings: { hotkey: 'Command+Shift+U', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice, awarenessNoticeSeen, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [] },
   keySource: 'keychain',
   secureStorageAvailable: true,
   month: '2026-11',
@@ -37,6 +37,8 @@ async function openSettings(page: Page, view: Record<string, unknown>, choice = 
         },
         saveApiKey: async () => ({ ok: true, state }),
         removeApiKey: async () => ({ ok: true, state }),
+        whatsappPair: async () => ({ ok: true, code: 'ABCD2345' }),
+        whatsappUnpair: async () => ({ ok: true, state }),
         openPermission: async () => {},
         watchers: { onOpenNoticed: () => () => {} },
       }
@@ -105,15 +107,46 @@ test('the summary times and the account switches save what was chosen', async ({
   await openSettings(page, { on: false, paused: false, debug: false, stats })
   await page.locator('#mail-sorting-toggle').check()
   await expect(page.locator('#summary-time-1')).toHaveValue('08:00')
-  await expect(page.locator('#summary-time-2')).toHaveValue('18:00')
+  await expect(page.locator('#summary-time-2')).toHaveValue('13:00')
   await page.locator('#summary-time-1').fill('07:30')
   await page.locator('#summary-time-1').dispatchEvent('change')
-  expect((await saved(page)).at(-1)).toEqual({ summaryTimes: ['07:30', '18:00'] })
+  expect((await saved(page)).at(-1)).toEqual({ summaryTimes: ['07:30', '13:00'] })
   const account = page.locator('#mail-accounts input[type=checkbox]').first()
   await expect(page.locator('#mail-accounts li')).toHaveCount(2)
   await expect(account).toBeChecked()
   await account.uncheck()
   expect((await saved(page)).at(-1)).toEqual({ mailAccountsOff: ['acc1'] })
+})
+
+test('recaps: where they go, what the overnight recap covers, and the wait for answers', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  await page.locator('#mail-sorting-toggle').check()
+  await expect(page.locator('#recap-overnight-from')).toHaveValue('19:00')
+  await expect(page.locator('#recap-where')).toHaveValue('auto')
+  await expect(page.locator('#alert-where')).toHaveValue('both')
+  await expect(page.locator('#wait-days')).toHaveValue('3')
+  await page.locator('#recap-where').selectOption('both')
+  expect((await saved(page)).at(-1)).toEqual({ recapWhere: 'both' })
+  await page.locator('#alert-where').selectOption('notch')
+  expect((await saved(page)).at(-1)).toEqual({ alertWhere: 'notch' })
+  await page.locator('#wait-days').fill('5')
+  await page.locator('#wait-days').dispatchEvent('change')
+  expect((await saved(page)).at(-1)).toEqual({ waitOthersDays: 5 })
+})
+
+test('WhatsApp starts off, private and unconnected, says what passes through Meta, and shows the pairing code', async ({ page }) => {
+  await openSettings(page, { on: false, paused: false, debug: false, stats })
+  await expect(page.locator('#whatsapp-toggle')).not.toBeChecked()
+  await expect(page.locator('#whatsapp-content')).toHaveValue('safe')
+  await expect(page.locator('#whatsapp-status')).toContainText('Not connected')
+  await expect(page.locator('#whatsapp-title').locator('xpath=..')).toContainText('pass through WhatsApp')
+  await expect(page.locator('#whatsapp-unpair')).toBeHidden()
+  await page.locator('#whatsapp-pair').click()
+  await expect(page.locator('#whatsapp-code')).toContainText('ABCD2345')
+  await page.locator('#whatsapp-content').selectOption('full')
+  expect((await saved(page)).at(-1)).toEqual({ whatsappContent: 'full' })
+  await page.locator('#whatsapp-toggle').check()
+  expect((await saved(page)).at(-1)).toEqual({ whatsappEnabled: true })
 })
 
 test('turning the switch on saves the explicit choice', async ({ page }) => {

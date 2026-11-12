@@ -7,6 +7,8 @@ const bridge: AppBridge = {
   saveSettings: (patch) => ipcRenderer.invoke(CHANNELS.settingsSave, patch),
   saveApiKey: (key) => ipcRenderer.invoke(CHANNELS.keySave, key),
   removeApiKey: () => ipcRenderer.invoke(CHANNELS.keyRemove),
+  whatsappPair: () => ipcRenderer.invoke(CHANNELS.whatsappPair),
+  whatsappUnpair: () => ipcRenderer.invoke(CHANNELS.whatsappUnpair),
   openPermission: (kind) => ipcRenderer.invoke(CHANNELS.permissionOpen, kind),
   getAwareness: () => ipcRenderer.invoke(CHANNELS.awarenessState),
   watchers: {

@@ -17,7 +17,7 @@ const defaults: Settings = {
   awarenessNoticeSeen: false,
   calendarSuggestions: false,
   mailSorting: false,
-  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00',
+  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3,
   mailAccountsOff: [],
   automationDailyTaps: 5,
   automationQuietHours: null,
@@ -65,7 +65,7 @@ describe('parseSettings', () => {
       awarenessNoticeSeen: false,
       calendarSuggestions: false,
       mailSorting: false,
-      summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00',
+      summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3,
       mailAccountsOff: [],
       automationDailyTaps: 5,
       automationQuietHours: null,
@@ -340,5 +340,28 @@ describe('recap overnight start', () => {
     expect(applySettingsPatch(defaults, { recapOvernightFrom: '25:99' }).ok).toBe(false)
     const ok = applySettingsPatch(defaults, { recapOvernightFrom: '20:00' })
     expect(ok.ok && ok.value.recapOvernightFrom).toBe('20:00')
+  })
+})
+
+describe('channel settings', () => {
+  test('defaults: recaps pick the best door, alerts go to both, WhatsApp is off, safe, unpaired, three days', () => {
+    expect(parseSettings({}, defaults)).toMatchObject({ recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3 })
+  })
+
+  test('a patch is checked: content, where, the owner number and the wait', () => {
+    expect(applySettingsPatch(defaults, { whatsappContent: 'all' as never }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { recapWhere: 'everywhere' as never }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { alertWhere: 'auto' as never }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { whatsappOwner: '0611111111' }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { whatsappOwner: '+12' }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { waitOthersDays: 0 }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { waitOthersDays: 31 }).ok).toBe(false)
+    expect(applySettingsPatch(defaults, { whatsappEnabled: 'yes' as never }).ok).toBe(false)
+    const ok = applySettingsPatch(defaults, { whatsappContent: 'full', recapWhere: 'both', alertWhere: 'whatsapp', whatsappOwner: '+33611111111', waitOthersDays: 5, whatsappEnabled: true })
+    expect(ok.ok && ok.value).toMatchObject({ whatsappContent: 'full', recapWhere: 'both', alertWhere: 'whatsapp', whatsappOwner: '+33611111111', waitOthersDays: 5, whatsappEnabled: true })
+  })
+
+  test('bad stored values fall back to the defaults', () => {
+    expect(parseSettings({ whatsappContent: 'all', whatsappOwner: 'x', waitOthersDays: 99, recapWhere: 7 }, defaults)).toMatchObject({ whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, recapWhere: 'auto' })
   })
 })

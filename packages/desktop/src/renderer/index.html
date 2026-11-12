@@ -88,17 +88,64 @@
           <input id="mail-sorting-toggle" type="checkbox" role="switch" />
           <span>Let Lexie read my inbox, sort it, and tell me what matters</span>
         </label>
-        <p id="mail-sorting-hint" class="panel-hint">Lexie reads new email in the Mail app every few minutes and sorts each one as Priority, Important, Not urgent or Spam. The sender, the subject and the first lines of each email are sent to the model to do that, and every call counts toward your monthly cap. A Priority email taps you in the notch; the rest comes in two short summaries a day. He only reads and suggests: a reply is sent, or an email moved to Junk, only after you approve a card. It needs permission to control Mail (see Permissions above), and Mail has to be open.</p>
+        <p id="mail-sorting-hint" class="panel-hint">Lexie reads new email in the Mail app every few minutes and sorts each one as Priority, Important, Not urgent or Spam. The sender, the subject and the first lines of each email are sent to the model to do that, and every call counts toward your monthly cap. A Priority email taps you in the notch; the rest comes in two short recaps a day (overnight and midday), with the list of what still waits on you. He only reads and suggests: a reply is sent, or an email moved to Junk, only after you approve a card. It needs permission to control Mail (see Permissions above), and Mail has to be open.</p>
         <div id="mail-options" hidden>
           <div class="field-row">
-            <label for="summary-time-1">First summary</label>
+            <label for="summary-time-1">Overnight recap at</label>
             <input id="summary-time-1" type="time" />
-            <label for="summary-time-2">Second summary</label>
+            <label for="summary-time-2">Midday recap at</label>
             <input id="summary-time-2" type="time" />
+          </div>
+          <div class="field-row">
+            <label for="recap-overnight-from">Overnight recap covers mail since</label>
+            <input id="recap-overnight-from" type="time" />
+          </div>
+          <div class="field-row">
+            <label for="recap-where">Recaps go to</label>
+            <select id="recap-where">
+              <option value="auto">WhatsApp if connected, otherwise the notch</option>
+              <option value="notch">The notch</option>
+              <option value="whatsapp">WhatsApp</option>
+              <option value="both">Both</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="alert-where">Alerts go to</label>
+            <select id="alert-where">
+              <option value="both">Both</option>
+              <option value="notch">The notch</option>
+              <option value="whatsapp">WhatsApp</option>
+            </select>
+          </div>
+          <div class="field-row">
+            <label for="wait-days">Tell me I am waiting on someone after (days)</label>
+            <input id="wait-days" type="number" min="1" max="30" step="1" />
           </div>
           <h4 class="sub-heading">Accounts</h4>
           <ul id="mail-accounts" class="mail-accounts"></ul>
         </div>
+      </section>
+
+      <section class="panel" aria-labelledby="whatsapp-title">
+        <h3 id="whatsapp-title">WhatsApp</h3>
+        <label class="switch-row" for="whatsapp-toggle">
+          <input id="whatsapp-toggle" type="checkbox" role="switch" />
+          <span>Let Lexie write to me on WhatsApp and take my answers there</span>
+        </label>
+        <p id="whatsapp-status" class="panel-hint"></p>
+        <p id="whatsapp-code" class="panel-hint" role="status" hidden></p>
+        <div class="field-row">
+          <button type="button" id="whatsapp-pair" class="button">Connect WhatsApp</button>
+          <button type="button" id="whatsapp-unpair" class="button" hidden>Disconnect</button>
+        </div>
+        <div class="field-row">
+          <label for="whatsapp-content">What WhatsApp may carry</label>
+          <select id="whatsapp-content">
+            <option value="safe">Counts and kinds only (private)</option>
+            <option value="full">Names and subjects too</option>
+          </select>
+        </div>
+        <p class="panel-hint">With "counts and kinds only", a WhatsApp message says things like "3 new: 1 court, 2 clients" and never holds a name, a subject or the text of an email. "Names and subjects too" is more useful, but those messages pass through WhatsApp's servers (Meta), so think about your professional-secrecy duties first. Drafts of replies are shown in WhatsApp only with names and subjects on; otherwise you review them on your Mac. Only messages from your own connected number are ever treated as your instructions.</p>
       </section>
 
       <section class="panel" aria-labelledby="exclusions-title">

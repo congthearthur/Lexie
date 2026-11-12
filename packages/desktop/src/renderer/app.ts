@@ -45,6 +45,16 @@ const mailOptions = byId<HTMLDivElement>('mail-options')
 const summaryTime1 = byId<HTMLInputElement>('summary-time-1')
 const summaryTime2 = byId<HTMLInputElement>('summary-time-2')
 const mailAccountsList = byId<HTMLUListElement>('mail-accounts')
+const recapFrom = byId<HTMLInputElement>('recap-overnight-from')
+const recapWhere = byId<HTMLSelectElement>('recap-where')
+const alertWhere = byId<HTMLSelectElement>('alert-where')
+const waitDays = byId<HTMLInputElement>('wait-days')
+const whatsappToggle = byId<HTMLInputElement>('whatsapp-toggle')
+const whatsappStatus = byId<HTMLParagraphElement>('whatsapp-status')
+const whatsappCode = byId<HTMLParagraphElement>('whatsapp-code')
+const whatsappPairButton = byId<HTMLButtonElement>('whatsapp-pair')
+const whatsappUnpairButton = byId<HTMLButtonElement>('whatsapp-unpair')
+const whatsappContent = byId<HTMLSelectElement>('whatsapp-content')
 const awarenessStatus = byId<HTMLParagraphElement>('awareness-status')
 const awarenessDebug = byId<HTMLDivElement>('awareness-debug')
 const awarenessDebugStats = byId<HTMLParagraphElement>('awareness-debug-stats')
@@ -99,12 +109,27 @@ function renderPermissions(state: AppState): void {
   )
 }
 
+function renderWhatsapp(state: AppState): void {
+  const paired = state.settings.whatsappOwner !== ''
+  whatsappToggle.checked = state.settings.whatsappEnabled
+  whatsappContent.value = state.settings.whatsappContent
+  whatsappStatus.textContent = paired ? `Connected to ${state.settings.whatsappOwner}.` : 'Not connected. Press Connect WhatsApp, then send the code you are shown from your own WhatsApp to Lexie\'s number.'
+  whatsappPairButton.hidden = paired
+  whatsappUnpairButton.hidden = !paired
+  if (paired) whatsappCode.hidden = true
+}
+
 function renderMail(state: AppState): void {
   mailToggle.checked = state.settings.mailSorting
   mailOptions.hidden = !state.settings.mailSorting
-  const [first = '08:00', second = '18:00'] = state.settings.summaryTimes
+  const [first = '08:00', second = '13:00'] = state.settings.summaryTimes
   summaryTime1.value = first
   summaryTime2.value = second
+  recapFrom.value = state.settings.recapOvernightFrom
+  recapWhere.value = state.settings.recapWhere
+  alertWhere.value = state.settings.alertWhere
+  waitDays.value = String(state.settings.waitOthersDays)
+  renderWhatsapp(state)
   mailAccountsList.replaceChildren(
     ...state.mailAccounts.map((account) => {
       const item = document.createElement('li')
@@ -247,10 +272,41 @@ mailToggle.addEventListener('change', () => {
   ).then(() => bridge.getState().then(render))
 })
 
+recapFrom.addEventListener('change', () => {
+  if (recapFrom.value === '') return
+  void perform(() => bridge.saveSettings({ recapOvernightFrom: recapFrom.value }), 'The overnight recap will cover mail since that time.').then(() => bridge.getState().then(render))
+})
+recapWhere.addEventListener('change', () => {
+  void perform(() => bridge.saveSettings({ recapWhere: recapWhere.value as AppState['settings']['recapWhere'] }), 'Recaps will go there.').then(() => bridge.getState().then(render))
+})
+alertWhere.addEventListener('change', () => {
+  void perform(() => bridge.saveSettings({ alertWhere: alertWhere.value as AppState['settings']['alertWhere'] }), 'Alerts will go there.').then(() => bridge.getState().then(render))
+})
+waitDays.addEventListener('change', () => {
+  void perform(() => bridge.saveSettings({ waitOthersDays: Number(waitDays.value) }), 'Updated.').then(() => bridge.getState().then(render))
+})
+whatsappToggle.addEventListener('change', () => {
+  const on = whatsappToggle.checked
+  void perform(() => bridge.saveSettings({ whatsappEnabled: on }), on ? 'Lexie may use WhatsApp.' : 'Lexie has stopped using WhatsApp.').then(() => bridge.getState().then(render))
+})
+whatsappContent.addEventListener('change', () => {
+  const full = whatsappContent.value === 'full'
+  void perform(() => bridge.saveSettings({ whatsappContent: full ? 'full' : 'safe' }), full ? 'WhatsApp may now carry names and subjects.' : 'WhatsApp carries counts and kinds only.').then(() => bridge.getState().then(render))
+})
+whatsappPairButton.addEventListener('click', () => {
+  void bridge.whatsappPair().then((result) => {
+    whatsappCode.hidden = false
+    whatsappCode.textContent = result.ok ? `Send this code from your WhatsApp to Lexie's number within ten minutes: ${result.code}` : result.reason
+  })
+})
+whatsappUnpairButton.addEventListener('click', () => {
+  void perform(() => bridge.whatsappUnpair(), 'WhatsApp is disconnected.').then(() => bridge.getState().then(render))
+})
+
 for (const input of [summaryTime1, summaryTime2]) {
   input.addEventListener('change', () => {
     if (input.value === '') return
-    void perform(() => bridge.saveSettings({ summaryTimes: [summaryTime1.value, summaryTime2.value] }), 'Summary times updated.').then(() => bridge.getState().then(render))
+    void perform(() => bridge.saveSettings({ summaryTimes: [summaryTime1.value, summaryTime2.value] }), 'Recap times updated.').then(() => bridge.getState().then(render))
   })
 }
 

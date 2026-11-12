@@ -16,7 +16,7 @@ const files: Connector = { id: 'files', name: 'Files', tools: [list, move], trig
 
 const BASE: Settings = {
   hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: true, mailSorting: false,
-  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [],
+  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [],
 }
 
 function setup(opts: { dirs?: string[]; verdict?: 'done' | 'failed' | 'denied'; ruleFile?: string } = {}) {

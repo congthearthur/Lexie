@@ -2,7 +2,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { saveAndApply } from '../src/store/safeSave'
 import type { Settings } from '../src/store/settings'
 
-const current: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] }
+const current: Settings = { hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] }
 
 describe('saveAndApply', () => {
   test('a saved change is applied as saved, and reported as saved', () => {

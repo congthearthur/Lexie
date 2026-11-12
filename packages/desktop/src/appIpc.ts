@@ -34,6 +34,11 @@ export interface AppIpcDeps {
   readonly readMailStatus: () => Promise<PermissionStatus>
   /** The accounts in the Mail app; empty when Mail access is not granted. */
   readonly readMailAccounts: () => Promise<AppState['mailAccounts']>
+  /** Connecting and disconnecting WhatsApp. Absent until the channel is wired. */
+  readonly whatsapp?: {
+    readonly pair: () => Promise<{ readonly code: string } | undefined>
+    readonly unpair: () => Promise<void>
+  }
 }
 
 async function readPermissions(
@@ -60,7 +65,7 @@ const isPermissionKind = (value: unknown): value is PermissionKind =>
 
 function pickSettingsPatch(payload: unknown): Partial<Settings> {
   if (typeof payload !== 'object' || payload === null) return {}
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = payload as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, calendarSuggestions, mailSorting, summaryTimes, recapOvernightFrom, recapWhere, alertWhere, whatsappEnabled, whatsappContent, waitOthersDays, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = payload as Record<string, unknown>
   return {
     ...(typeof hotkey === 'string' ? { hotkey } : {}),
     ...(typeof monthlyCapUsd === 'number' ? { monthlyCapUsd } : {}),
@@ -73,6 +78,13 @@ function pickSettingsPatch(payload: unknown): Partial<Settings> {
     ...(typeof calendarSuggestions === 'boolean' ? { calendarSuggestions } : {}),
     ...(typeof mailSorting === 'boolean' ? { mailSorting } : {}),
     ...(Array.isArray(summaryTimes) && summaryTimes.every((time) => typeof time === 'string') ? { summaryTimes: summaryTimes as string[] } : {}),
+    ...(typeof recapOvernightFrom === 'string' ? { recapOvernightFrom } : {}),
+    ...(typeof recapWhere === 'string' ? { recapWhere: recapWhere as Settings['recapWhere'] } : {}),
+    ...(typeof alertWhere === 'string' ? { alertWhere: alertWhere as Settings['alertWhere'] } : {}),
+    ...(typeof whatsappEnabled === 'boolean' ? { whatsappEnabled } : {}),
+    ...(typeof whatsappContent === 'string' ? { whatsappContent: whatsappContent as Settings['whatsappContent'] } : {}),
+    // whatsappOwner is only ever set by the pairing in the main process, never by the window
+    ...(typeof waitOthersDays === 'number' ? { waitOthersDays } : {}),
     ...(Array.isArray(mailAccountsOff) && mailAccountsOff.every((id) => typeof id === 'string') ? { mailAccountsOff: mailAccountsOff as string[] } : {}),
     ...(automationDailyTaps !== undefined ? { automationDailyTaps: automationDailyTaps as number } : {}),
     ...(automationQuietHours !== undefined ? { automationQuietHours: automationQuietHours as Settings['automationQuietHours'] } : {}),
@@ -117,6 +129,23 @@ export function registerAppIpc(deps: AppIpcDeps): void {
       const saved = services.updateSettings(patch)
       if (!saved.ok) return saved
       deps.onSettingsChanged(saved.value)
+      return { ok: true, state: await state() }
+    }),
+  )
+
+  ipcMain.handle(
+    CHANNELS.whatsappPair,
+    guarded(async () => {
+      if (deps.whatsapp === undefined) return { ok: false as const, reason: 'WhatsApp is not set up on this Mac yet.' }
+      const started = await deps.whatsapp.pair()
+      return started === undefined ? { ok: false as const, reason: 'I could not reach the WhatsApp service. Try again in a moment.' } : { ok: true as const, code: started.code }
+    }),
+  )
+
+  ipcMain.handle(
+    CHANNELS.whatsappUnpair,
+    guarded(async (): Promise<ActionResult> => {
+      await deps.whatsapp?.unpair()
       return { ok: true, state: await state() }
     }),
   )
