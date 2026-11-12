@@ -26,7 +26,6 @@ const PULSE_MIN_GAP_MS = 10_000
 const PULSE_MAX_GAP_MS = 20_000
 const EDGE_GAP = 8
 /** The rings' orbit at pill size, so they stay inside the 32 pt pill as they spin. */
-const RING_SCALE = 0.72
 
 interface TestHooks {
   random?: () => number
@@ -47,14 +46,10 @@ function element<T extends Element>(selector: string): T {
 
 const shape = element<HTMLElement>('#shape')
 const ember = element<HTMLElement>('#ember')
-const faceSvg = element<SVGSVGElement>('#face')
+const faceSvg = element<HTMLElement>('#face')
 const count = element<HTMLElement>('#count')
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-const face = createFace(faceSvg, {
-  reducedMotion: reducedMotion.matches,
-  random,
-  ringScale: RING_SCALE,
-})
+const face = createFace(faceSvg, { reducedMotion: reducedMotion.matches })
 
 let mode: NotchView['mode'] = 'hidden'
 let driven: Expression | 'auto' | undefined
@@ -132,6 +127,7 @@ function place(view: NotchView): void {
   }
   ember.style.left = `${emberCentre - insetL - EMBER_SIZE / 2}px`
   ember.style.top = `${(height - EMBER_SIZE) / 2}px`
+  face.setSize(faceHeight)
   faceSvg.style.width = `${faceWidth}px`
   faceSvg.style.height = `${faceHeight}px`
   faceSvg.style.left = `${faceCentre - insetL - faceWidth / 2}px`

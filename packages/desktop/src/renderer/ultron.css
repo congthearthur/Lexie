@@ -446,7 +446,9 @@ body.notch #panel.leaving {
 .shape.mode-paused .notch-face,
 .shape.surface-peek .notch-face,
 .shape.surface-open .notch-face {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .notch-count {
