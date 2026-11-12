@@ -18,6 +18,8 @@ export interface Settings {
   readonly mailSorting: boolean
   /** When the mail summaries come, local `HH:mm`, in order. */
   readonly summaryTimes: readonly string[]
+  /** The overnight recap covers everything received since this local time (`HH:mm`) the evening before. */
+  readonly recapOvernightFrom: string
   /** Mail accounts (by id) that are switched off for sorting. */
   readonly mailAccountsOff: readonly string[]
   /** How many times a day automations may tap the owner on the shoulder (the rest wait in the Noticed list). */
@@ -33,7 +35,8 @@ export interface QuietHoursSetting {
   readonly end: string
 }
 
-export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '18:00']
+export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '13:00']
+export const DEFAULT_RECAP_OVERNIGHT_FROM = '19:00'
 export const MAX_SUMMARY_TIMES = 4
 export const MAX_MAIL_ACCOUNTS_OFF = 50
 export const MIN_DAILY_TAPS = 1
@@ -143,6 +146,11 @@ function checkSummaryTimes(raw: unknown): Result<readonly string[]> {
   return { ok: true, value: [...raw].sort() }
 }
 
+function checkRecapOvernightFrom(raw: unknown): Result<string> {
+  if (typeof raw !== 'string' || !TIME_PATTERN.test(raw)) return { ok: false, reason: 'Give a time like 19:00.' }
+  return { ok: true, value: raw }
+}
+
 function checkAccountsOff(raw: unknown): Result<readonly string[]> {
   if (!isStringList(raw) || raw.length > MAX_MAIL_ACCOUNTS_OFF || raw.some((id) => id === '' || id.length > MAX_EXCLUSION_LENGTH * 2)) {
     return { ok: false, reason: 'The list of switched-off mail accounts is not valid.' }
@@ -198,7 +206,7 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, recapOvernightFrom, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = raw as Record<string, unknown>
   const taps = checkDailyTaps(automationDailyTaps)
   const quiet = checkQuietHours(automationQuietHours ?? null)
   const folders = checkFileFolders(fileFolders ?? [])
@@ -213,6 +221,7 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     calendarSuggestions: typeof calendarSuggestions === 'boolean' ? calendarSuggestions : defaults.calendarSuggestions,
     mailSorting: typeof mailSorting === 'boolean' ? mailSorting : defaults.mailSorting,
     summaryTimes: checkSummaryTimes(summaryTimes).ok ? [...(summaryTimes as string[])].sort() : defaults.summaryTimes,
+    recapOvernightFrom: checkRecapOvernightFrom(recapOvernightFrom).ok ? (recapOvernightFrom as string) : defaults.recapOvernightFrom,
     mailAccountsOff: checkAccountsOff(mailAccountsOff).ok ? (mailAccountsOff as string[]) : defaults.mailAccountsOff,
     automationDailyTaps: taps.ok ? taps.value : defaults.automationDailyTaps,
     automationQuietHours: quiet.ok ? quiet.value : defaults.automationQuietHours,
@@ -244,6 +253,8 @@ export function applySettingsPatch(
   if (typeof mailSorting !== 'boolean') return { ok: false, reason: 'The mail switch must be on or off.' }
   const summaryTimes = checkSummaryTimes(patch.summaryTimes ?? current.summaryTimes)
   if (!summaryTimes.ok) return summaryTimes
+  const recapOvernightFrom = checkRecapOvernightFrom(patch.recapOvernightFrom ?? current.recapOvernightFrom)
+  if (!recapOvernightFrom.ok) return recapOvernightFrom
   const mailAccountsOff = checkAccountsOff(patch.mailAccountsOff ?? current.mailAccountsOff)
   if (!mailAccountsOff.ok) return mailAccountsOff
   const taps = checkDailyTaps(patch.automationDailyTaps ?? current.automationDailyTaps)
@@ -254,6 +265,6 @@ export function applySettingsPatch(
   if (!folders.ok) return folders
   return {
     ok: true,
-    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, mailAccountsOff: mailAccountsOff.value, automationDailyTaps: taps.value, automationQuietHours: quiet.value, fileFolders: folders.value },
+    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, recapOvernightFrom: recapOvernightFrom.value, mailAccountsOff: mailAccountsOff.value, automationDailyTaps: taps.value, automationQuietHours: quiet.value, fileFolders: folders.value },
   }
 }

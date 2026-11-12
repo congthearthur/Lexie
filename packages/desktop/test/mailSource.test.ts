@@ -5,7 +5,7 @@ import { MAIL_PEEK, MAIL_SUMMARY_PEEK, withMailSuggestions } from '../src/mailSo
 import { createMailSuggestionStore } from '../src/mailSort/store'
 import type { SortedItem } from '../src/mailSort/types'
 
-const item: SortedItem = { id: 'a|1', level: 'priority', kind: 'work', reason: 'r', fromName: 'SECRET-SENDER', fromAddress: 'x@y.com', subject: 'SECRET-SUBJECT', account: 'Gmail', failed: false, date: '2026-11-05T09:00' }
+const item: SortedItem = { id: 'a|1', level: 'priority', kind: 'lawyer', reason: 'r', fromName: 'SECRET-SENDER', fromAddress: 'x@y.com', subject: 'SECRET-SUBJECT', account: 'Gmail', failed: false, date: '2026-11-05T09:00' }
 const base = (extra: Partial<Omit<NotchSource, 'approval' | 'approvalDoneAt'>> = {}) => ({
   on: () => false, paused: () => false, count: () => 0, judging: () => false, calm: () => false, cappedSince: () => undefined,
   peekTitle: () => undefined as string | undefined, subscribe: () => () => {}, ...extra,

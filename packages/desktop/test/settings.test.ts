@@ -17,7 +17,7 @@ const defaults: Settings = {
   awarenessNoticeSeen: false,
   calendarSuggestions: false,
   mailSorting: false,
-  summaryTimes: ['08:00', '18:00'],
+  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00',
   mailAccountsOff: [],
   automationDailyTaps: 5,
   automationQuietHours: null,
@@ -65,7 +65,7 @@ describe('parseSettings', () => {
       awarenessNoticeSeen: false,
       calendarSuggestions: false,
       mailSorting: false,
-      summaryTimes: ['08:00', '18:00'],
+      summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00',
       mailAccountsOff: [],
       automationDailyTaps: 5,
       automationQuietHours: null,
@@ -253,9 +253,9 @@ describe('calendarSuggestions', () => {
 describe('mail settings', () => {
   test('sorting is off by default and the summaries are at 08:00 and 18:00; bad stored values fall back', () => {
     const parsed = parseSettings({ hotkey: defaults.hotkey }, defaults)
-    expect([parsed.mailSorting, parsed.summaryTimes, parsed.mailAccountsOff]).toEqual([false, ['08:00', '18:00'], []])
+    expect([parsed.mailSorting, parsed.summaryTimes, parsed.mailAccountsOff]).toEqual([false, ['08:00', '13:00'], []])
     const bad = parseSettings({ mailSorting: 'yes', summaryTimes: ['25:00'], mailAccountsOff: [1] }, defaults)
-    expect([bad.mailSorting, bad.summaryTimes, bad.mailAccountsOff]).toEqual([false, ['08:00', '18:00'], []])
+    expect([bad.mailSorting, bad.summaryTimes, bad.mailAccountsOff]).toEqual([false, ['08:00', '13:00'], []])
     expect(parseSettings({ mailSorting: true, summaryTimes: ['07:30'], mailAccountsOff: ['acc1'] }, defaults)).toMatchObject({ mailSorting: true, summaryTimes: ['07:30'], mailAccountsOff: ['acc1'] })
   })
 
@@ -326,5 +326,19 @@ describe('automation settings', () => {
     const set = { ...defaults, automationDailyTaps: 8, automationQuietHours: { start: '22:00', end: '07:00' }, fileFolders: ['/Users/me/Desktop'] }
     const next = applySettingsPatch(set, { monthlyCapUsd: 20 })
     expect(next.ok && [next.value.automationDailyTaps, next.value.automationQuietHours, next.value.fileFolders]).toEqual([8, { start: '22:00', end: '07:00' }, ['/Users/me/Desktop']])
+  })
+})
+
+describe('recap overnight start', () => {
+  test('defaults to 19:00 and a bad stored value falls back', () => {
+    expect(parseSettings({}, defaults).recapOvernightFrom).toBe('19:00')
+    expect(parseSettings({ recapOvernightFrom: '25:99' }, defaults).recapOvernightFrom).toBe('19:00')
+    expect(parseSettings({ recapOvernightFrom: '18:30' }, defaults).recapOvernightFrom).toBe('18:30')
+  })
+
+  test('a patch with a bad time is rejected and a good one is kept', () => {
+    expect(applySettingsPatch(defaults, { recapOvernightFrom: '25:99' }).ok).toBe(false)
+    const ok = applySettingsPatch(defaults, { recapOvernightFrom: '20:00' })
+    expect(ok.ok && ok.value.recapOvernightFrom).toBe('20:00')
   })
 })

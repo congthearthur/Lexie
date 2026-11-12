@@ -1,7 +1,7 @@
 import type { MailHeader } from '../connectors/mail/client'
 
 export type Level = 'priority' | 'important' | 'not_urgent' | 'spam'
-export type Kind = 'uni' | 'work' | 'company' | 'personal' | 'other'
+export type Kind = 'client' | 'court' | 'lawyer' | 'admin' | 'noise' | 'other'
 
 export interface Sorted {
   readonly level: Level
@@ -11,7 +11,7 @@ export interface Sorted {
 }
 
 export const LEVELS: readonly Level[] = ['priority', 'important', 'not_urgent', 'spam']
-export const KINDS: readonly Kind[] = ['uni', 'work', 'company', 'personal', 'other']
+export const KINDS: readonly Kind[] = ['client', 'court', 'lawyer', 'admin', 'noise', 'other']
 
 /**
  * The checks that need no model. Mail's own junk verdict is kept, but a message the owner has already

@@ -7,7 +7,7 @@ import { createMailSuggestionStore } from '../src/mailSort/store'
 import type { SortedItem } from '../src/mailSort/types'
 
 const item = (n = 1, extra: Partial<SortedItem> = {}): SortedItem => ({
-  id: `acc1|${n}`, level: 'priority', kind: 'work', reason: 'A contract needs your answer by Friday', fromName: `Marie ${n}`, fromAddress: 'marie@example.com',
+  id: `acc1|${n}`, level: 'priority', kind: 'lawyer', reason: 'A contract needs your answer by Friday', fromName: `Marie ${n}`, fromAddress: 'marie@example.com',
   subject: `Contract ${n}`, account: 'Gmail', failed: false, date: '2026-11-05T09:00', ...extra,
 })
 
