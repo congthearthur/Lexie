@@ -100,9 +100,12 @@ Only stage 1 is detailed enough to plan now; 2 and 3 are fixed in scope here so 
 - **Compliance becomes ours:** the relay, its logs and Meta's terms are Lexie's responsibility; a short privacy notice, a data-processing description and a way to disconnect and delete the pairing are launch gates.
 - The notch side has none of this and works for every user from day one.
 
-## Open question (needed before the stage 1 plan covers going live)
+## Company and going live (owner's answer: no company yet, only the owner)
 
-Is there a company behind Lexie that can hold the Meta business account and run the relay, or is that still to set up? Stage 1 can be built and tested without the answer.
+- There is no company behind Lexie yet. Meta's business verification, the Meta tech-provider status and the relay's legal responsibilities all need a registered entity, so **going live with WhatsApp for other lawyers is a gate outside the code**: set up the entity, then verify with Meta.
+- **What is built and tested meanwhile:** the channel layer, the notch, the open list, the recaps, and the WhatsApp channel and relay against Meta's free test number (the owner's own number only). Nothing here needs a company.
+- **Who the first users are:** the owner, on the test number. Other lawyers get the notch version first; WhatsApp opens to them when the entity and the verification exist.
+- Launch gates for WhatsApp to other users, listed so they are not forgotten: the registered entity, Meta verification as a tech provider, the privacy notice and data description, a disconnect-and-delete for pairings, and a decision on who pays message fees.
 
 ## Left to the builder
 
