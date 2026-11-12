@@ -162,3 +162,10 @@ describe('buildAgentSystemPrompt', () => {
     expect(late).toContain('13 November 2026')
   })
 })
+
+describe('agent prompt: rules talk', () => {
+  test('tells her never to mention rule ids to the owner', () => {
+    const prompt = buildAgentSystemPrompt(new Date('2026-11-12T10:00:00Z'), 'Europe/Paris')
+    expect(prompt).toMatch(/never (say|mention)[^.]*\bid\b/i)
+  })
+})
