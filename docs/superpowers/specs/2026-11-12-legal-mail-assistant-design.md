@@ -75,7 +75,7 @@ Only stage 1 is detailed enough to plan now; 2 and 3 are fixed in scope here so 
 
 ## Calls I made (flag any you disagree with)
 
-- **Official WhatsApp business number**, not a link to the owner's personal account: the cost is a small per-message fee for messages she starts (recaps, alerts) plus a cheap number, and the price is a business verification and approved message templates. This protects the owner's own number from a ban.
+- **Official WhatsApp business route** (one Lexie business account serving every user through a small hosted relay), never a link to a user's personal account: the cost is a small per-message fee for messages she starts (recaps, alerts) and the price is business verification and approved message templates. This protects every user's own number from a ban.
 - **"send" in WhatsApp stands in for the approval card**, valid only from the owner's verified number, and only for a draft shown in the same conversation. Anything else needs the card in the app.
 - **A recap at 08:00 and 13:00 replaces 08:00 and 18:00.** The three times are settings; weekends follow the same schedule unless the owner switches them off.
 - **Matters are suggested from client name and court reference number** and always confirmed; loose mail stays loose. A reference number match is stronger than a name match.
@@ -85,11 +85,24 @@ Only stage 1 is detailed enough to plan now; 2 and 3 are fixed in scope here so 
 - **Language:** recaps follow the app language; a drafted reply follows the language of the mail being answered.
 - **Existing kind tags are extended** to client, court or authority, other lawyer, admin or billing, noise (no ranking between them).
 
-## Decisions that are the owner's (answer before the plan)
+## Decisions the owner has made
 
-1. **How much content may go into WhatsApp?** Meta's servers carry the message. The safe default above keeps client names and body text out; "full content" is more useful but sends confidences through a third party. The owner decides, and may want to check their bar's professional-secrecy rules.
-2. **Business verification:** does the owner have a registered firm (name and documents) to verify the WhatsApp business number with, and which number will it be?
-3. **One owner or a firm?** Is this for the owner alone, or will other lawyers in a firm share Lexie (this changes how WhatsApp numbers and matters are shared)?
+1. **WhatsApp content: secure by default (agreed).** A WhatsApp message carries the kind, a short generic line and the matter label, with no body text and no client names. "Full content" is a switch each user chooses, off by default, with a plain warning that the message passes through Meta.
+2. **Business number and verification: not yet.** Stage 1 builds the WhatsApp channel against Meta's free test number and the notch works without it. Going live waits for a verified business account (see the open question below).
+3. **Lexie is for many lawyers, not only the owner (agreed).** This is a product. It changes WhatsApp (below) and means every design choice must hold for a stranger's mailbox, not the owner's.
+
+## What many users means for WhatsApp (my analysis, flagged for approval)
+
+- Meta's business API needs a **webhook that is always online**, which a desktop app cannot be. So WhatsApp needs a small **hosted relay** run by us. It is the one piece of Lexie that is not on the user's Mac.
+- **The relay carries messages, it does not keep them.** It forwards between Meta and the user's Mac, holds no mail text, no names, and no history beyond what delivery needs (a queue with a short expiry). It never calls a model and never reads mail; all mail work stays on the Mac. With the content switch off it only ever sees generic lines.
+- **Pairing:** a user links their own WhatsApp number to their Mac once (a code Lexie shows and the user sends). Only that number is treated as the owner; every other number is ignored. One number maps to one Mac.
+- **One Lexie business account, many users** (Meta calls this being a tech provider) is the likely model, instead of each lawyer verifying their own business. It needs Meta approval of Lexie as a company, which the owner must start. Message fees per user need a plan (who pays) before launch.
+- **Compliance becomes ours:** the relay, its logs and Meta's terms are Lexie's responsibility; a short privacy notice, a data-processing description and a way to disconnect and delete the pairing are launch gates.
+- The notch side has none of this and works for every user from day one.
+
+## Open question (needed before the stage 1 plan covers going live)
+
+Is there a company behind Lexie that can hold the Meta business account and run the relay, or is that still to set up? Stage 1 can be built and tested without the answer.
 
 ## Left to the builder
 
