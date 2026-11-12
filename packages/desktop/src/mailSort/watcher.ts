@@ -32,6 +32,10 @@ export interface MailWatcherDeps {
   readonly onCapped?: () => void
   /** False for a mail account the owner switched off: its mail is not read or sorted. */
   readonly isAccountOn?: (accountId: string) => boolean
+  /** Called with the mail sorted in one check, once the check has read what it could. */
+  readonly onSorted?: (items: readonly SortedItem[]) => void
+  /** Runs after each check that reached Mail (the open list refreshes there). A failure is logged, never thrown. */
+  readonly afterLook?: () => Promise<void>
   /** The switch is on and Lexie is not paused or asleep. Nothing is read otherwise. */
   readonly isActive: () => boolean
   readonly audit: (entry: AuditEntry) => void
@@ -121,7 +125,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
 
   function remember(header: MailHeader, outcome: SortOutcome): SortedItem {
     const { level, kind, reason } = outcome.sorted
-    const item: SortedItem = { id: header.id, level, kind, reason, fromName: header.fromName, fromAddress: header.fromAddress, subject: header.subject, account: header.account, failed: outcome.failed, date: header.date }
+    const item: SortedItem = { id: header.id, level, kind, reason, fromName: header.fromName, fromAddress: header.fromAddress, subject: header.subject, account: header.account, failed: outcome.failed, date: header.date, bulk: header.bulk, replied: header.replied }
     // a priority mail that will get its tap is remembered when it is tapped (or turned into summary), not before:
     // if Lexie quits while it waits, it is sorted again and shown after the restart instead of being lost
     if (!(level === 'priority' && !outcome.failed)) deps.ledger.record(header.id, level, false)
@@ -156,6 +160,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     let costUsd = 0
     let sorted = 0
     let complete = true
+    const sortedNow: SortedItem[] = []
     let from = sinceMs
     let reachedEnd = false
     let step = Math.max(startedAt - sinceMs, MIN_WINDOW_MS)
@@ -192,6 +197,7 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
         counts[outcome.sorted.level] += 1
         if (outcome.failed) counts.failed += 1
         const item = remember(header, outcome)
+        sortedNow.push(item)
         if (item.level === 'priority' && !outcome.failed) queue = [...queue, item]
       }
       if (!complete) break
@@ -205,7 +211,13 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
     if (!reachedEnd) complete = false
     if (complete) lastCheck = startedAt
     if (sorted > 0) deps.audit({ type: 'mailsort', id: deps.newId(), outcome: 'sorted', counts, ...(costUsd > 0 ? { costUsd } : {}) })
+    if (sortedNow.length > 0) deps.onSorted?.(sortedNow)
     admit()
+    try {
+      await deps.afterLook?.()
+    } catch (error) {
+      console.error('[ultron] After-check step failed', error instanceof Error ? error.name : 'unknown')
+    }
   }
 
   /** Not shown as a suggestion and not waiting for its turn as one (that one will tap, so it is not also summarised). */

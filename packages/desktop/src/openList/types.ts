@@ -2,7 +2,7 @@ import type { Kind } from '../mailSort/heuristics'
 
 /**
  * One thread that waits: on the owner (`me`) or on someone else (`them`). Titles are kept on this Mac so the lists
- * make sense; there is never a body, an address or a reference number here.
+ * make sense; there is never a body or a reference number here (a sender with no name is listed by address).
  */
 export interface OpenItem {
   /** A hash of the thread (see `threadKey`), so the same thread is never listed twice. */

@@ -16,7 +16,7 @@ const header = (n: number, extra: Partial<MailHeader> = {}): MailHeader => ({
 })
 const ok = <T>(value: T): MailResult<T> => ({ ok: true, ...value }) as MailResult<T>
 
-function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied' | 'not-determined'; running?: boolean; fileText?: string | undefined; overCap?: boolean } = {}) {
+function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; active?: boolean; status?: 'granted' | 'denied' | 'not-determined'; running?: boolean; fileText?: string | undefined; overCap?: boolean; hooks?: Partial<Pick<import('../src/mailSort/watcher').MailWatcherDeps, 'onSorted' | 'afterLook'>> } = {}) {
   let messages = opts.messages ?? []
   const state = { active: opts.active ?? true, status: opts.status ?? 'granted', running: opts.running ?? true, overCap: opts.overCap ?? false }
   const levels = opts.levels ?? {}
@@ -51,6 +51,7 @@ function setup(opts: { messages?: MailHeader[]; levels?: Record<string, Level>; 
       newId: (() => { let i = 0; return () => `id${++i}` })(),
       setTimer: () => 1,
       clearTimer: () => {},
+      ...(opts.hooks ?? {}),
     })
   }
   return { watcher: make(), remake: make, store, calls, audit, state, setMessages: (m: MailHeader[]) => { messages = m }, advance: (ms: number) => { clock += ms }, file: () => file }
@@ -345,5 +346,27 @@ describe('the mail watcher', () => {
     await expect(broken.readNow()).resolves.toBeUndefined()
     expect(JSON.stringify(spy.mock.calls)).not.toContain('Subject')
     spy.mockRestore()
+  })
+})
+
+describe('the mail watcher: hooks for the open list', () => {
+  test('hands the items it sorted in a check to onSorted, with the header flags, then runs afterLook once', async () => {
+    const order: string[] = []
+    const seen: Array<{ id: string; bulk: boolean | undefined; replied: boolean | undefined }> = []
+    const t = setup({
+      messages: [header(1, { bulk: true }), header(2, { replied: true })],
+      hooks: {
+        onSorted: (items) => { order.push('sorted'); seen.push(...items.map((i) => ({ id: i.id, bulk: i.bulk, replied: i.replied }))) },
+        afterLook: async () => { order.push('after') },
+      },
+    })
+    await t.watcher.readNow()
+    expect(order).toEqual(['sorted', 'after'])
+    expect(seen.sort((a, b) => a.id.localeCompare(b.id))).toEqual([{ id: 'acc1|1', bulk: true, replied: false }, { id: 'acc1|2', bulk: false, replied: true }])
+  })
+
+  test('a failing afterLook never breaks the check', async () => {
+    const t = setup({ messages: [header(1)], hooks: { afterLook: async () => { throw new Error('boom') } } })
+    await expect(t.watcher.readNow()).resolves.toBeUndefined()
   })
 })
