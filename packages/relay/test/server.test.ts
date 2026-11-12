@@ -37,6 +37,7 @@ async function paired(t: Awaited<ReturnType<typeof start>>) {
   const { code } = (await (await post(t.base, '/pair/start', {}, auth)).json()) as { code: string }
   const body = webhookBody(OWNER, code)
   await post(t.base, '/webhook', body, signed(body))
+  await fetch(`${t.base}/poll?device=${device.deviceId}`, { headers: auth }) // the "paired" event is read here, so later polls start empty
   return { device, auth }
 }
 
@@ -83,6 +84,19 @@ describe('relay server: webhook', () => {
     await paired(t)
     expect(t.pairing.deviceFor(OWNER)).toBe('dev1')
     expect(t.meta.sendText).toHaveBeenCalledWith('+33611111111', expect.stringMatching(/paired/i))
+  })
+})
+
+describe('relay server: pairing event', () => {
+  test('the device is told which number paired, once, and that number can then write', async () => {
+    const t = await start()
+    const device = (await (await post(t.base, '/register', {})).json()) as { deviceId: string; token: string }
+    const auth = { authorization: `Bearer ${device.token}`, 'x-device': device.deviceId }
+    const { code } = (await (await post(t.base, '/pair/start', {}, auth)).json()) as { code: string }
+    const body = webhookBody(OWNER, code)
+    await post(t.base, '/webhook', body, signed(body))
+    const polled = (await (await fetch(`${t.base}/poll?device=${device.deviceId}`, { headers: auth })).json()) as { items: Array<Record<string, unknown>> }
+    expect(polled.items).toEqual([{ from: '+33611111111', text: '', at: 1_000_000, event: 'paired' }])
   })
 })
 

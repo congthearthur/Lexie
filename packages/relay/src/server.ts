@@ -9,6 +9,8 @@ export interface Inbound {
   readonly from: string
   readonly text: string
   readonly at: number
+  /** Set once, when the owner's number has just paired with this device (the text is then empty). */
+  readonly event?: 'paired'
 }
 
 export interface RelayDeps {
@@ -106,7 +108,10 @@ export function createRelayHandler(deps: RelayDeps): (req: IncomingMessage, res:
         deps.queue.push(device, { from: `+${message.from}`, text: message.text, at: message.at })
       } else if (CODE_SHAPE.test(message.text.trim().toUpperCase())) {
         const claimed = deps.pairing.claim(message.text.trim().toUpperCase(), message.from)
-        if (claimed !== undefined) void deps.meta.sendText(`+${message.from}`, 'Paired. I will write to you here.')
+        if (claimed !== undefined) {
+          deps.queue.push(claimed, { from: `+${message.from}`, text: '', at: deps.now(), event: 'paired' })
+          void deps.meta.sendText(`+${message.from}`, 'Paired. I will write to you here.')
+        }
       }
     }
     reply(res, 200, 'ok', 'POST /webhook') // Meta retries anything else
