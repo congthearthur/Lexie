@@ -69,3 +69,35 @@ describe('mail_handled', () => {
     await expect(setup().tool<GatedTool>('handled').propose({ thread: 'nope' }, ctx)).rejects.toThrow()
   })
 })
+
+describe('mail_offer_reply', () => {
+  const make = (offerReply?: (id: string, instruction: string) => Promise<string>) => {
+    const connector = createMailConnector({} as MailClient, { draftReply: async () => '', ...(offerReply === undefined ? {} : { offerReply }) })
+    return connector.tools.find((t) => t.name === 'offer_reply') as ImmediateTool | undefined
+  }
+
+  test('is not offered unless a channel can show drafts', () => {
+    expect(make()).toBeUndefined()
+  })
+
+  test('hands the id and the instruction to the channel and tells the model nothing was sent', async () => {
+    const calls: Array<[string, string]> = []
+    const tool = make(async (id, instruction) => { calls.push([id, instruction]); return 'I showed the draft in WhatsApp.' })!
+    const result = await tool.run({ id: 'acc1|7', instruction: 'say I will be there' }, ctx)
+    expect(calls).toEqual([['acc1|7', 'say I will be there']])
+    expect(result.ok).toBe(true)
+    expect(result.text).toMatch(/not sent/i)
+    expect(tool.kind).toBe('draft')
+  })
+
+  test('an id that is not a mail id is refused before anything is drafted', async () => {
+    const tool = make(async () => 'x')!
+    await expect(tool.run({ id: 'not an id', instruction: 'x' }, ctx)).rejects.toThrow()
+  })
+
+  test('a channel that cannot show it says so as a plain failure, not an exception', async () => {
+    const tool = make(async () => { throw new Error('boom') })!
+    const result = await tool.run({ id: 'acc1|7', instruction: 'x' }, ctx)
+    expect(result.ok).toBe(false)
+  })
+})

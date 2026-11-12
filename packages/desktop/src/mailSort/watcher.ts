@@ -32,6 +32,8 @@ export interface MailWatcherDeps {
   readonly onCapped?: () => void
   /** False for a mail account the owner switched off: its mail is not read or sorted. */
   readonly isAccountOn?: (accountId: string) => boolean
+  /** A priority mail has just been put in front of the owner (the notch shows it; other doors can say it too). */
+  readonly onAlert?: (item: SortedItem) => void
   /** Called with the mail sorted in one check, once the check has read what it could. */
   readonly onSorted?: (items: readonly SortedItem[]) => void
   /** Runs after each check that reached Mail (the open list refreshes there). A failure is logged, never thrown. */
@@ -101,6 +103,11 @@ export function createMailWatcher(deps: MailWatcherDeps): MailWatcher {
       const entry = items.get(next.id)
       if (entry) entry.tapped = true
       deps.store.replaceAll([{ id: deps.newId(), item: next, createdAt: deps.now() }])
+      try {
+        deps.onAlert?.(next)
+      } catch (error) {
+        console.error('[ultron] Alert hook failed', error instanceof Error ? error.name : 'unknown')
+      }
       return
     }
   }

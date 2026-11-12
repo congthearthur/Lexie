@@ -165,3 +165,32 @@ describe('spend and audit', () => {
     expect(services.isOverCapFraction(0.8)).toBe(true)
   })
 })
+
+describe('named secrets (the WhatsApp device token)', () => {
+  test('are stored encrypted under their own name and read back', () => {
+    const { services, files } = setup()
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+    expect(services.writeSecret('whatsapp-device', '{"deviceId":"d1","token":"t1"}')).toEqual({ ok: true, value: undefined })
+    expect(services.readSecret('whatsapp-device')).toBe('{"deviceId":"d1","token":"t1"}')
+    expect(files.secrets.content).not.toContain('"token":"t1"')
+  })
+
+  test('can be removed, and a name that is not allowed is refused', () => {
+    const { services } = setup()
+    services.writeSecret('whatsapp-device', 'x')
+    services.removeSecret('whatsapp-device')
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+    expect(services.writeSecret('bad name!', 'x').ok).toBe(false)
+  })
+
+  test('without secure storage nothing is stored and the reason is given', () => {
+    const { services } = setup({}, { ...encryptor, isAvailable: () => false })
+    expect(services.writeSecret('whatsapp-device', 'x').ok).toBe(false)
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+  })
+
+  test('never touches the API key', () => {
+    const { services } = setup()
+    expect(services.writeSecret('anthropic-api-key', 'x').ok).toBe(false)
+  })
+})

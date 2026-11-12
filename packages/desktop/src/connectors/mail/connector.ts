@@ -108,6 +108,11 @@ export interface MailConnectorDeps {
   readonly draftReply: (message: MailMessage, instruction: string) => Promise<string>
   /** The threads that wait on the owner or on someone else. Without it the two list tools are not offered. */
   readonly openList?: { readonly store: OpenListStore; readonly now: () => number }
+  /**
+   * Writes a draft reply and shows it to the owner in the chat they are writing from (WhatsApp), where they answer
+   * "send", "change: …" or "cancel". Returns what to tell the model. Without it the tool is not offered.
+   */
+  readonly offerReply?: (messageId: string, instruction: string) => Promise<string>
 }
 
 function draftTool(client: MailClient, deps: MailConnectorDeps): ImmediateTool {
@@ -242,6 +247,37 @@ function openListTool(open: NonNullable<MailConnectorDeps['openList']>): Immedia
   }
 }
 
+const MESSAGE_ID_SHAPE = /^[A-Za-z0-9._@:-]+\|\d{1,9}$/
+
+function offerReplyTool(offer: NonNullable<MailConnectorDeps['offerReply']>): ImmediateTool {
+  return {
+    name: 'offer_reply',
+    description:
+      'Only when the owner is writing to you from WhatsApp: write a draft reply to an email (give its id and the owner\'s instruction) and show it to them in WhatsApp, where they answer "send", "change: ..." or "cancel". Use this instead of mail_send_reply there. Nothing is sent by this tool.',
+    kind: 'draft',
+    dataClass: 'personal',
+    input: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The id of the email to answer.' },
+        instruction: { type: 'string', description: 'What the owner wants to say, in their words.' },
+      },
+      required: ['id', 'instruction'],
+    },
+    async run(input) {
+      const id = String(input.id)
+      if (!MESSAGE_ID_SHAPE.test(id)) throw new ToolError('That email id is not valid.')
+      try {
+        const said = await offer(id, String(input.instruction))
+        return { ok: true, text: `${said}\nThe reply is not sent: the owner answers "send" in WhatsApp. Do not say it was sent.` }
+      } catch (error) {
+        console.error('[ultron] Could not offer a reply', error instanceof Error ? error.name : 'unknown')
+        return { ok: false, text: 'I could not show the draft in WhatsApp right now.' }
+      }
+    },
+  }
+}
+
 function handledTool(open: NonNullable<MailConnectorDeps['openList']>): GatedTool {
   const find = (key: unknown) => open.store.all().find((item) => item.key === String(key) && item.doneAt === undefined)
   return {
@@ -267,5 +303,5 @@ function handledTool(open: NonNullable<MailConnectorDeps['openList']>): GatedToo
 }
 
 export function createMailConnector(client: MailClient, deps: MailConnectorDeps): Connector {
-  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client), ...(deps.openList === undefined ? [] : [openListTool(deps.openList), handledTool(deps.openList)])], triggers: createMailTriggers(client) }
+  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client), ...(deps.openList === undefined ? [] : [openListTool(deps.openList), handledTool(deps.openList)]), ...(deps.offerReply === undefined ? [] : [offerReplyTool(deps.offerReply)])], triggers: createMailTriggers(client) }
 }
