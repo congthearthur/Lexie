@@ -1,13 +1,13 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { AskMessage } from '../src/ask/controller'
 import type { AskInput } from '../src/ask/input'
-import { createChannelConversation, SAFE_ANSWER } from '../src/channels/conversation'
+import { createChannelConversation } from '../src/channels/conversation'
 import type { Inbound } from '../src/channels/types'
 import { createThreadStore } from '../src/chat/thread'
 
 const inbound = (text: string): Inbound => ({ channel: 'whatsapp', from: '+33611111111', text, at: 1 })
 
-function setup(opts: { content?: 'full' | 'safe'; run?: (input: AskInput, emit: (m: AskMessage) => void) => Promise<void> } = {}) {
+function setup(opts: { run?: (input: AskInput, emit: (m: AskMessage) => void) => Promise<void> } = {}) {
   const thread = createThreadStore({ now: () => 1 })
   const replies: string[] = []
   const origin: Array<string | undefined> = []
@@ -19,7 +19,7 @@ function setup(opts: { content?: 'full' | 'safe'; run?: (input: AskInput, emit: 
   const cancel = vi.fn()
   const conversation = createChannelConversation({
     thread, agent: { start, cancel }, reply: async (_channel, text) => { replies.push(text) },
-    content: () => opts.content ?? 'full', newId: (() => { let n = 0; return () => `id${++n}` })(), now: () => 1,
+    newId: (() => { let n = 0; return () => `id${++n}` })(), now: () => 1,
     setOrigin: (channel) => origin.push(channel),
   })
   return { conversation, thread, replies, start, cancel, origin }
@@ -41,11 +41,10 @@ describe('a conversation through a channel', () => {
     expect(t.origin).toEqual(['whatsapp', undefined])
   })
 
-  test('with private content the answer stays on the Mac and WhatsApp is told so', async () => {
-    const t = setup({ content: 'safe' })
+  test('the owner asked, so the answer is always the real one: the private switch only limits what Lexie starts on her own', async () => {
+    const t = setup()
     await t.conversation.handle(inbound('what is waiting on me?'))
-    expect(t.replies).toEqual([SAFE_ANSWER])
-    expect(t.replies.join()).not.toContain('2 mails')
+    expect(t.replies).toEqual(['You have 2 mails waiting.'])
   })
 
   test('an error or an empty answer says so plainly and never throws', async () => {

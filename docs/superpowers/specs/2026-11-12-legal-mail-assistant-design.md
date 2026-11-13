@@ -87,7 +87,7 @@ Only stage 1 is detailed enough to plan now; 2 and 3 are fixed in scope here so 
 
 ## Decisions the owner has made
 
-1. **WhatsApp content: secure by default (agreed).** A WhatsApp message carries the kind, a short generic line and the matter label, with no body text and no client names. "Full content" is a switch each user chooses, off by default, with a plain warning that the message passes through Meta.
+1. **WhatsApp content: secure by default (agreed), for what Lexie starts herself (recaps, alerts, nudges).** In a conversation the owner starts, answers and drafts are always real (decided 2026-11-13). A message Lexie starts carries the kind, a short generic line and the matter label, with no body text and no client names. "Full content" is a switch each user chooses, off by default, with a plain warning that the message passes through Meta.
 2. **Business number and verification: not yet.** Stage 1 builds the WhatsApp channel against Meta's free test number and the notch works without it. Going live waits for a verified business account (see the open question below).
 3. **Lexie is for many lawyers, not only the owner (agreed).** This is a product. It changes WhatsApp (below) and means every design choice must hold for a stranger's mailbox, not the owner's.
 

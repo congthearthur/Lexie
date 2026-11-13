@@ -530,7 +530,7 @@ app.whenReady().then(async () => {
       if (channel === 'whatsapp') await whatsapp.deliver({ id: crypto.randomUUID(), kind: 'draft', full: text, safe: text, chips: [] }, 'full')
       else mailChat.postNote(text)
     },
-    showDetails: (channel) => channel === 'notch' || requireServices().getSettings().whatsappContent === 'full',
+    showDetails: () => true, // a draft is only ever offered in a conversation the owner started
     ttlMs: DRAFT_TTL_MS,
     now: () => Date.now(),
   })
@@ -541,7 +541,6 @@ app.whenReady().then(async () => {
     reply: async (channel, text) => {
       if (channel === 'whatsapp') await whatsapp.deliver({ id: crypto.randomUUID(), kind: 'draft', full: text, safe: text, chips: [] }, 'full')
     },
-    content: () => requireServices().getSettings().whatsappContent,
     newId: () => crypto.randomUUID(),
     now: () => Date.now(),
     setOrigin: (channel) => {

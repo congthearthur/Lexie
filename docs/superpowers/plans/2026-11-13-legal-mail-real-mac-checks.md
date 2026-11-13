@@ -35,13 +35,13 @@ One-time setup, done by you:
 | B3 | Send that code from your WhatsApp (pressing Connect also switches WhatsApp on) | WhatsApp answers "Paired. I will write to you here." and Settings shows "Connected to +…" with the switch on |
 | B4 | Recap time arrives (recaps on "WhatsApp" or "Both") | A WhatsApp message like "Overnight recap: 3 new (1 court, 2 clients). 2 still waiting on you, the oldest for 3 days." No names, no subjects |
 | B5 | A priority test mail arrives | One alert in WhatsApp: "A priority court email just arrived." One notch tap too |
-| B6 | In WhatsApp write "what is waiting on me?" (content private) | Lexie answers "I answered on your Mac. To read answers here, switch on 'Names and subjects too'…". The answer is in the notch chat |
-| B7 | Switch on "Names and subjects too", ask again | The real list in WhatsApp |
-| B8 | In WhatsApp: "draft a reply to Marie saying I will be there" (full content on) | A draft with the recipient and "Reply send to send it, change: … or cancel" |
+| B6 | In WhatsApp write "what is waiting on me?" (content private) | The real list in WhatsApp: you asked, so the answer is real whatever the switch says |
+| B7 | Switch on "Names and subjects too" and wait for a recap | The recap Lexie starts now carries names and subjects |
+| B8 | In WhatsApp: "draft a reply to Marie saying I will be there" | A draft with the recipient and "Reply send to send it, change: … or cancel" |
 | B9 | Answer `change: shorter` | A new draft. The first one can no longer be sent |
 | B10 | Answer `send` | "Sent." and the reply arrives (check in the other account), exactly the last draft |
 | B11 | Send `send` again | Nothing happens |
-| B12 | With content private, ask for a reply draft | "I wrote a reply. For privacy I do not show drafts here…" and `send` in WhatsApp cannot send it |
+| B12 | With content private, look at a recap Lexie sends by herself | Counts and kinds only. No names, subjects or text |
 | B13 | From a different WhatsApp number, send anything | Nothing happens, nothing is read |
 | B14 | Press **Disconnect** | "Not connected". A message from the old number now does nothing |
 | B15 | Look at the relay's log | Lines like `POST /webhook 200` and `GET /poll 200 <8 characters>`. No text, no phone numbers, no codes |

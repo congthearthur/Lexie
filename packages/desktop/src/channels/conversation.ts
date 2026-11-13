@@ -5,7 +5,6 @@ import { streamIntoMessage } from '../chat/streaming'
 import type { AgentService } from '../agent/service'
 import type { ChannelId, Inbound } from './types'
 
-export const SAFE_ANSWER = "I answered on your Mac. To read answers here, switch on 'Names and subjects too' in Lexie's Settings."
 const FAILED = "Sorry, I couldn't do that just now."
 const MAX_INPUT_CHARS = 2000
 const PREFIX: Readonly<Record<ChannelId, string>> = { whatsapp: 'From WhatsApp: ', notch: '' }
@@ -14,8 +13,6 @@ export interface ChannelConversationDeps {
   readonly thread: ThreadStore
   readonly agent: Pick<AgentService, 'start' | 'cancel'>
   readonly reply: (channel: ChannelId, text: string) => Promise<void>
-  /** Whether the channel may carry the answer itself (names, subjects) or only a pointer to the Mac. */
-  readonly content: () => 'full' | 'safe'
   readonly newId: () => string
   readonly now: () => number
   /** Marks which door the running turn came through (the reply tool needs to know), and clears it after. */
@@ -57,8 +54,8 @@ export function createChannelConversation(deps: ChannelConversationDeps): Channe
       }
       const said = error !== undefined ? (answer === '' ? error : FAILED) : answer.trim()
       if (said === '') return
-      // an error text is ours (no mail in it); an answer may hold names and subjects, so it obeys the content switch
-      await deps.reply(inbound.channel, error !== undefined ? said : deps.content() === 'full' ? said : SAFE_ANSWER)
+      // the owner asked and is the only one who can: the answer is real. The private switch limits only what Lexie starts herself.
+      await deps.reply(inbound.channel, said)
     },
   }
 }
