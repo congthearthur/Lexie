@@ -84,14 +84,13 @@ describe('the notch window grows and shrinks smoothly', () => {
     expect(frames.at(-1)).toEqual(rest)
   })
 
-  test('opening overshoots a little and settles back; closing never dips below the resting size', () => {
+  test('opening never overshoots the panel; closing never dips below the resting size', () => {
     const { animator, frames, advance } = setup()
     animator.moveTo(rest)
     animator.moveTo(panel)
     advance(BOUNDS_ANIMATION_MS + BOUNDS_FRAME_MS * 2)
     const overshoot = Math.max(...frames.map((f) => f.height)) - panel.height
-    expect(overshoot).toBeGreaterThan(5)
-    expect(overshoot).toBeLessThan(panel.height * 0.08)
+    expect(overshoot).toBeLessThanOrEqual(0)
     expect(frames.at(-1)).toEqual(panel)
     const opened = frames.length
     animator.moveTo(rest)

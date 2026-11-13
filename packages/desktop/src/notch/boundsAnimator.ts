@@ -1,11 +1,11 @@
 import type { Rect } from './layout'
 
 /** How long the window takes to grow into the panel or shrink back. */
-export const BOUNDS_ANIMATION_MS = 450
+export const BOUNDS_ANIMATION_MS = 520
 /** Shrinking back is quicker: it should feel like letting go, not like waiting. */
-export const BOUNDS_CLOSE_MS = 340
-/** One frame, about 60 per second. */
-export const BOUNDS_FRAME_MS = 16
+export const BOUNDS_CLOSE_MS = 400
+/** One step every 8 ms (up to 120 a second), so a fast screen sees no stepping. */
+export const BOUNDS_FRAME_MS = 8
 
 export interface BoundsAnimatorDeps {
   readonly setBounds: (rect: Rect) => void
@@ -21,12 +21,8 @@ export interface BoundsAnimator {
   stop(): void
 }
 
-/** Gentle at both ends, so neither opening nor closing starts or stops with a jolt. */
+/** Gentle at both ends, so neither opening nor closing starts or stops with a jolt. No overshoot: a window that grows past its size and shrinks back reads as a stutter. */
 const easeInOutCubic = (t: number): number => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2)
-/** Growing overshoots by this share of the distance once, near the end, and settles back. */
-const OVERSHOOT = 0.045
-const BOUNCE_FROM = 0.65
-const bounce = (t: number): number => OVERSHOOT * Math.sin(Math.PI * Math.min(Math.max((t - BOUNCE_FROM) / (1 - BOUNCE_FROM), 0), 1))
 const lerp = (a: number, b: number, t: number): number => Math.round(a + (b - a) * t)
 /** A move to another screen is a jump, never a slide across the desk. */
 const SAME_SCREEN_CENTRE_PX = 60
@@ -61,7 +57,7 @@ export function createBoundsAnimator(deps: BoundsAnimatorDeps): BoundsAnimator {
         place(to)
         return
       }
-      const k = easeInOutCubic(t) + (growing ? bounce(t) : 0)
+      const k = easeInOutCubic(t)
       place({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), width: lerp(from.width, to.width, k), height: lerp(from.height, to.height, k) })
       timer = deps.setTimer(frame, BOUNDS_FRAME_MS)
     }
