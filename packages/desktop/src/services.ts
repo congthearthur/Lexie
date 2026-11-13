@@ -74,6 +74,31 @@ export function createServices(deps: ServiceDeps) {
       secrets.remove(API_KEY_SECRET)
     },
 
+    /** Other named secrets (the WhatsApp device token). The API key has its own methods and cannot be touched here. */
+    readSecret(name: string): string | undefined {
+      if (name === API_KEY_SECRET) return undefined
+      try {
+        return secrets.get(name)
+      } catch {
+        return undefined
+      }
+    },
+
+    writeSecret(name: string, value: string): Result<void> {
+      if (name === API_KEY_SECRET) return { ok: false, reason: 'That name is reserved.' }
+      try {
+        secrets.set(name, value)
+        return { ok: true, value: undefined }
+      } catch (error) {
+        if (error instanceof SecretStoreError) return { ok: false, reason: error.message }
+        throw error
+      }
+    },
+
+    removeSecret(name: string): void {
+      if (name !== API_KEY_SECRET) secrets.remove(name)
+    },
+
     secureStorageAvailable: (): boolean => deps.encryptor.isAvailable(),
 
     spentThisMonth: (): number => spentInMonth(readLedger(), currentMonth()),

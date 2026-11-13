@@ -7,7 +7,7 @@ import { createMailSuggestionStore } from '../src/mailSort/store'
 import type { SortedItem } from '../src/mailSort/types'
 
 const item = (n = 1, extra: Partial<SortedItem> = {}): SortedItem => ({
-  id: `acc1|${n}`, level: 'priority', kind: 'work', reason: 'A contract needs your answer by Friday', fromName: `Marie ${n}`, fromAddress: 'marie@example.com',
+  id: `acc1|${n}`, level: 'priority', kind: 'lawyer', reason: 'A contract needs your answer by Friday', fromName: `Marie ${n}`, fromAddress: 'marie@example.com',
   subject: `Contract ${n}`, account: 'Gmail', failed: false, date: '2026-11-05T09:00', ...extra,
 })
 
@@ -52,7 +52,7 @@ describe('sync', () => {
     t.chat.sync()
     const offered = t.messages().filter((m) => m.chips.length > 0)
     expect(offered).toHaveLength(1)
-    expect(offered[0]!.text).toBe('Priority from Marie 1: “Contract 1” · work')
+    expect(offered[0]!.text).toBe('Priority from Marie 1: “Contract 1” · lawyer')
     expect(offered[0]!.chips.map((c) => [c.id, c.label])).toEqual([['read', 'Read it to me'], ['remind', 'Remind me'], ['draft', 'Draft a reply'], ['notNow', 'Not now'], ['why', 'Why?']])
     expect(offered[0]!.fromScreen).toBeUndefined()
   })

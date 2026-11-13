@@ -15,6 +15,9 @@ export interface SortedItem {
   readonly failed: boolean
   /** Received on, local `YYYY-MM-DDTHH:mm`. */
   readonly date: string
+  /** From the mail's own headers: a bulk sender, and an answered flag. Carried so the open list can leave such mail out. */
+  readonly bulk?: boolean
+  readonly replied?: boolean
 }
 
 export interface MailSuggestion {

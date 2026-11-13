@@ -12,7 +12,7 @@ import type { AuditEntry } from '../src/store/audit'
 
 const BASE: Settings = {
   hotkey: 'Alt+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false,
-  summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [],
+  summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [],
 }
 
 let base: string

@@ -17,6 +17,8 @@ export const CHANNELS = {
   settingsSave: 'app:settings:save',
   keySave: 'app:key:save',
   keyRemove: 'app:key:remove',
+  whatsappPair: 'app:whatsapp:pair',
+  whatsappUnpair: 'app:whatsapp:unpair',
   permissionOpen: 'app:permission:open',
   awarenessState: 'app:awareness:state',
   watchersState: 'watchers:state',
@@ -117,6 +119,9 @@ export interface AppBridge {
   readonly saveSettings: (patch: Partial<Settings>) => Promise<ActionResult>
   readonly saveApiKey: (key: string) => Promise<ActionResult>
   readonly removeApiKey: () => Promise<ActionResult>
+  /** Starts connecting WhatsApp: resolves to the code to send from the owner's WhatsApp to Lexie's number. */
+  readonly whatsappPair: () => Promise<{ readonly ok: true; readonly code: string } | { readonly ok: false; readonly reason: string }>
+  readonly whatsappUnpair: () => Promise<ActionResult>
   readonly openPermission: (kind: PermissionKind) => Promise<void>
   readonly getAwareness: () => Promise<AwarenessView>
   readonly watchers: WatchersBridge

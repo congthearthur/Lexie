@@ -28,6 +28,17 @@ import { createRemindersClient } from './connectors/reminders/client'
 import { createRemindersConnector } from './connectors/reminders/connector'
 import { createCalendarClient } from './connectors/calendar/client'
 import { createMailClient } from './connectors/mail/client'
+import { inQuietHours } from './automations/engine'
+import { createChannelApproval, DRAFT_TTL_MS, type ChannelApproval } from './channels/approval'
+import { createChannelConversation } from './channels/conversation'
+import { createNotchChannel } from './channels/notchChannel'
+import type { ChannelId } from './channels/types'
+import { createWhatsAppChannel, type WhatsAppChannel } from './channels/whatsapp/channel'
+import { createWhatsAppPairing } from './channels/whatsapp/pairing'
+import { createRelayClient, type RelayCredentials } from './channels/whatsapp/relayClient'
+import { createLegalMail, type LegalMail } from './legalMail/wiring'
+import { createAsksCheck } from './openList/asked'
+import { createOpenListStore } from './openList/store'
 import { createMailConnector } from './connectors/mail/connector'
 import { createReplyDrafter } from './connectors/mail/draft'
 import { createMailChat } from './mailSort/chat'
@@ -37,8 +48,6 @@ import { createReadToMe } from './mailSort/readToMe'
 import { createSorter } from './mailSort/sorter'
 import { withMailSuggestions } from './mailSort/source'
 import { createMailSuggestionStore } from './mailSort/store'
-import { createSummaryDelivery } from './mailSort/summary'
-import { createSummaryClock } from './mailSort/summaryClock'
 import { createSummaryTap } from './mailSort/summaryTap'
 import { createMailWatcher, type MailWatcher } from './mailSort/watcher'
 import { AWARENESS_TIER, QUICK_ASK_TIER } from './ask/config'
@@ -103,6 +112,9 @@ const mailClient = createMailClient(
 let agent: AgentService | undefined
 let calendarWatcher: Watcher | undefined
 let mailWatcher: MailWatcher | undefined
+let legalMail: LegalMail | undefined
+let whatsappChannel: WhatsAppChannel | undefined
+let applyWhatsappSetting: () => void = () => {}
 let mailSummaryTimer: ReturnType<typeof setInterval> | undefined
 let automations: Automations | undefined
 let mainWindow: BrowserWindow | null = null
@@ -221,7 +233,7 @@ function buildServices(secureStorageAvailable: boolean): Services {
     settingsIo: fsFileIo(path.join(dir, 'settings.json')),
     spendIo: fsFileIo(path.join(dir, 'spend.json')),
     appendAudit: appendLineTo(path.join(dir, AUDIT_FILE)),
-    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
+    defaults: { hotkey: platform.quickAskHotkey, monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     env: process.env,
     now: () => new Date(),
   })
@@ -263,13 +275,25 @@ app.whenReady().then(async () => {
   approvalMain = approvals
   const remindersConnector = createRemindersConnector(remindersClient)
   const mailDraftModel = createMailModelSetup({ apiKey: () => requireServices().apiKey() }, QUICK_ASK_TIER)
+  const draftReply = createReplyDrafter({
+    model: mailDraftModel,
+    isOverCap: () => requireServices().isOverCap(),
+    audit: (entry) => requireServices().recordAudit(entry),
+    newId: () => crypto.randomUUID(),
+  })
+  // The threads that wait on the owner or on someone else (titles only, on this Mac), and the door a chat turn came through.
+  const openListIo = fsFileIo(path.join(app.getPath('userData'), 'mail-open-list.json'))
+  const openList = createOpenListStore({ load: () => openListIo.read() ?? undefined, save: (text) => openListIo.write(text), now: () => Date.now() })
+  let channelApproval: ChannelApproval | undefined
+  let turnOrigin: ChannelId | undefined
   const mailConnector = createMailConnector(mailClient, {
-    draftReply: createReplyDrafter({
-      model: mailDraftModel,
-      isOverCap: () => requireServices().isOverCap(),
-      audit: (entry) => requireServices().recordAudit(entry),
-      newId: () => crypto.randomUUID(),
-    }),
+    draftReply,
+    openList: { store: openList, now: () => Date.now() },
+    offerReply: async (messageId, instruction) => {
+      if (channelApproval === undefined || turnOrigin === undefined) throw new Error('not in a channel conversation')
+      await channelApproval.draft(turnOrigin, messageId, instruction)
+      return 'The draft was sent to the owner.'
+    },
   })
   // Automations: rules that notice things (files first), the Watchers page, and the notch taps that open it.
   // The registry is read lazily because it includes the connectors this module makes.
@@ -412,6 +436,129 @@ app.whenReady().then(async () => {
     note: (messageId, note) => agent?.addNote(messageId, note),
     request: (proposal, execute) => approvals.requestApproval(proposal, execute),
   })
+  const mailSummaryIo = fsFileIo(path.join(app.getPath('userData'), 'mail-summary.json'))
+  const localNow = (): string => {
+    const d = new Date()
+    const two = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+  }
+  // Channels: the notch (always) and WhatsApp (through the relay, when paired and switched on).
+  const readRelayCredentials = (): RelayCredentials | undefined => {
+    const raw = requireServices().readSecret('whatsapp-device')
+    if (raw === undefined) return undefined
+    try {
+      const value = JSON.parse(raw) as Partial<RelayCredentials>
+      return typeof value.deviceId === 'string' && typeof value.token === 'string' ? { deviceId: value.deviceId, token: value.token } : undefined
+    } catch {
+      return undefined
+    }
+  }
+  const relay = createRelayClient({ baseUrl: () => process.env.LEXIE_RELAY_URL, credentials: readRelayCredentials, fetch })
+  const whatsappPairing = createWhatsAppPairing({
+    relay,
+    loadCredentials: readRelayCredentials,
+    saveCredentials: (credentials) => void requireServices().writeSecret('whatsapp-device', JSON.stringify(credentials)),
+    clearCredentials: () => requireServices().removeSecret('whatsapp-device'),
+    ensureListening: () => {
+      requireServices().updateSettings({ whatsappEnabled: true })
+      applyWhatsappSetting()
+    },
+    setOwner: (number) => {
+      requireServices().updateSettings(number === undefined ? { whatsappOwner: '', whatsappEnabled: false } : { whatsappOwner: number, whatsappEnabled: true })
+      applyWhatsappSetting()
+    },
+  })
+  const channelOwner = (): string | undefined => requireServices().getSettings().whatsappOwner || undefined
+  whatsappChannel = createWhatsAppChannel({
+    relay,
+    ownerNumber: channelOwner,
+    isEnabled: () => platform.id === 'macos' && requireServices().getSettings().whatsappEnabled,
+    templates: { recap: 'lexie_recap', alert: 'lexie_alert' },
+    onError: (kind) => console.error('[ultron] WhatsApp', kind),
+    onPaired: (number) => whatsappPairing.paired(number),
+    now: () => Date.now(),
+  })
+  const whatsapp = whatsappChannel
+  applyWhatsappSetting = () => {
+    if (platform.id === 'macos' && requireServices().getSettings().whatsappEnabled && process.env.LEXIE_RELAY_URL !== undefined) whatsapp.startPolling()
+    else whatsapp.stop()
+  }
+  legalMail = createLegalMail({
+    client: mailClient,
+    asks: createAsksCheck(mailSortModel),
+    settings: () => requireServices().getSettings(),
+    isActive: isMailActive,
+    caughtUp: () => mailWatcher?.caughtUp() ?? false,
+    isQuiet: () => !isMailActive() || inQuietHours(Date.now(), requireServices().getSettings().automationQuietHours),
+    watcher: { peek: () => mailWatcher?.pendingSummary() ?? [], forget: (ids) => mailWatcher?.forgetSummary(ids) },
+    channels: [createNotchChannel({ chat: mailChat, tap: summaryTap }), whatsapp],
+    store: openList,
+    recapKeyFile: mailSummaryIo,
+    nowLocal: localNow,
+    now: () => Date.now(),
+    newId: () => crypto.randomUUID(),
+    audit: (entry) => requireServices().recordAudit(entry),
+  })
+  const legal = legalMail
+  // Replying from a channel: the draft is shown there, and "send" from the paired number sends exactly that text through the mail tool.
+  const sendReplyTool = mailConnector.tools.find((tool) => tool.name === 'send_reply')
+  channelApproval = createChannelApproval({
+    ownerNumber: channelOwner,
+    propose: async (messageId, instructions) => {
+      const found = await mailClient.message(messageId)
+      if (!found.ok) throw new Error('mail')
+      const to = found.message.replyTo.trim() === '' ? found.message.fromAddress : found.message.replyTo.trim()
+      return { text: await draftReply(found.message, instructions), to }
+    },
+    commit: async (messageId, text) => {
+      if (!sendReplyTool || !('propose' in sendReplyTool) || !('commit' in sendReplyTool)) return { ok: false, text: 'Sending is not available.' }
+      const context = reminderContext()
+      try {
+        const card = await sendReplyTool.propose({ id: messageId, body: text }, context)
+        const approved = Object.fromEntries(card.fields.map((field) => [field.key, field.value]))
+        const result = await sendReplyTool.commit(approved, context, { id: messageId, body: text })
+        const id = crypto.randomUUID()
+        requireServices().recordAudit({ type: 'approval', id, kind: 'send', outcome: 'approved', result: result.ok ? 'done' : 'failed' })
+        requireServices().recordAudit({ type: 'tool', id: crypto.randomUUID(), connector: 'mail', tool: 'send_reply', kind: 'send', outcome: result.ok ? 'approved' : 'failed', proposalId: id })
+        return result
+      } catch (error) {
+        console.error('[ultron] A reply from a channel failed', error instanceof Error ? error.name : 'unknown')
+        return { ok: false, text: 'It did not go through.' }
+      }
+    },
+    reply: async (channel, text) => {
+      if (channel === 'whatsapp') await whatsapp.deliver({ id: crypto.randomUUID(), kind: 'draft', full: text, safe: text, chips: [] }, 'full')
+      else mailChat.postNote(text)
+    },
+    showDetails: () => true, // a draft is only ever offered in a conversation the owner started
+    ttlMs: DRAFT_TTL_MS,
+    now: () => Date.now(),
+  })
+  const approval = channelApproval
+  const conversation = createChannelConversation({
+    thread,
+    agent: { start: (input, emit, options) => (agent ? agent.start(input, emit, options) : Promise.reject(new Error('no agent'))), cancel: () => agent?.cancel() },
+    reply: async (channel, text) => {
+      if (channel === 'whatsapp') await whatsapp.deliver({ id: crypto.randomUUID(), kind: 'draft', full: text, safe: text, chips: [] }, 'full')
+    },
+    newId: () => crypto.randomUUID(),
+    now: () => Date.now(),
+    setOrigin: (channel) => {
+      turnOrigin = channel
+    },
+  })
+  legal.router.onInbound((inbound) => {
+    void (async () => {
+      try {
+        if ((await approval.handle(inbound)) !== 'ignored') return
+        const owner = channelOwner()
+        if (owner === undefined || inbound.from.replace(/\D/g, '') !== owner.replace(/\D/g, '')) return
+        await conversation.handle(inbound)
+      } catch (error) {
+        console.error('[ultron] A channel message failed', error instanceof Error ? error.name : 'unknown')
+      }
+    })()
+  })
   mailWatcher = createMailWatcher({
     client: mailClient,
     ledger: mailLedger,
@@ -421,6 +568,9 @@ app.whenReady().then(async () => {
     onCapped: () => mailChat.postNote('I paused sorting your email: the monthly spending cap is reached. It carries on when the cap is raised or the month changes.'),
     isActive: isMailActive,
     isAccountOn: (accountId) => !requireServices().getSettings().mailAccountsOff.includes(accountId),
+    onSorted: legal.hooks.onSorted,
+    onAlert: legal.hooks.onAlert,
+    afterLook: legal.hooks.afterLook,
     audit: (entry) => requireServices().recordAudit(entry),
     now: () => Date.now(),
     newId: () => crypto.randomUUID(),
@@ -428,36 +578,12 @@ app.whenReady().then(async () => {
     clearTimer: (handle) => clearInterval(handle as ReturnType<typeof setInterval>),
   })
   mailSuggestions.subscribe(mailChat.sync)
-  const mailSummaryIo = fsFileIo(path.join(app.getPath('userData'), 'mail-summary.json'))
-  const localNow = (): string => {
-    const d = new Date()
-    const two = (n: number): string => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
-  }
-  const summaryDelivery = createSummaryDelivery({
-    // a summary only goes out once the inbox has been read since the Mac woke, so it never covers a half-read night
-    isActive: () => isMailActive() && (mailWatcher?.caughtUp() ?? false),
-    take: () => mailWatcher?.takeSummary() ?? [],
-    chat: mailChat,
-    tap: summaryTap,
-    label: (key) => (Number(key.slice(-5, -3)) < 12 ? 'Morning' : 'Evening'),
-  })
-  const summaryClock = createSummaryClock({
-    slots: () => requireServices().getSettings().summaryTimes,
-    nowLocal: localNow,
-    load: () => {
-      const text = mailSummaryIo.read()
-      return typeof text === 'string' && /^\d{4}-\d{2}-\d{2}@\d{2}:\d{2}$/.test(text.trim()) ? text.trim() : undefined
-    },
-    save: (key) => mailSummaryIo.write(key),
-    deliver: (key) => summaryDelivery.deliver(key),
-  })
   const applyMailSetting = (): void => {
     if (isMailOn()) {
       mailWatcher?.start()
       mailSummaryTimer ??= setInterval(() => {
-        // read first when a summary is due, so the summary covers what arrived while he was asleep
-        void (summaryClock.isDue() && isMailActive() ? (mailWatcher?.readNow() ?? Promise.resolve()) : Promise.resolve()).then(() => summaryClock.tick())
+        // read first when a recap is due, so it covers what arrived while he was asleep
+        void (legal.recapClock.isDue() && isMailActive() ? (mailWatcher?.readNow() ?? Promise.resolve()) : Promise.resolve()).then(() => legal.recapClock.tick())
       }, MAIL_SUMMARY_TICK_MS)
     } else {
       mailWatcher?.stop()
@@ -587,6 +713,7 @@ app.whenReady().then(async () => {
       awarenessMain.onSettingsChanged(saved)
       applyCalendarSetting()
       applyMailSetting()
+      applyWhatsappSetting()
     },
     getAwareness: awarenessMain.view,
     readRemindersStatus: async () => {
@@ -608,7 +735,15 @@ app.whenReady().then(async () => {
       const result = await mailClient.status()
       return result.ok ? result.status : 'unknown'
     },
+    whatsapp: {
+      pair: () => (process.env.LEXIE_RELAY_URL === undefined ? Promise.resolve(undefined) : whatsappPairing.begin()),
+      unpair: async () => {
+        await whatsappPairing.unpair()
+      },
+    },
   })
+  // Start listening on WhatsApp now if it was already connected
+  applyWhatsappSetting()
 
   registerWatchersIpc({
     service: automationsMain.service,
@@ -632,6 +767,7 @@ app.on('will-quit', () => {
   awareness?.dispose()
   calendarWatcher?.stop()
   mailWatcher?.stop()
+  whatsappChannel?.stop()
   automations?.dispose()
   if (mailSummaryTimer !== undefined) clearInterval(mailSummaryTimer)
   agent?.cancel()

@@ -8,3 +8,5 @@ docs/feature-spec.md
 packages/desktop/e2e/screenshots/
 test-results/
 playwright-report/
+packages/relay/dist
+packages/relay/pairing.json

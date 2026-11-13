@@ -23,6 +23,8 @@ function fakeClient(overrides: Partial<MailClient> = {}): MailClient & { calls: 
     message: async () => ok({ message: message() }),
     reply: async (id, body, to) => { calls.push(`reply ${id} ${to} ${body}`); return ok({}) },
     junk: async (ids) => { calls.push(`junk ${ids.join(',')}`); return ok({ moved: ids.length }) },
+    flags: async () => ok({ states: {} }),
+    sent: async () => ok({ messages: [], truncated: false }),
     ...overrides,
   }
 }
