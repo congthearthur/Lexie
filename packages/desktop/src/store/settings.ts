@@ -18,6 +18,20 @@ export interface Settings {
   readonly mailSorting: boolean
   /** When the mail summaries come, local `HH:mm`, in order. */
   readonly summaryTimes: readonly string[]
+  /** The overnight recap covers everything received since this local time (`HH:mm`) the evening before. */
+  readonly recapOvernightFrom: string
+  /** Where recaps go: `auto` is WhatsApp when it is connected, the notch when it is not. */
+  readonly recapWhere: RecapWhere
+  /** Where mail alerts go. */
+  readonly alertWhere: AlertWhere
+  /** Whether Lexie may use WhatsApp at all (needs pairing). */
+  readonly whatsappEnabled: boolean
+  /** What WhatsApp may carry: `safe` is counts and kinds only; `full` includes names and subjects and passes through Meta. */
+  readonly whatsappContent: WhatsappContent
+  /** The WhatsApp number that speaks for the owner (`+` and digits), empty while unpaired. */
+  readonly whatsappOwner: string
+  /** A sent mail that asked something and got no answer after this many days waits on someone else. */
+  readonly waitOthersDays: number
   /** Mail accounts (by id) that are switched off for sorting. */
   readonly mailAccountsOff: readonly string[]
   /** How many times a day automations may tap the owner on the shoulder (the rest wait in the Noticed list). */
@@ -28,12 +42,22 @@ export interface Settings {
   readonly fileFolders: readonly string[]
 }
 
+export type RecapWhere = 'auto' | 'notch' | 'whatsapp' | 'both'
+export type AlertWhere = 'notch' | 'whatsapp' | 'both'
+export type WhatsappContent = 'safe' | 'full'
+export const RECAP_WHERE: readonly RecapWhere[] = ['auto', 'notch', 'whatsapp', 'both']
+export const ALERT_WHERE: readonly AlertWhere[] = ['notch', 'whatsapp', 'both']
+export const MIN_WAIT_DAYS = 1
+export const MAX_WAIT_DAYS = 30
+const OWNER_NUMBER = /^\+\d{8,15}$/
+
 export interface QuietHoursSetting {
   readonly start: string
   readonly end: string
 }
 
-export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '18:00']
+export const DEFAULT_SUMMARY_TIMES: readonly string[] = ['08:00', '13:00']
+export const DEFAULT_RECAP_OVERNIGHT_FROM = '19:00'
 export const MAX_SUMMARY_TIMES = 4
 export const MAX_MAIL_ACCOUNTS_OFF = 50
 export const MIN_DAILY_TAPS = 1
@@ -143,6 +167,20 @@ function checkSummaryTimes(raw: unknown): Result<readonly string[]> {
   return { ok: true, value: [...raw].sort() }
 }
 
+function checkRecapOvernightFrom(raw: unknown): Result<string> {
+  if (typeof raw !== 'string' || !TIME_PATTERN.test(raw)) return { ok: false, reason: 'Give a time like 19:00.' }
+  return { ok: true, value: raw }
+}
+
+const isOneOf = <T extends string>(list: readonly T[], value: unknown): value is T => typeof value === 'string' && (list as readonly string[]).includes(value)
+
+function checkWaitDays(raw: unknown): Result<number> {
+  if (typeof raw !== 'number' || !Number.isInteger(raw) || raw < MIN_WAIT_DAYS || raw > MAX_WAIT_DAYS) {
+    return { ok: false, reason: `Days must be a whole number from ${MIN_WAIT_DAYS} to ${MAX_WAIT_DAYS}.` }
+  }
+  return { ok: true, value: raw }
+}
+
 function checkAccountsOff(raw: unknown): Result<readonly string[]> {
   if (!isStringList(raw) || raw.length > MAX_MAIL_ACCOUNTS_OFF || raw.some((id) => id === '' || id.length > MAX_EXCLUSION_LENGTH * 2)) {
     return { ok: false, reason: 'The list of switched-off mail accounts is not valid.' }
@@ -198,7 +236,7 @@ function checkExclusions(raw: readonly string[]): Result<readonly string[]> {
 /** Lenient: used when loading from disk. Invalid fields fall back to defaults. */
 export function parseSettings(raw: unknown, defaults: Settings): Settings {
   if (typeof raw !== 'object' || raw === null) return defaults
-  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = raw as Record<string, unknown>
+  const { hotkey, monthlyCapUsd, screenExclusions, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes, recapOvernightFrom, recapWhere, alertWhere, whatsappEnabled, whatsappContent, whatsappOwner, waitOthersDays, mailAccountsOff, automationDailyTaps, automationQuietHours, fileFolders } = raw as Record<string, unknown>
   const taps = checkDailyTaps(automationDailyTaps)
   const quiet = checkQuietHours(automationQuietHours ?? null)
   const folders = checkFileFolders(fileFolders ?? [])
@@ -213,6 +251,13 @@ export function parseSettings(raw: unknown, defaults: Settings): Settings {
     calendarSuggestions: typeof calendarSuggestions === 'boolean' ? calendarSuggestions : defaults.calendarSuggestions,
     mailSorting: typeof mailSorting === 'boolean' ? mailSorting : defaults.mailSorting,
     summaryTimes: checkSummaryTimes(summaryTimes).ok ? [...(summaryTimes as string[])].sort() : defaults.summaryTimes,
+    recapOvernightFrom: checkRecapOvernightFrom(recapOvernightFrom).ok ? (recapOvernightFrom as string) : defaults.recapOvernightFrom,
+    recapWhere: isOneOf(RECAP_WHERE, recapWhere) ? recapWhere : defaults.recapWhere,
+    alertWhere: isOneOf(ALERT_WHERE, alertWhere) ? alertWhere : defaults.alertWhere,
+    whatsappEnabled: typeof whatsappEnabled === 'boolean' ? whatsappEnabled : defaults.whatsappEnabled,
+    whatsappContent: whatsappContent === 'safe' || whatsappContent === 'full' ? whatsappContent : defaults.whatsappContent,
+    whatsappOwner: typeof whatsappOwner === 'string' && (whatsappOwner === '' || OWNER_NUMBER.test(whatsappOwner)) ? whatsappOwner : defaults.whatsappOwner,
+    waitOthersDays: checkWaitDays(waitOthersDays).ok ? (waitOthersDays as number) : defaults.waitOthersDays,
     mailAccountsOff: checkAccountsOff(mailAccountsOff).ok ? (mailAccountsOff as string[]) : defaults.mailAccountsOff,
     automationDailyTaps: taps.ok ? taps.value : defaults.automationDailyTaps,
     automationQuietHours: quiet.ok ? quiet.value : defaults.automationQuietHours,
@@ -244,6 +289,20 @@ export function applySettingsPatch(
   if (typeof mailSorting !== 'boolean') return { ok: false, reason: 'The mail switch must be on or off.' }
   const summaryTimes = checkSummaryTimes(patch.summaryTimes ?? current.summaryTimes)
   if (!summaryTimes.ok) return summaryTimes
+  const recapOvernightFrom = checkRecapOvernightFrom(patch.recapOvernightFrom ?? current.recapOvernightFrom)
+  if (!recapOvernightFrom.ok) return recapOvernightFrom
+  const recapWhere = patch.recapWhere ?? current.recapWhere
+  if (!isOneOf(RECAP_WHERE, recapWhere)) return { ok: false, reason: 'Choose where recaps go: auto, notch, WhatsApp or both.' }
+  const alertWhere = patch.alertWhere ?? current.alertWhere
+  if (!isOneOf(ALERT_WHERE, alertWhere)) return { ok: false, reason: 'Choose where alerts go: notch, WhatsApp or both.' }
+  const whatsappEnabled = patch.whatsappEnabled ?? current.whatsappEnabled
+  if (typeof whatsappEnabled !== 'boolean') return { ok: false, reason: 'The WhatsApp switch must be on or off.' }
+  const whatsappContent = patch.whatsappContent ?? current.whatsappContent
+  if (whatsappContent !== 'safe' && whatsappContent !== 'full') return { ok: false, reason: 'WhatsApp content must be safe or full.' }
+  const whatsappOwner = patch.whatsappOwner ?? current.whatsappOwner
+  if (typeof whatsappOwner !== 'string' || (whatsappOwner !== '' && !OWNER_NUMBER.test(whatsappOwner))) return { ok: false, reason: 'Give the number with its country code, like +33611111111.' }
+  const waitOthersDays = checkWaitDays(patch.waitOthersDays ?? current.waitOthersDays)
+  if (!waitOthersDays.ok) return waitOthersDays
   const mailAccountsOff = checkAccountsOff(patch.mailAccountsOff ?? current.mailAccountsOff)
   if (!mailAccountsOff.ok) return mailAccountsOff
   const taps = checkDailyTaps(patch.automationDailyTaps ?? current.automationDailyTaps)
@@ -254,6 +313,6 @@ export function applySettingsPatch(
   if (!folders.ok) return folders
   return {
     ok: true,
-    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, mailAccountsOff: mailAccountsOff.value, automationDailyTaps: taps.value, automationQuietHours: quiet.value, fileFolders: folders.value },
+    value: { hotkey, monthlyCapUsd, screenExclusions: exclusions.value, awarenessChoice, awarenessNoticeSeen, calendarSuggestions, mailSorting, summaryTimes: summaryTimes.value, recapOvernightFrom: recapOvernightFrom.value, recapWhere, alertWhere, whatsappEnabled, whatsappContent, whatsappOwner, waitOthersDays: waitOthersDays.value, mailAccountsOff: mailAccountsOff.value, automationDailyTaps: taps.value, automationQuietHours: quiet.value, fileFolders: folders.value },
   }
 }

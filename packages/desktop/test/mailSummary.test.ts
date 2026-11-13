@@ -11,7 +11,7 @@ import type { Level } from '../src/mailSort/heuristics'
 import type { SortedItem } from '../src/mailSort/types'
 
 const item = (n: number, level: Level, extra: Partial<SortedItem> = {}): SortedItem => ({
-  id: `acc1|${n}`, level, kind: 'work', reason: 'r', fromName: `Sender ${n}`, fromAddress: `s${n}@example.com`, subject: `Subject ${n}`,
+  id: `acc1|${n}`, level, kind: 'lawyer', reason: 'r', fromName: `Sender ${n}`, fromAddress: `s${n}@example.com`, subject: `Subject ${n}`,
   account: 'Gmail', failed: false, date: '2026-11-05T09:00', ...extra,
 })
 
@@ -40,8 +40,8 @@ describe('buildSummary', () => {
   })
 
   test('the kind of an email is a small tag on its line, nothing for other', () => {
-    const { text } = buildSummary([item(1, 'important', { kind: 'uni' }), item(2, 'important', { kind: 'other' })], 'Morning')!
-    expect(text).toContain('Sender 1: Subject 1 · uni')
+    const { text } = buildSummary([item(1, 'important', { kind: 'client' }), item(2, 'important', { kind: 'other' })], 'Morning')!
+    expect(text).toContain('Sender 1: Subject 1 · client')
     expect(text.endsWith('Sender 2: Subject 2')).toBe(true)
   })
 

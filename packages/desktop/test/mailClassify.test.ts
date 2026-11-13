@@ -26,12 +26,12 @@ function providerOf(text: string, stopReason: 'end_turn' | 'refusal' | 'max_toke
 }
 const deps = (provider: ModelProvider, signal = new AbortController().signal) => ({ provider, pricing, signal })
 const input = (extra: Partial<{ header: MailHeader; bodyStart: string }> = {}) => ({ modelId: 'light', header: header(), bodyStart: 'Can you confirm by Friday?', ...extra })
-const good = '{"level":"priority","kind":"work","reason":"A contract needs your answer by Friday"}'
+const good = '{"level":"priority","kind":"court","reason":"A contract needs your answer by Friday"}'
 
 describe('parseSorted', () => {
-  test('accepts the four levels and five kinds', () => {
+  test('accepts the four levels and six kinds', () => {
     for (const level of ['priority', 'important', 'not_urgent', 'spam']) {
-      for (const kind of ['uni', 'work', 'company', 'personal', 'other']) {
+      for (const kind of ['client', 'court', 'lawyer', 'admin', 'noise', 'other']) {
         expect(parseSorted(JSON.stringify({ level, kind, reason: 'ok' }))).toEqual({ level, kind, reason: 'ok' })
       }
     }
@@ -40,14 +40,14 @@ describe('parseSorted', () => {
   test('tolerates fences and prose around the JSON, rejects anything else', () => {
     expect(parseSorted('```json\n' + good + '\n```')?.level).toBe('priority')
     expect(parseSorted('I think it is priority')).toBeUndefined()
-    expect(parseSorted('{"level":"urgent","kind":"work","reason":"x"}')).toBeUndefined()
+    expect(parseSorted('{"level":"urgent","kind":"court","reason":"x"}')).toBeUndefined()
     expect(parseSorted('{"level":"priority","kind":"boss","reason":"x"}')).toBeUndefined()
-    expect(parseSorted('{"level":"priority","kind":"work"}')).toBeUndefined()
-    expect(parseSorted('{"level":"priority","kind":"work","reason":""}')).toBeUndefined()
+    expect(parseSorted('{"level":"priority","kind":"court"}')).toBeUndefined()
+    expect(parseSorted('{"level":"priority","kind":"court","reason":""}')).toBeUndefined()
   })
 
   test('cleans control characters and cuts a long reason', () => {
-    const sorted = parseSorted(JSON.stringify({ level: 'important', kind: 'work', reason: 'a\u0007b ' + 'word '.repeat(60) }))!
+    const sorted = parseSorted(JSON.stringify({ level: 'important', kind: 'court', reason: 'a\u0007b ' + 'word '.repeat(60) }))!
     expect(sorted.reason).not.toMatch(/\u0007/)
     expect(sorted.reason.length).toBeLessThanOrEqual(MAX_SORT_REASON_CHARS)
   })
@@ -85,7 +85,7 @@ describe('sortMessage', () => {
   test('asks the model once and counts the cost', async () => {
     const { provider, requests } = providerOf(good)
     const result = await sortMessage(deps(provider), input())
-    expect(result).toMatchObject({ sorted: { level: 'priority', kind: 'work' }, failed: false })
+    expect(result).toMatchObject({ sorted: { level: 'priority', kind: 'court' }, failed: false })
     expect(result.costUsd).toBeCloseTo(COST)
     expect(requests).toHaveLength(1)
   })
@@ -122,5 +122,19 @@ describe('sortMessage', () => {
     const result = await sortMessage(deps(provider, controller.signal), input())
     expect(result.failed).toBe(true)
     expect(result.costUsd).toBeCloseTo(COST)
+  })
+})
+
+describe('legal kinds', () => {
+  test('parseSorted accepts the legal kinds and rejects the old ones', () => {
+    expect(parseSorted('{"level":"priority","kind":"court","reason":"A hearing date"}')?.kind).toBe('court')
+    expect(parseSorted('{"level":"priority","kind":"uni","reason":"x"}')).toBeUndefined()
+    expect(parseSorted('{"level":"priority","kind":"work","reason":"x"}')).toBeUndefined()
+  })
+
+  test('the sort prompt names the kinds and says courts, clients and lawyers count equally', () => {
+    const req = buildSortRequest('m', { fromName: 'A', fromAddress: 'a@b.fr', subject: 's' } as never, 'body')
+    for (const kind of ['client', 'court', 'lawyer', 'admin', 'noise', 'other']) expect(req.system).toContain(kind)
+    expect(req.system).toMatch(/count equally/i)
   })
 })

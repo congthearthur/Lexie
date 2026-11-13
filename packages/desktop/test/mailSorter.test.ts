@@ -9,7 +9,7 @@ const header: MailHeader = { id: 'a|1', account: 'G', accountId: 'a', fromName: 
 const provider: ModelProvider = {
   id: 'fake',
   async *stream() {
-    const events: StreamEvent[] = [{ type: 'text', text: '{"level":"important","kind":"uni","reason":"from your uni"}' }, { type: 'done', stopReason: 'end_turn', usage }]
+    const events: StreamEvent[] = [{ type: 'text', text: '{"level":"important","kind":"client","reason":"from your uni"}' }, { type: 'done', stopReason: 'end_turn', usage }]
     yield* events
   },
 }
@@ -22,7 +22,7 @@ describe('createSorter', () => {
 
   test('with a model it sorts through the classifier', async () => {
     const result = await createSorter(() => ({ provider, modelId: 'm', pricing }))(header, 'body')
-    expect(result).toMatchObject({ sorted: { level: 'important', kind: 'uni' }, failed: false })
+    expect(result).toMatchObject({ sorted: { level: 'important', kind: 'client' }, failed: false })
     expect(result.costUsd).toBeGreaterThan(0)
   })
 })

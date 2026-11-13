@@ -14,7 +14,7 @@ import Vision
 //   displays              lists each screen's id and its camera cutout (no permissions needed)
 //   reminders-status|lists|list|get|create|complete   Apple Reminders through EventKit (see runReminders)
 //   calendar-status|calendars|events|get|create|update|delete   Apple Calendar through EventKit (see runCalendar)
-//   mail-status|accounts|inbox|message|reply|junk   Apple Mail through its scripting interface (see runMail)
+//   mail-status|accounts|inbox|message|reply|junk|flags|sent   Apple Mail through its scripting interface (see runMail)
 // Nothing is written to disk. Output contract: see packages/desktop/src/screen/reader.ts.
 
 let maxChars = 20_000
@@ -733,6 +733,43 @@ on reply_to_message(accId, msgId, bodyText, expectedTo)
   return "sent"
 end reply_to_message
 
+on flags_for(accId, msgId)
+  set m to my find_message(accId, msgId)
+  if m is missing value then return "gone"
+  tell application "Mail"
+    if (was replied to of m) then return "replied"
+  end tell
+  return "open"
+end flags_for
+
+on sent_between(secsAgo, maxCount, bodyLimit)
+  tell application "Mail"
+    set cutoff to (current date) - secsAgo
+    set found to (messages of sent mailbox whose date sent > cutoff)
+    set out to {}
+    set n to 0
+    repeat with m in found
+      set n to n + 1
+      if n > maxCount then exit repeat
+      set acc to account of mailbox of m
+      set toName to ""
+      set toAddr to ""
+      try
+        set r to item 1 of (to recipients of m)
+        set toName to name of r
+        set toAddr to address of r
+      end try
+      set txt to ""
+      try
+        set txt to content of m
+      end try
+      if (length of txt) > bodyLimit then set txt to text 1 thru bodyLimit of txt
+      set end of out to {(id of m) as text, (id of acc) as text, (name of acc) as text, toName, toAddr, "", subject of m, date sent of m, true, false, false, false, txt}
+    end repeat
+    return out
+  end tell
+end sent_between
+
 on junk_message(accId, msgId)
   set m to my find_message(accId, msgId)
   if m is missing value then return false
@@ -849,7 +886,7 @@ func runMail(_ args: [String]) -> Never {
             guard let before = parseLocal(beforeText)?.date else { fail("invalid") }
             until = before
         }
-        let secondsAgo = max(0, Int(Date().timeIntervalSince(since)))
+        let secondsAgo = min(max(0, Int(Date().timeIntervalSince(since))), 400 * 86_400)
         let secondsUntil = max(0, Int(Date().timeIntervalSince(until)))
         // one more than the scan limit, so a window that held more than it can show is known to be cut
         let result = mailCall("inbox_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(secondsUntil)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
@@ -898,6 +935,39 @@ func runMail(_ args: [String]) -> Never {
         }
         emit(["ok": true, "moved": moved])
 
+    case "mail-flags":
+        var states: [[String: String]] = []
+        var at = 2
+        var flagIds: [String] = []
+        while at + 1 < args.count {
+            if args[at] == "--id" { flagIds.append(args[at + 1]) }
+            at += 2
+        }
+        if flagIds.isEmpty || flagIds.count > 100 { fail("invalid") }
+        for id in flagIds {
+            guard let (accountId, number) = splitMailId(id) else { fail("invalid") }
+            let result = mailCall("flags_for", [NSAppleEventDescriptor(string: accountId), NSAppleEventDescriptor(int32: Int32(number))])
+            states.append(["id": id, "state": result.stringValue ?? "open"])
+        }
+        emit(["ok": true, "states": states])
+
+    case "mail-sent":
+        guard let text = flags["--since"], let since = parseLocal(text)?.date else { fail("invalid") }
+        let limit = min(max(Int(flags["--limit"] ?? "") ?? 50, 1), mailInboxScanLimit)
+        // clamped: an Int32 cannot hold a date decades back, and 90 days is further than anything asks for
+        let secondsAgo = min(max(0, Int(Date().timeIntervalSince(since))), 90 * 86_400)
+        let result = mailCall("sent_between", [NSAppleEventDescriptor(int32: Int32(secondsAgo)), NSAppleEventDescriptor(int32: Int32(mailInboxScanLimit + 1)), NSAppleEventDescriptor(int32: Int32(mailBodyFetchForSnippet))])
+        var sent: [[String: Any]] = []
+        if result.numberOfItems > 0 {
+            for i in 1...result.numberOfItems {
+                guard let row = result.atIndex(i) else { continue }
+                sent.append(mailMessage(row, includeBody: false, bodyLimit: 0))
+            }
+        }
+        let truncated = sent.count > min(limit, mailInboxScanLimit)
+        sent.sort { (($0["date"] as? String) ?? "") > (($1["date"] as? String) ?? "") }
+        emit(["ok": true, "messages": Array(sent.prefix(limit)), "truncated": truncated])
+
     default:
         fail("failed")
     }
@@ -924,7 +994,7 @@ case "reminders-status", "reminders-lists", "reminders-list", "reminders-get", "
     runReminders(args)
 case "calendar-status", "calendar-calendars", "calendar-events", "calendar-get", "calendar-create", "calendar-update", "calendar-delete":
     runCalendar(args)
-case "mail-status", "mail-accounts", "mail-inbox", "mail-message", "mail-reply", "mail-junk":
+case "mail-status", "mail-accounts", "mail-inbox", "mail-message", "mail-reply", "mail-junk", "mail-flags", "mail-sent":
     runMail(args)
 default:
     fail("failed")

@@ -57,7 +57,7 @@ export interface CalendarSuggestionAuditEntry {
 export interface MailAuditEntry {
   readonly type: 'mailsort'
   readonly id: string
-  readonly outcome: 'sorted' | 'read' | 'draft' | 'error'
+  readonly outcome: 'sorted' | 'read' | 'draft' | 'asked' | 'error'
   readonly counts?: { readonly priority: number; readonly important: number; readonly not_urgent: number; readonly spam: number; readonly failed: number }
   readonly costUsd?: number
 }

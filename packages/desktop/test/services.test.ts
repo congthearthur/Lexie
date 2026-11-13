@@ -28,7 +28,7 @@ function setup(env: Record<string, string | undefined> = {}, enc: Encryptor = en
     settingsIo: files.settings,
     spendIo: files.spend,
     appendAudit: (line) => audit.push(line),
-    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
+    defaults: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 10, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     env,
     now: () => new Date('2026-11-03T14:00:00Z'),
   })
@@ -45,7 +45,7 @@ describe('settings', () => {
       awarenessNoticeSeen: false,
       calendarSuggestions: false,
       mailSorting: false,
-      summaryTimes: ['08:00', '18:00'],
+      summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3,
       mailAccountsOff: [],
       automationDailyTaps: 5,
       automationQuietHours: null,
@@ -57,7 +57,7 @@ describe('settings', () => {
     const { services, files } = setup()
     expect(services.updateSettings({ monthlyCapUsd: 25 })).toEqual({
       ok: true,
-      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '18:00'], mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
+      value: { hotkey: 'Command+Shift+Space', monthlyCapUsd: 25, screenExclusions: [], awarenessChoice: 'unset', awarenessNoticeSeen: false, calendarSuggestions: false, mailSorting: false, summaryTimes: ['08:00', '13:00'], recapOvernightFrom: '19:00', recapWhere: 'auto', alertWhere: 'both', whatsappEnabled: false, whatsappContent: 'safe', whatsappOwner: '', waitOthersDays: 3, mailAccountsOff: [], automationDailyTaps: 5, automationQuietHours: null, fileFolders: [] },
     })
     expect(services.getSettings().monthlyCapUsd).toBe(25)
     expect(files.settings.content).toContain('25')
@@ -163,5 +163,34 @@ describe('spend and audit', () => {
     expect(services.isOverCapFraction(0.8)).toBe(false)
     services.recordAudit({ type: 'ask', id: 'b', modelId: 'm', outcome: 'done', costUsd: 0.01 })
     expect(services.isOverCapFraction(0.8)).toBe(true)
+  })
+})
+
+describe('named secrets (the WhatsApp device token)', () => {
+  test('are stored encrypted under their own name and read back', () => {
+    const { services, files } = setup()
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+    expect(services.writeSecret('whatsapp-device', '{"deviceId":"d1","token":"t1"}')).toEqual({ ok: true, value: undefined })
+    expect(services.readSecret('whatsapp-device')).toBe('{"deviceId":"d1","token":"t1"}')
+    expect(files.secrets.content).not.toContain('"token":"t1"')
+  })
+
+  test('can be removed, and a name that is not allowed is refused', () => {
+    const { services } = setup()
+    services.writeSecret('whatsapp-device', 'x')
+    services.removeSecret('whatsapp-device')
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+    expect(services.writeSecret('bad name!', 'x').ok).toBe(false)
+  })
+
+  test('without secure storage nothing is stored and the reason is given', () => {
+    const { services } = setup({}, { ...encryptor, isAvailable: () => false })
+    expect(services.writeSecret('whatsapp-device', 'x').ok).toBe(false)
+    expect(services.readSecret('whatsapp-device')).toBeUndefined()
+  })
+
+  test('never touches the API key', () => {
+    const { services } = setup()
+    expect(services.writeSecret('anthropic-api-key', 'x').ok).toBe(false)
   })
 })

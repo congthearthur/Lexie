@@ -2,6 +2,7 @@ import { ToolError, type Connector, type GatedTool, type ImmediateTool, type Pro
 import { addMinutesLocal, describeFixed, toLocalDatetimeValue } from '../dates'
 import { oneLine } from '../text'
 import { MAX_MESSAGES, type MailAccount, type MailClient, type MailFailure, type MailHeader, type MailMessage } from './client'
+import type { OpenListStore } from '../../openList/store'
 import { createMailTriggers } from './triggers'
 
 const MINUTES_PER_DAY = 1440
@@ -105,6 +106,13 @@ function readTool(client: MailClient): ImmediateTool {
 export interface MailConnectorDeps {
   /** Writes a reply with the model. Gets the email as data and the owner's instruction; sends nothing. */
   readonly draftReply: (message: MailMessage, instruction: string) => Promise<string>
+  /** The threads that wait on the owner or on someone else. Without it the two list tools are not offered. */
+  readonly openList?: { readonly store: OpenListStore; readonly now: () => number }
+  /**
+   * Writes a draft reply and shows it to the owner in the chat they are writing from (WhatsApp), where they answer
+   * "send", "change: …" or "cancel". Returns what to tell the model. Without it the tool is not offered.
+   */
+  readonly offerReply?: (messageId: string, instruction: string) => Promise<string>
 }
 
 function draftTool(client: MailClient, deps: MailConnectorDeps): ImmediateTool {
@@ -211,6 +219,89 @@ function junkTool(client: MailClient): GatedTool {
   }
 }
 
+const OPEN_LIST_LINES = 30
+const DAY_MS = 86_400_000
+const days = (ms: number): string => {
+  const n = Math.max(0, Math.floor(ms / DAY_MS))
+  return n === 0 ? 'today' : n === 1 ? '1 day' : `${n} days`
+}
+
+function openListTool(open: NonNullable<MailConnectorDeps['openList']>): ImmediateTool {
+  return {
+    name: 'open_list',
+    description:
+      'List the threads that are still waiting: side "me" (default) is what people wrote and the owner has not answered, oldest first; side "them" is what the owner asked and is still waiting for. Each line ends with a thread id to use with mail_handled. Answer "what is waiting on me?" with this.',
+    kind: 'read',
+    dataClass: 'personal',
+    input: { type: 'object', properties: { side: { type: 'string', description: '"me" (default) or "them".' } }, required: [] },
+    async run(input) {
+      const side = input.side === undefined ? 'me' : input.side
+      if (side !== 'me' && side !== 'them') throw new ToolError('Side must be "me" or "them".')
+      const now = open.now()
+      const waiting = open.store.waitingOn(side, now)
+      if (waiting.length === 0) return { ok: true, text: side === 'me' ? 'Nothing is waiting on you.' : 'You are not waiting on anyone.' }
+      const lines = waiting.slice(0, OPEN_LIST_LINES).map((item) => `• ${oneLine(item.who)}: ${oneLine(item.subject)} · ${days(now - item.since)} [thread ${item.key}]`)
+      const more = waiting.length > OPEN_LIST_LINES ? [`and ${waiting.length - OPEN_LIST_LINES} more`] : []
+      return { ok: true, text: [UNTRUSTED, ...lines, ...more].join('\n') }
+    },
+  }
+}
+
+const MESSAGE_ID_SHAPE = /^[A-Za-z0-9._@:-]+\|\d{1,9}$/
+
+function offerReplyTool(offer: NonNullable<MailConnectorDeps['offerReply']>): ImmediateTool {
+  return {
+    name: 'offer_reply',
+    description:
+      'Only when the owner is writing to you from WhatsApp: write a draft reply to an email (give its id and the owner\'s instruction) and show it to them in WhatsApp, where they answer "send", "change: ..." or "cancel". Use this instead of mail_send_reply there. Nothing is sent by this tool.',
+    kind: 'draft',
+    dataClass: 'personal',
+    input: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'The id of the email to answer.' },
+        instruction: { type: 'string', description: 'What the owner wants to say, in their words.' },
+      },
+      required: ['id', 'instruction'],
+    },
+    async run(input) {
+      const id = String(input.id)
+      if (!MESSAGE_ID_SHAPE.test(id)) throw new ToolError('That email id is not valid.')
+      try {
+        const said = await offer(id, String(input.instruction))
+        return { ok: true, text: `${said}\nThe reply is not sent: the owner answers "send" in WhatsApp. Do not say it was sent.` }
+      } catch (error) {
+        console.error('[ultron] Could not offer a reply', error instanceof Error ? error.name : 'unknown')
+        return { ok: false, text: 'I could not show the draft in WhatsApp right now.' }
+      }
+    },
+  }
+}
+
+function handledTool(open: NonNullable<MailConnectorDeps['openList']>): GatedTool {
+  const find = (key: unknown) => open.store.all().find((item) => item.key === String(key) && item.doneAt === undefined)
+  return {
+    name: 'handled',
+    description: 'Take a thread off the waiting list because the owner has dealt with it: give its thread id from mail_open_list. The owner sees a card and must approve it.',
+    kind: 'write',
+    dataClass: 'personal',
+    input: { type: 'object', properties: { thread: { type: 'string', description: 'The thread id from mail_open_list.' } }, required: ['thread'] },
+    async propose(input) {
+      const item = find(input.thread)
+      if (item === undefined) throw new ToolError('I could not find that thread on the list.')
+      return {
+        question: 'Mark this as handled?', primaryLabel: 'Mark as handled', doneMessage: 'Taken off your list', external: false,
+        fields: [{ key: 'thread', label: 'Thread', value: `${oneLine(item.who)}: ${oneLine(item.subject)}` }],
+      }
+    },
+    async commit(_approved, _ctx, input) {
+      if (find(input.thread) === undefined) return { ok: false, text: 'That thread is no longer on the list.' }
+      open.store.markDone(String(input.thread), open.now())
+      return { ok: true, text: 'Taken off your list.' }
+    },
+  }
+}
+
 export function createMailConnector(client: MailClient, deps: MailConnectorDeps): Connector {
-  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client)], triggers: createMailTriggers(client) }
+  return { id: 'mail', name: 'Apple Mail', tools: [listTool(client), readTool(client), draftTool(client, deps), sendTool(client), junkTool(client), ...(deps.openList === undefined ? [] : [openListTool(deps.openList), handledTool(deps.openList)]), ...(deps.offerReply === undefined ? [] : [offerReplyTool(deps.offerReply)])], triggers: createMailTriggers(client) }
 }

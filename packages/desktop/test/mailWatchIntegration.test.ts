@@ -33,7 +33,7 @@ function wire() {
       message: async (id) => ok({ message: { ...messages.find((m) => m.id === id)!, body: 'body', cut: false } }),
     } as Pick<MailClient, 'status' | 'inbox' | 'message' | 'accounts'>,
     ledger, store,
-    sort: async () => ({ sorted: { level: 'priority' as const, kind: 'work' as const, reason: 'why' }, costUsd: 0, failed: false }),
+    sort: async () => ({ sorted: { level: 'priority' as const, kind: 'lawyer' as const, reason: 'why' }, costUsd: 0, failed: false }),
     isOverCap: () => false, isActive: () => true, audit: () => {}, now: () => NOW, newId: (() => { let i = 0; return () => `s${++i}` })(),
     setTimer: () => 1, clearTimer: () => {},
   })

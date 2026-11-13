@@ -5,6 +5,8 @@ import { callHelper, isRecord, optionalArgs, parseAll, type HelperResult } from 
 export const MAX_MESSAGES = 30
 /** The most one inbox read may return: the watcher reads more at a time than a list shown to the model. */
 export const MAX_INBOX_READ = 100
+/** The most message ids one `flags` call may carry. */
+export const MAX_FLAG_IDS = 100
 export const SNIPPET_CHARS = 160
 export const LEAD_CHARS = 600
 export const READ_BODY_CHARS = 6000
@@ -62,6 +64,13 @@ export interface InboxOptions {
   readonly limit?: number
 }
 
+export type ThreadState = 'open' | 'replied' | 'gone'
+
+export interface SentOptions {
+  readonly since: string
+  readonly limit?: number
+}
+
 export interface MailClient {
   /** Never prompts. `unknown` while Mail is not running (macOS only answers for a running app). */
   status(): Promise<MailResult<{ status: PermissionStatus; running: boolean }>>
@@ -75,6 +84,16 @@ export interface MailClient {
    */
   reply(id: string, body: string, to: string): Promise<MailResult<Record<never, never>>>
   junk(ids: readonly string[]): Promise<MailResult<{ moved: number }>>
+  /**
+   * Whether each inbox message has been answered since: `replied` (Mail's answered flag), `open`, or `gone` (it is no longer
+   * in the inbox, so the owner dealt with it). Only the ids asked about come back.
+   */
+  flags(ids: readonly string[]): Promise<MailResult<{ states: Readonly<Record<string, ThreadState>> }>>
+  /**
+   * What the owner sent since a time, newest first. In these headers `fromName` and `fromAddress` hold the first
+   * recipient (who the mail went to), and `lead` holds the start of what the owner wrote.
+   */
+  sent(options: SentOptions): Promise<MailResult<{ messages: readonly MailHeader[]; truncated: boolean }>>
 }
 
 const STATUSES: ReadonlySet<string> = new Set(['granted', 'denied', 'not-determined', 'restricted', 'unknown'])
@@ -131,6 +150,8 @@ export function createMailClient(run: RunHelper | undefined): MailClient {
       message: async () => UNAVAILABLE,
       reply: async () => UNAVAILABLE,
       junk: async () => UNAVAILABLE,
+      flags: async () => UNAVAILABLE,
+      sent: async () => UNAVAILABLE,
     }
   }
   return {
@@ -174,6 +195,28 @@ export function createMailClient(run: RunHelper | undefined): MailClient {
       return call(run, ['mail-junk', ...ids.flatMap((id) => ['--id', id])], (p) =>
         typeof p.moved === 'number' && Number.isInteger(p.moved) && p.moved >= 0 ? { moved: p.moved } : undefined,
       )
+    },
+    async flags(ids) {
+      if (ids.length === 0 || ids.length > MAX_FLAG_IDS || ids.some((id) => !MESSAGE_ID.test(id))) return INVALID
+      const asked = new Set(ids)
+      return call(run, ['mail-flags', ...ids.flatMap((id) => ['--id', id])], (p) => {
+        if (!Array.isArray(p.states)) return undefined
+        const states: Record<string, ThreadState> = {}
+        for (const row of p.states) {
+          if (!isRecord(row) || typeof row.id !== 'string' || !asked.has(row.id)) continue
+          if (row.state === 'open' || row.state === 'replied' || row.state === 'gone') states[row.id] = row.state
+        }
+        return { states }
+      })
+    },
+    async sent(options) {
+      if (!LOCAL_VALUE.test(options.since)) return INVALID
+      const limit = Math.min(Math.max(Math.floor(options.limit ?? MAX_MESSAGES), 1), MAX_INBOX_READ)
+      return call(run, ['mail-sent', '--since', options.since, '--limit', String(limit)], (p) => {
+        const messages = parseHeaders(p.messages, limit)
+        if (p.truncated !== undefined && typeof p.truncated !== 'boolean') return undefined
+        return messages && { messages, truncated: p.truncated === true }
+      })
     },
   }
 }
