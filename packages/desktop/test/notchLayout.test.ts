@@ -29,7 +29,7 @@ describe('computeNotchLayout on a notched MacBook', () => {
   test('at rest he is the same two-wing shape whether or not a suggestion is waiting', () => {
     const { rect, cutout, shoulders } = computeNotchLayout('ember', owner)
     expect(computeNotchLayout('pill', owner)).toEqual({ surface: 'rest', rect, cutout, shoulders })
-    expect(rect).toEqual({ x: 565 - SHOULDER, y: 0, width: 340 + 2 * SHOULDER, height: 33 })
+    expect(rect).toEqual({ x: 590 - SHOULDER, y: 0, width: 290 + 2 * SHOULDER, height: 33 })
     expect(shoulders).toEqual({ left: true, right: true })
   })
 
@@ -39,14 +39,14 @@ describe('computeNotchLayout on a notched MacBook', () => {
 
   test('the pill spans both wings with the camera cut out in the middle', () => {
     const { rect, cutout } = computeNotchLayout('pill', owner)
-    expect(rect).toEqual({ x: 565 - SHOULDER, y: 0, width: 340 + 2 * SHOULDER, height: 33 })
+    expect(rect).toEqual({ x: 590 - SHOULDER, y: 0, width: 290 + 2 * SHOULDER, height: 33 })
     expect(cutout).toEqual({ left: SHOULDER + WING_WIDTH, width: 190, height: 33 })
-    expect(rect.width - cutout!.left - cutout!.width).toBe(75 + SHOULDER)
+    expect(rect.width - cutout!.left - cutout!.width).toBe(WING_WIDTH + SHOULDER)
   })
 
   test('lays out on a second display relative to its own bounds', () => {
     const second: DisplayGeometry = { ...owner, bounds: { ...owner.bounds, x: -1470 }, workArea: { ...owner.workArea, x: -1470 } }
-    expect(computeNotchLayout('pill', second).rect.x).toBe(-1470 + 565 - SHOULDER)
+    expect(computeNotchLayout('pill', second).rect.x).toBe(-1470 + 590 - SHOULDER)
   })
 })
 
@@ -117,7 +117,7 @@ describe('the peek and the open panel', () => {
     expect(computeNotchLayout('pill', owner).shoulders).toEqual({ left: true, right: true })
   })
 
-  test('the peek is the pill widened by 25 a side and 58 tall', () => {
+  test('the peek is the pill widened by 50 a side and 58 tall', () => {
     const { rect, cutout, shoulders } = computeNotchLayout('pill', owner, 'peek')
     const wing = WING_WIDTH + PEEK_EXTRA_WING
     expect(rect).toEqual({ x: 640 - wing - SHOULDER, y: 0, width: 190 + 2 * wing + 2 * SHOULDER, height: PEEK_HEIGHT })

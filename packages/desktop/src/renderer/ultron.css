@@ -358,13 +358,13 @@ body.notch {
 
 /* The window grows first; the panel's words arrive once there is room, so nothing is squeezed on the way. */
 body.notch #panel:not([hidden]) {
-  animation: panel-in 220ms ease-out 160ms both;
+  animation: panel-in 280ms ease-out 220ms both;
 }
 
 body.notch #panel.leaving {
   animation: none;
   opacity: 0;
-  transition: opacity 120ms ease-in;
+  transition: opacity 160ms ease-in;
   pointer-events: none;
 }
 
@@ -396,8 +396,8 @@ body.notch #panel.leaving {
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: radial-gradient(circle at 40% 35%, #fff0d0 0 18%, #ff7a62 45%, #c4301f 100%);
-  box-shadow: 0 0 6px 1px #ff4d3e99;
+  background: radial-gradient(circle at 40% 35%, #dbe4f0 0 18%, #5b6b82 55%, #3d4a5d 100%);
+  box-shadow: 0 0 6px 1px #5b6b8299;
 }
 
 .shape.mode-pill .notch-ember,
@@ -424,7 +424,7 @@ body.notch #panel.leaving {
 
 @keyframes ember-pulse {
   50% {
-    box-shadow: 0 0 12px 4px #ff4d3ecc;
+    box-shadow: 0 0 12px 4px #5b6b82cc;
   }
 }
 
@@ -459,7 +459,7 @@ body.notch #panel.leaving {
   height: 18px;
   padding: 0 5px;
   border-radius: 9px;
-  background: #e0553f;
+  background: #5b6b82;
   color: #fff;
   font: 700 11px/18px 'Inter', -apple-system, system-ui, sans-serif;
   text-align: center;

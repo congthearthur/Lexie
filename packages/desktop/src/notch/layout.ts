@@ -21,13 +21,13 @@ export interface DisplayGeometry {
 }
 
 /** Visible black on each side of the notch in pill mode. */
-export const WING_WIDTH = 75
+export const WING_WIDTH = 50
 export const OFF_NOTCH_PILL_WIDTH = 220
 const FALLBACK_MENU_BAR = 24
 /** The black flares this far into the top edge of the screen, with an inward curve, like the real notch. */
 export const SHOULDER = 16
 /** The peek is the pill with this much more wing on each side. */
-export const PEEK_EXTRA_WING = 25
+export const PEEK_EXTRA_WING = 50
 export const PEEK_HEIGHT = 58
 /** Off the notch, the peek reaches this far below the menu bar. */
 const OFF_NOTCH_PEEK_DROP = 26

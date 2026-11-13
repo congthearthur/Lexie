@@ -87,14 +87,14 @@ describe('the indicator tells the truth', () => {
   test('awareness off: the bar stays and he is asleep: a calm, sleepy face', () => {
     const { controller, window } = setup({ on: false })
     controller.update()
-    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 580,311', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', calm: true, expression: 'sleepy', surface: 'rest', count: 0 })
   })
 
   test('awareness on: the ember shows without ever activating the app', () => {
     const { controller, window } = setup()
     controller.update()
-    expect(window.calls).toEqual(['bounds 555,361', 'showInactive'])
+    expect(window.calls).toEqual(['bounds 580,311', 'showInactive'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'ember', count: 0, expression: 'auto' })
   })
 
@@ -369,7 +369,7 @@ describe('the peek', () => {
     expect(window.sent.at(-1)?.surface).toBe('peek')
     advance(POINTER_SAMPLE_MS * 4)
     expect(window.sent.at(-1)?.surface).toBe('rest')
-    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 580,311')
   })
 
   test('the pointer is followed while peeking even with no suggestions', () => {
@@ -491,7 +491,7 @@ describe('the open panel', () => {
     controller.surfaceEvent({ type: 'click' })
     controller.surfaceEvent({ type: 'escape' })
     expect(window.calls).toContain('focusable false')
-    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 555,361')
+    expect(window.calls.filter((c) => c.startsWith('bounds')).at(-1)).toBe('bounds 580,311')
     expect(window.sent.at(-1)?.surface).toBe('rest')
   })
 
@@ -499,11 +499,11 @@ describe('the open panel', () => {
     const { controller, window } = setup({ on: false })
     controller.update()
     controller.surfaceEvent({ type: 'hotkey' })
-    expect(window.calls).toEqual(['bounds 555,361', 'showInactive', 'bounds 520,432', 'focusable true', 'focus'])
+    expect(window.calls).toEqual(['bounds 580,311', 'showInactive', 'bounds 520,432', 'focusable true', 'focus'])
     expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'open', calm: false, expression: 'auto' }) // awake while the chat is open
     controller.surfaceEvent({ type: 'hotkey' })
     expect(window.sent.at(-1)).toMatchObject({ mode: 'asleep', surface: 'rest', expression: 'sleepy' })
-    expect(window.calls.slice(-2)).toEqual(['bounds 555,361', 'focusable false'])
+    expect(window.calls.slice(-2)).toEqual(['bounds 580,311', 'focusable false'])
     expect(window.calls).not.toContain('hide')
   })
 
